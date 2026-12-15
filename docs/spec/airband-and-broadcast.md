@@ -86,7 +86,7 @@ On an FD6818 (`fd6818_set_am`, `fd6818_am_status`, `fd6818_am_noise`):
 | 0x48 AF gain | 0x31ED, the radio's air band level (0x31E0 \| 13) | its value before AM, written back |
 | 0x13 receiver gain | a gain loop: 0x03FF (full gain) at each tune, then stepped through a 42-entry table to keep a signal's 0x67 reading just under 142 (down one step at 1-9 dB over, down at once by the excess less 8 dB at 10 dB or more; up one step per reading after 30 readings without a cut or a reading within 6 dB) | the board's FM word, written back when AM ends |
 | 0x4A | 0x5450 | its value before AM, written back |
-| Squelch value | 0x65 bits 7:0 (noise_sq, 1 dB/step) + an offset that puts level 1 at the chip's own noise_sq_th_in, 0x4F bits 6:0 as the board's tables set it (`fd6818_am_noise_offset`: 64 - th_in; 17 with 0x4F = 0x302F); each level 3 dB lower | 0x65 bits 7:0 + 25 |
+| Squelch value | 0x65 bits 7:0 (noise_sq, 1 dB/step) + an offset that puts level 1 at the chip's own noise_sq_th_in, 0x4F bits 6:0 as the board's tables set it (`fd6818_am_noise_offset`: 64 - th_in; 17 with 0x4F = 0x302F); each level 3 dB lower | 0x65 bits 7:0 + 25 (10 below 430 MHz, `fd6818_noise`) |
 
 The gain loop runs at the core's status poll (`RADIO_POLL_MS`). The FD6818 radios' hardware pages have these air
 band settings. `rx()` and `set_mode()` end AM.

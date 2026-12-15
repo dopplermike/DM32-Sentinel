@@ -190,10 +190,15 @@ static void test_helpers(void)
 	CHECK(subaudio_ctcss_word(2541, true) == 5247);
 	CHECK(fd6818_rssi_raw(0x01FF) == 0xFF && fd6818_rssi_raw(0xFE00) == 0);
 	CHECK(fd6818_rssi_dbm(100) == -110 && fd6818_rssi_dbm(0xFE00) == -160);	// guide: reg / 2 - 160
-	CHECK(fd6818_noise(0xAB08) == 33 && fd6818_noise(0x00FF) == 255);	// low byte only, capped
-	// the measured floor (43) stays shut at the loosest squelch level (opens below 64), a strong carrier (8) opens the
-	// tightest (below 40): core/radio/radio_sm.h RADIO_SQL_*
-	CHECK(fd6818_noise(43) >= 64 && fd6818_noise(8) < 40);
+	CHECK(fd6818_noise(0xAB08, 446000000u) == 33 && fd6818_noise(0x00FF, 446000000u) == 255);	// low byte only, capped
+	// UHF: the measured floor (43) stays shut at the loosest squelch level (opens below 64), a strong carrier (8) opens
+	// the tightest (below 40): core/radio/radio_squelch.h RADIO_SQL_*
+	CHECK(fd6818_noise(43, 446000000u) >= 64 && fd6818_noise(8, 446000000u) < 40);
+	// VHF and below 430 MHz: the floor there (57) stays shut at level 1, a reading 4 under it opens level 1,
+	// and a strong carrier opens level 9. With UHF's offset level 1 needed a reading 18 under the floor
+	CHECK(fd6818_noise(57, 146520000u) >= 64 && fd6818_noise(53, 146520000u) < 64);
+	CHECK(fd6818_noise(57, 420000000u) >= 64 && fd6818_noise(8, 146520000u) < 40);
+	CHECK(fd6818_noise(53, 446000000u) >= 64);	// the same reading on UHF: noise
 
 	// The carrier limits: glitch over 140 narrow / 120 wide is no carrier
 	CHECK(fd6818_sql_carrier(30, 140, 100, false));
