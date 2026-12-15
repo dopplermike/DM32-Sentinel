@@ -5130,6 +5130,10 @@ void ui_w2_facts(const radio_view_t *v, const ui_state_t *s, ui_w2_facts_t *f)
 			own_mdc = true;
 		}
 #endif
+#if CONFIG_P25
+		if (v->ch.mode == RADIO_MODE_P25)
+			own = v->p25.unit_id;	// the unit ID P25 sends: the system's on a trunked channel
+#endif
 		if (own == 0)
 			own = v->ch.dmr_id != 0 ? v->ch.dmr_id : codeplug_own_dmr_id();	// W2WFP: the zone's (w2wfp.md 50)
 #if CONFIG_MDC
