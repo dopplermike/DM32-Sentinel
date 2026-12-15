@@ -630,7 +630,7 @@ static void status(radio_status_t *st)
 	st->rssi_dbm = (int16_t)((int16_t)((r67 & 0x1FFu) >> 1) - 160);
 	// The chip's floor (38-44 raw at 902-928 MHz) lifted above the core's squelch levels, as on the other FD6818
 	// radios (fd6818.h): read raw, every level opened on noise
-	st->noise = fd6818_noise(rfbus_read(&fd_bus.bus, FD_REG_NOISE));
+	st->noise = fd6818_noise(rfbus_read(&fd_bus.bus, FD_REG_NOISE), rx_hz);
 	if (hal_millis() - tx_end_ms < RX_QUIET_MS) {
 		st->noise = 0xFF;	// back in receive the chip reads as a carrier for a moment: no burst of noise at the unkey
 	}

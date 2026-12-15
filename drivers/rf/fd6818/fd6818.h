@@ -167,18 +167,25 @@ typedef struct {
 // bands), the nearest point's value outside them; 0 with no table
 int8_t fd6818_rssi_cal_db(const fd6818_rssi_cal_t *t, uint8_t n, uint32_t hz);
 // Noise for the core's squelch (hal_radio_t status, larger = more noise): reg 0x65 bits 7:0 plus an offset. Without a
-// signal the raw value reads 43-63 (UHF 43-51 on most channels, VHF and 420 MHz 57-63), and a strong carrier reads 8
-// (on the SDR bench). The core's levels open below 64 (loosest) down to 40 (tightest), so the raw floor
-// sits inside that range and every level opens on noise. The offset lifts the floor above 64 and keeps a strong
-// carrier at 33
-#define FD6818_NOISE_OFFSET	25u
+// signal the raw value reads 43-63: UHF 43-51 on most channels, VHF and below 430 MHz 57-63. A strong carrier reads 8
+// (on the SDR bench). The core's levels open below 64 (loosest) down to 40 (tightest), so the raw floor sits inside
+// that range and every level opens on noise. The offset lifts the floor above 64, by the floor of the frequency's
+// range: level 1 opens 3 under the lowest floor measured there, and each level is 3 tighter. One offset for both
+// put level 1 18-24 under the VHF floor, so VHF FM needed a strong signal at every level
+#define FD6818_NOISE_OFFSET		25u	// UHF from 430 MHz: floor 43, level 1 under 40
+#define FD6818_NOISE_OFFSET_HIGH_FLOOR	10u	// below 430 MHz: floor 57, level 1 under 54
+#define FD6818_NOISE_HIGH_FLOOR_HZ	430000000u
 // Reg 0x65 bits 7:0 plus offset, capped at 255 (FM and AM differ only in the offset)
 static inline uint8_t fd6818_noise_plus(uint16_t r65, uint8_t offset)
 {
 	uint16_t n = (uint16_t)((r65 & 0xFFu) + offset);
 	return n > 255u ? 255u : (uint8_t)n;
 }
-static inline uint8_t fd6818_noise(uint16_t r65) { return fd6818_noise_plus(r65, FD6818_NOISE_OFFSET); }
+// The FM squelch's noise at the receive frequency hz
+static inline uint8_t fd6818_noise(uint16_t r65, uint32_t hz)
+{
+	return fd6818_noise_plus(r65, hz < FD6818_NOISE_HIGH_FLOOR_HZ ? FD6818_NOISE_OFFSET_HIGH_FLOOR : FD6818_NOISE_OFFSET);
+}
 // The chip's own carrier limits for a squelch that opens on signal strength: the glitch count (0x6A low byte) at most
 // 140 on a 12.5 kHz or digital channel, 120 on a 25 kHz one, and the noise (0x65 low byte) at most
 // 82.5 - 0.38 x the RSSI raw value (0x67 bits 8:0), capped at 45 and floored at 41 (narrow) or 39 (wide). False: no
