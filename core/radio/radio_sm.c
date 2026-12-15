@@ -6245,9 +6245,18 @@ static void tscan_walk(radio_sm_t *sm, bool (*fn)(void *ctx, uint16_t num), void
 	}
 }
 
+// The scan's channels as tscan_start found them, in the scan's order: each one's talk group and channel number, so
+// naming a call heard reads one channel and one contact, not every channel of the scan again (a zone of a hundred
+// trunked channels read whole at each new talk group kept the radio task from the idle task for seconds: the hang
+// check's restart). The radio task's
+static struct {
+	uint8_t n;
+	uint16_t ids[RADIO_P25_TRUNK_GROUPS];
+	uint16_t nums[RADIO_P25_TRUNK_GROUPS];
+} tscan_found;
+
 typedef struct {
-	uint8_t system, n;
-	uint16_t *ids;
+	uint8_t system;
 } tscan_ids_t;
 
 static bool tscan_add(void *ctx, uint16_t num)
@@ -6256,9 +6265,10 @@ static bool tscan_add(void *ctx, uint16_t num)
 	channel_t ch;
 	uint16_t tg, contact;
 	if (tscan_chan(num, t->system, &ch, &tg, &contact)) {
-		t->ids[t->n++] = tg;
+		tscan_found.ids[tscan_found.n] = tg;
+		tscan_found.nums[tscan_found.n++] = num;
 	}
-	return t->n < RADIO_P25_TRUNK_GROUPS;
+	return tscan_found.n < RADIO_P25_TRUNK_GROUPS;
 }
 
 static bool tscan_start(radio_sm_t *sm)
@@ -6266,10 +6276,10 @@ static bool tscan_start(radio_sm_t *sm)
 	if (sm->view.vfo || sm->view.ch.kind != CODEPLUG_KIND_P25_TRUNK || !radio_p25_trunked()) {
 		return false;
 	}
-	static uint16_t ids[RADIO_P25_TRUNK_GROUPS];	// the radio task's
-	tscan_ids_t t = { .system = sm->view.ch.system, .ids = ids };
+	tscan_ids_t t = { .system = sm->view.ch.system };
+	tscan_found.n = 0;
 	tscan_walk(sm, tscan_add, &t);
-	radio_p25_trunk_scan(ids, t.n);
+	radio_p25_trunk_scan(tscan_found.ids, tscan_found.n);
 	sm->view.air_dst_id = 0xFFFFFFFFu;	// the group heard is named from the scan's channels now
 	sm->tscan = true;
 	sm->tscan_ch = sm->view.channel_number;
@@ -6278,39 +6288,31 @@ static bool tscan_start(radio_sm_t *sm)
 }
 
 // W2WFP (w2wfp.md 32): the channel of the scan whose talk group a call is on, so the screen names what is heard (the
-// channel the scan runs on is another's): its name into chan, its talk contact's into name. False when none
-typedef struct {
-	uint8_t system;
-	uint16_t tg;
-	char *chan, *name;
-	bool found;
-} tscan_find_t;
-
-static bool tscan_match(void *ctx, uint16_t num)
-{
-	tscan_find_t *t = ctx;
-	channel_t ch;
-	contact_t c;
-	uint16_t tg, contact;
-	if (!tscan_chan(num, t->system, &ch, &tg, &contact) || tg != t->tg || !codeplug_contact(contact, &c)) {
-		return true;
-	}
-	memcpy(t->chan, ch.name, CODEPLUG_NAME_LEN);
-	t->chan[CODEPLUG_NAME_LEN] = '\0';
-	memcpy(t->name, c.name, CODEPLUG_NAME_LEN);
-	t->name[CODEPLUG_NAME_LEN] = '\0';
-	t->found = true;
-	return false;
-}
-
+// channel the scan runs on is another's): its name into chan, its talk contact's into name. False when none. The first
+// of the scan's channels on that group, from what tscan_start found
 static bool tscan_name(radio_sm_t *sm, uint32_t tg, char *chan, char *name)
 {
-	tscan_find_t t = { .system = sm->view.ch.system, .tg = (uint16_t)tg, .chan = chan, .name = name };
 	if (!sm->tscan || tg == 0 || tg > 0xFFFFu) {
 		return false;
 	}
-	tscan_walk(sm, tscan_match, &t);
-	return t.found;
+	for (uint8_t i = 0; i < tscan_found.n; i++) {
+		channel_t ch;
+		contact_t c;
+		uint16_t t, contact;
+		if (tscan_found.ids[i] != tg) {
+			continue;
+		}
+		if (!tscan_chan(tscan_found.nums[i], sm->view.ch.system, &ch, &t, &contact) || t != tg ||
+		    !codeplug_contact(contact, &c)) {
+			continue;	// changed since the scan started: the next on the group, if any
+		}
+		memcpy(chan, ch.name, CODEPLUG_NAME_LEN);
+		chan[CODEPLUG_NAME_LEN] = '\0';
+		memcpy(name, c.name, CODEPLUG_NAME_LEN);
+		name[CODEPLUG_NAME_LEN] = '\0';
+		return true;
+	}
+	return false;
 }
 
 static void tscan_stop(radio_sm_t *sm)
@@ -12092,6 +12094,19 @@ static uint16_t pager_channel(radio_sm_t *sm)
 	if (tv.v.tg == radio_p25_trunk_group()) {
 		return n;
 	}
+	// The answer for this channel, group and codeplug, kept: pager_load asks at every poll, and the search reads the
+	// zone's channels (and the scan's) one by one, which for a call on a group no channel is on was the whole zone at
+	// every poll: the radio task never let the idle task run, and the hang check restarted the radio
+	static struct {
+		uint16_t ch, tg, num, zone;
+		uint8_t system, serial;
+		bool tscan, valid;
+	} last;
+	uint8_t serial = codeplug_kv_serial();
+	if (last.valid && last.ch == n && last.tg == tv.v.tg && last.system == sm->view.ch.system &&
+	    last.serial == serial && last.tscan == sm->tscan && last.zone == sm->view.zone_index) {
+		return last.num;
+	}
 	pager_tg_find_t f = { .system = sm->view.ch.system, .tg = tv.v.tg };
 	if (pager_tg_match(&f, n)) {
 		for (uint16_t i = 0; i < sm->zone.count && f.num == 0; i++) {
@@ -12103,6 +12118,14 @@ static uint16_t pager_channel(radio_sm_t *sm)
 		}
 #endif
 	}
+	last.ch = n;
+	last.tg = tv.v.tg;
+	last.num = f.num;
+	last.system = sm->view.ch.system;
+	last.serial = serial;
+	last.tscan = sm->tscan;
+	last.zone = sm->view.zone_index;
+	last.valid = true;
 	return f.num;
 }
 #endif
