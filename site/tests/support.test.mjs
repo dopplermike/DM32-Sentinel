@@ -67,6 +67,17 @@ test("report: the NXDN messages heard (W2WFP diagnostic), and none without them"
 	assert.doesNotMatch(supportReport(data({ nxdn: null }), releases), /\[nxdn messages\]/);
 });
 
+test("report: the crash record, the restart and the stacks, and none without them", () => {
+	const lines = ["crash.built=1", "crash.valid=1", "crash.kind=1", "crash.pc=0x0301a2b4", "crash.task=radio",
+		"reset.cause=watchdog", "tasks.min_free=80"];
+	const r = supportReport(data({ crash: lines, nxdn: ["nxdn_msg.built=1"] }), releases);
+	assert.match(r, /^\[crash\]\ncrash\.built=1\ncrash\.valid=1\n/m);
+	assert.match(r, /^crash\.pc=0x0301a2b4$/m);
+	assert.match(r, /^reset\.cause=watchdog\ntasks\.min_free=80\n\n\[nxdn messages\]/m);	// before the NXDN messages
+	assert.doesNotMatch(supportReport(data(), releases), /\[crash\]/);
+	assert.doesNotMatch(supportReport(data({ crash: null }), releases), /\[crash\]/);
+});
+
 // A Link whose requests answer from a script of replies (key=value text), recording what was asked
 function fakeLink(replies) {
 	const link = Object.create(Link.prototype);
