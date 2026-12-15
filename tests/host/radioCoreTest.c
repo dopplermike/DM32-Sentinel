@@ -600,8 +600,10 @@ bool codeplug_set_quick_keys(const uint16_t in[CODEPLUG_QUICK_KEYS])
 }
 uint32_t codeplug_serial(void) { return cp_serial; }
 uint16_t codeplug_channel_count(void) { return NCH; }
+static uint32_t ch_reads;	// codeplug_channel calls: a radio task that reads the zone at every poll starves the idle task
 bool codeplug_channel(uint16_t n, channel_t *out)
 {
+	ch_reads++;
 	if (n < 1 || n > NCH || !used[n]) {
 		return false;
 	}
@@ -9956,7 +9958,11 @@ static void test_p25_trunk_scan(void)
 	CHECK(sm.tscan && sm.view.channel_number == 3);
 	p25t_title = "P25T TG9";	// W2WFP (w2wfp.md 32): titled as the scan's channel of the group heard
 	p25t_pager = 5;			// ... and paged with that channel's pager, not channel 3's
+	uint32_t reads = ch_reads;
 	p25t_call(9, true);
+	// The call's channel is looked up once, not at every poll of the call's 3 s (the hang check's restart on a zone of
+	// a hundred trunked channels)
+	CHECK(ch_reads - reads < 40u);
 	p25t_title = "";		// ... the channel the scan runs on: its own title
 	p25t_pager = 3;
 	p25t_call(201, true);

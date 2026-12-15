@@ -475,6 +475,35 @@ static void test_walk(void)
 	CHECK(walk < 4u * get);		// 15 more entries for less than four lookups' reads
 }
 
+// A sector found valid isn't read whole again for its CRC while its header reads the same: a lookup on a full area
+// reads a header and the entries up to the key. A header that changes (another tool's area) is checked whole again
+static void test_checked(void)
+{
+	fresh();
+	uint8_t v[16];
+	for (uint16_t i = 0; i < 250; i++) {
+		uint8_t tag[10] = { 1, 0, (uint8_t)i, (uint8_t)(i >> 8), 1, 9, 9, 9, 9, 9 };
+		CHECK(codeplug_kv_set((uint16_t)(0x0400 + i), tag, sizeof tag));
+	}
+	uint32_t at = sim_flash_reads();
+	CHECK(codeplug_kv_get(0x0400, v, sizeof v) == 10);	// the first after the writes: checked whole
+	uint32_t first = sim_flash_reads() - at;
+	at = sim_flash_reads();
+	CHECK(codeplug_kv_get(0x0400, v, sizeof v) == 10);
+	uint32_t again = sim_flash_reads() - at;
+	CHECK(first >= STORAGE_SECTOR / CODEPLUG_KV_HDR && again < 8u);	// a sector's CRC read (256 reads), then a few
+	// Another tool's area in its place: checked whole, a bad CRC is no area
+	uint8_t data[64];
+	uint16_t n = entry(data, CODEPLUG_KEY_ARS_SERVER, "\x01\x00\x00\x00", 4);
+	raw_area(data, n, 1, 16, true);
+	CHECK(codeplug_kv_get(0x0400, v, sizeof v) == -1 && codeplug_kv_get(CODEPLUG_KEY_ARS_SERVER, v, sizeof v) == -1);
+	raw_area(data, n, 1, 16, false);
+	CHECK(codeplug_kv_get(CODEPLUG_KEY_ARS_SERVER, v, sizeof v) == 4 && codeplug_kv_get(0x0400, v, sizeof v) == -1);
+	// A write through the store: the new values, no stale ones
+	CHECK(codeplug_kv_set(CODEPLUG_KEY_ARS_SERVER, "\x02\x00\x00\x00", 4));
+	CHECK(codeplug_kv_get(CODEPLUG_KEY_ARS_SERVER, v, sizeof v) == 4 && v[0] == 2);
+}
+
 // The raw write rule every transfer path applies (docs/spec/codeplug-settings.md 6)
 static void test_keep(void)
 {
@@ -689,6 +718,7 @@ int main(void)
 	test_check();
 	test_full();
 	test_cont();
+	test_checked();
 	test_header_kept();
 	test_batch();
 	test_remove();

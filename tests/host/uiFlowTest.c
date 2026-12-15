@@ -163,10 +163,10 @@ static const flow_t flows[] = {
 	// A trunked channel: the talk line says what the follower does, never what PTT calls (it is receive only)
 	{ "P25 trunked home: finding the system", "dlmode:p25", "p25t:1", "screen=home shows=Finding_system hides=TG_1",
 	  0, false },
-	// Idle on the control channel, a system that can't transmit says "RX only" (listen only here); a call on it
-	// still reads "Following TG n"
+	// Idle on the control channel, a system that can't transmit shows the channel's talk group as one that can, never
+	// "RX only" (W2WFP: listening is what it is for; PTT says why not); a call on it still reads "Following TG n"
 	{ "P25 trunked home: control channel, listen only", "dlmode:p25", "p25t:2",
-	  "screen=home shows=RX_only hides=Control_channel", 0, false },
+	  "screen=home shows=TG_1 hides=RX_only hides=Control_channel", 0, false },
 	{ "P25 trunked home: following a call", "dlmode:p25", "p25t:3,201", "screen=home shows=Following_TG_201 hides=RX_only",
 	  0, false },
 	// Transmit on, registered: what PTT calls. Transmit on, no inbound frequency (reg 7, NO_TX): "Control channel"
@@ -174,10 +174,10 @@ static const flow_t flows[] = {
 	  "screen=home shows=TG_1 hides=RX_only hides=Control_channel", 0, false },
 	{ "P25 trunked home: control channel, no inbound frequency", "dlmode:p25", "p25t:2,0,7,1",
 	  "screen=home shows=Control_channel hides=RX_only", 0, false },
-	// A blocked system (reg 8) reads as a listen-only one even with the transmit side on: "RX only" idle, never
+	// A blocked system (reg 8) reads as a listen-only one even with the transmit side on: its talk group idle, never
 	// "Registering", and "Following TG n" during a call
 	{ "P25 trunked home: blocked, control channel, transmit on", "dlmode:p25", "p25t:2,0,8,1",
-	  "screen=home shows=RX_only hides=Blocked_system hides=Registering hides=Control_channel", 0, false },
+	  "screen=home shows=TG_1 hides=RX_only hides=Blocked_system hides=Registering hides=Control_channel", 0, false },
 	{ "P25 trunked home: blocked, following a call", "dlmode:p25", "p25t:3,201,8",
 	  "screen=home shows=Following_TG_201 hides=RX_only hides=Blocked_system", 0, false },
 	// A wanted call skipped as Phase 2: said over the idle text (listen only, or what PTT calls), never over a
@@ -1733,6 +1733,11 @@ static const flow_t flows_w2[] = {
 	  "screen=home shows=FINDING_SYSTEM", 0, false },
 	{ "W2 Tactical simple: no trunked state", W2_DARK "w2home style:tactical " W2_P25, "p25t:2",
 	  "screen=home hides=CONTROL_CHANNEL", 0, false },
+	// A listen-only system idle (Will, 2026-12-15): no "RX only" in simple mode, Tactical or Modern
+	{ "W2 Tactical simple: no RX only on a listen-only system", W2_DARK "w2home style:tactical " W2_P25, "p25t:2",
+	  "screen=home hides=RX_ONLY hides=RX_only", 0, false },
+	{ "W2 Modern simple: no RX only on a listen-only system", W2_DARK "w2home style:modern " W2_P25, "p25t:2",
+	  "screen=home hides=RX_only hides=RX_ONLY", 0, false },
 	{ "W2 Modern simple: no trunked state", W2_DARK "w2home style:modern " W2_P25, "p25t:1",
 	  "screen=home hides=Finding_system", 0, false },
 	{ "W2 Modern Home: an encrypted call not played says so", W2_DARK "style:modern " W2_P25, "p25rx:3101234,7,e",

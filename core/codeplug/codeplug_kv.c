@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
 // The codeplug settings area (docs/spec/codeplug-settings.md). Reads walk the flash a few bytes at a time (no sector
-// in RAM, and nothing of the area kept between calls); a write applies a batch of sets and removes to the sector in
+// in RAM; between calls only which sectors were found valid, check_at); a write applies a batch of sets and removes to the sector in
 // the storage's shared buffer and rewrites it through the journal in one step, so a power cut leaves the old area or
 // the new one. The area can go on in a continuation sector (docs/spec/codeplug-settings.md 2.4): its keys come after
 // the area's, and a batch that doesn't fit in the area puts the keys that don't into it
@@ -79,6 +79,21 @@ static bool walk_ok(const uint8_t *data, uint16_t len, uint16_t *count)
 
 // A sector at a in flash, checked (magic, version, bounds, CRC, every entry inside the data). On CODEPLUG_KV_VALID:
 // where the data starts, its length and its CRC, and in *link the header's continuation address. Under storage_lock
+// The sectors last found valid (the area and the continuation), so a lookup doesn't read a whole sector again for its
+// CRC each time: a read is a header and the entries up to the key. Every lookup checked the CRC before, which on a
+// codeplug of a few hundred channel tags made a walk over a zone's channels take seconds, long enough for the hang
+// check (crash-log.md 1.1). A sector counts as checked while its header reads the same, byte for byte, and neither
+// serial moved: a rewrite writes a new CRC or length, and a write by the radio or the CPS moves a serial. Under
+// storage_lock, as every caller of check_at
+static struct {
+	uint32_t a, serial;
+	uint16_t len, count;
+	uint8_t kv;
+	uint8_t h[CODEPLUG_KV_HDR];
+} checked[2];
+
+static uint8_t kv_serial;	// codeplug_kv_serial(): one byte, only compared for a change
+
 static codeplug_kv_state_t check_at(uint32_t a, uint32_t *data, uint16_t *len, uint16_t *count, uint32_t *crc,
 				    uint32_t *link)
 {
@@ -94,6 +109,17 @@ static codeplug_kv_state_t check_at(uint32_t a, uint32_t *data, uint16_t *len, u
 	}
 	*link = get32(&b[CODEPLUG_KV_LINK]);
 	*data = a + hdr;
+	uint32_t serial = codeplug_serial();
+	for (unsigned i = 0; i < 2; i++) {
+		if (checked[i].len != 0 && checked[i].a == a && checked[i].serial == serial && checked[i].kv == kv_serial &&
+		    memcmp(checked[i].h, b, CODEPLUG_KV_HDR) == 0) {
+			*count = checked[i].count;
+			return CODEPLUG_KV_VALID;
+		}
+	}
+	unsigned slot = checked[0].a == a || checked[0].len == 0 ? 0 : 1;
+	memcpy(checked[slot].h, b, CODEPLUG_KV_HDR);	// b is reused for the data below
+	checked[slot].len = 0;
 	uint32_t c = 0, at = 0, entry = 0;
 	while (at < *len) {
 		uint32_t n = *len - at < sizeof(b) ? *len - at : sizeof(b);
@@ -114,6 +140,11 @@ static codeplug_kv_state_t check_at(uint32_t a, uint32_t *data, uint16_t *len, u
 		entry += ENTRY_HDR + get16(&b[2]);
 		(*count)++;
 	}
+	checked[slot].a = a;
+	checked[slot].serial = serial;
+	checked[slot].kv = kv_serial;
+	checked[slot].count = *count;
+	checked[slot].len = *len;	// last: the slot counts from here
 	return CODEPLUG_KV_VALID;
 }
 
@@ -283,8 +314,6 @@ int codeplug_kv_next(codeplug_kv_cursor_t *c, uint16_t *key, void *buf, uint16_t
 {
 	return kv_next_at(c, key, buf, max, 0);
 }
-
-static uint8_t kv_serial;	// codeplug_kv_serial(): one byte, only compared for a change
 
 uint8_t codeplug_kv_serial(void)
 {

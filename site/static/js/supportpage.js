@@ -33,7 +33,25 @@ async function collect(link) {
 	if (support) {
 		sha256 = await link.imageHash((done, size) => say(t("support.dl.hashing", { pct: size ? Math.floor(done * 100 / size) : 0 })));
 	}
-	return { version, chip, support, hwopts, sha256, nxdn: await nxdnCapture(link) };
+	return { version, chip, support, hwopts, sha256, crash: await crashCapture(link), nxdn: await nxdnCapture(link) };
+}
+
+// A debug link view section's lines that match keep ([] when the firmware doesn't have it)
+async function viewLines(link, section, keep) {
+	try {
+		const text = new TextDecoder().decode((await link.request(CMD.GET_VIEW, new Uint8Array([section]))).subarray(5));
+		return text.split("\n").filter((l) => keep.test(l));
+	} catch (e) {
+		return [];
+	}
+}
+
+// The crash log's record from before this start, why this start happened and the tasks' stacks (debuglink.md 3: view
+// sections 21, 23, 20), so a crash report carries where it crashed. Null when the firmware has none of them
+async function crashCapture(link) {
+	const lines = [...await viewLines(link, 21, /^crash\./), ...await viewLines(link, 23, /^reset\./),
+		...await viewLines(link, 20, /^tasks\./)];
+	return lines.length ? lines : null;
 }
 
 // W2WFP (w2wfp.md 23.1): the NXDN messages the radio heard other than VCALL, raw, and the NXDN counters they go with.

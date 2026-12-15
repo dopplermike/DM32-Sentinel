@@ -1227,8 +1227,10 @@ static void settings_view(radio_p25_view_t *n)
 {
 	radio_p25_settings_t s = set;
 
-	if (mem != NULL)
+	if (mem != NULL) {
 		cfg_settings(engine_cfg(mem), &s);
+		n->unit_id = engine_cfg(mem)->unit_id;
+	}
 	n->rx_nac = s.rx_nac;
 	n->talk = s.tx_dst;
 	if (s.unit_call)

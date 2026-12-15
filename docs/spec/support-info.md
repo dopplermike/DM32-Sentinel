@@ -52,6 +52,13 @@ One line per part the radio has, in this order. A part the board doesn't report 
 never starts a bus transfer. A board without it shows only the MCU, flash and display lines. Which radios have which
 parts: [feature-matrix.md](../feature-matrix.md).
 
+## 2.1 The crash record in the download
+
+The web site's support download adds a `[crash]` part after the hardware lines: the debug link's view sections
+`crash` (21), `reset` (23) and `tasks` (20) as they read ([debuglink.md](debuglink.md) 3), so a report of a crash says
+where it crashed (`crash.pc`, `crash.task`), why the radio restarted and how close each task's stack came to its end.
+Firmware without those sections leaves the part out.
+
 ## 3. Image hash
 
 The SHA-256 (FIPS 180-4) of the firmware image as it sits in program flash: from the image's first byte to the end of
