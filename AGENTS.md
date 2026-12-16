@@ -61,6 +61,10 @@ line, add the user's copyright below ours, never in place of it, and tell the us
 8. **No hardware without the owner.** Don't touch a connected radio (debug link, DFU, MMDVM port), the SDR bench or any
    service unless the task says so. Nothing transmits unless the test run passes `--allow-rf`
    ([tests/hil/README.md](tests/hil/README.md)).
+9. **No web CPS or web flasher. Users only download the desktop build for their OS.** Nothing publishes the CPS,
+   the flasher or a build on the web: no GitHub Pages or other site, no public "Test build" pre-release, and no release
+   except from a version tag. Test builds stay in the run's artifacts or the private lab repository.
+   `tools/w2wfp/check_no_web.py` fails a pull request that adds one; don't weaken it.
 
 ## Build and test
 
