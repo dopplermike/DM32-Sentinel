@@ -402,6 +402,7 @@ test("font glyph bytes 0x80-0x85 round-trip, a name's 0xFF terminator stops read
 // --- Reaching the radio (transport.js) against a simulated radio ---
 
 import { CpsSerial, changes, writeRanges, TransportError, keepIdentity } from "../static/js/codeplug/transport.js";
+import { emptyIdent } from "../static/js/codeplug/ident.js";
 import { concat } from "../static/js/flasher/bytes.js";
 import { FakeCpsRadio } from "../static/js/codeplug/fakecps.js";
 import { makeBundle } from "../static/js/flasher/backup.js";
@@ -568,6 +569,35 @@ test("one codeplug into several radios keeps each radio's name, DMR ID and boot 
 	const back = decode(await tr.read({ iddb: false }));
 	assert.deepEqual([back.general.radioName, back.general.dmrId, back.general.bootLine1, back.general.bootLine2],
 		["Q1AAA", 9991234, "Unit 7", "Fleet"]);
+	assert.equal(back.channels[0].name, "Fleet ch 1");
+	assert.equal(back.general.groupHang, fleet.general.groupHang);
+});
+
+test("one codeplug into several radios keeps each radio's callsign, aliases, MDC ID and per-mode and per-zone IDs", async () => {
+	const zoneIds = (m, dmrId, alias) => m.zones.map((z, i) => ({ ...z, ident: { ...emptyIdent(), ...(i ? {} : { dmrId, dmrAlias: alias }) } }));
+	const own = rich();
+	own.general = { ...own.general, callsign: "Q1AAA", dmrAlias: "UNIT 7", nxdnAlias: "U7", mdcId: 0x1234,
+		identZone: { ...own.general.identZone, dmrId: true, dmrAlias: true } };
+	own.zones = zoneIds(own, 9991235, "UNIT 7 HOME");
+	own.modeSettings = { ...own.modeSettings, 2: { unitId: 7007 }, 4: { unitId: 0 } };
+	const radio = new FakeCpsRadio({ board: "DM-1701", image: encode(own).bytes });
+	const tr = new CpsSerial(radio.stream());
+	await tr.identify(RADIOS);
+	const have = await tr.read({ iddb: false });
+	// the shared file has the base's identity, and an NXDN unit ID where the radio has none
+	const fleet = rich();
+	fleet.general = { ...fleet.general, callsign: "BASE", dmrAlias: "BASE", nxdnAlias: null, mdcId: 0x0001 };
+	fleet.zones = zoneIds(fleet, 9990002, "BASE HOME");
+	fleet.modeSettings = { ...fleet.modeSettings, 2: { unitId: 1001 }, 4: { unitId: 101 } };
+	fleet.channels[0].name = "Fleet ch 1";
+	const want = keepIdentity(encode(fleet), have);
+	const res = await tr.write(want, have);
+	await tr.verify(want, res.plan);
+	const back = decode(await tr.read({ iddb: false })), was = decode(have);
+	assert.equal(was.general.callsign, "Q1AAA");
+	const ident = (m) => [m.general.callsign, m.general.dmrAlias, m.general.nxdnAlias, m.general.mdcId, m.general.identZone,
+		m.zones.map((z) => z.ident), m.modeSettings[2], m.modeSettings[4]];
+	assert.deepEqual(ident(back), ident(was));
 	assert.equal(back.channels[0].name, "Fleet ch 1");
 	assert.equal(back.general.groupHang, fleet.general.groupHang);
 });
