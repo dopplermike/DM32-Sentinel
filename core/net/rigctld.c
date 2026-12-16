@@ -7,6 +7,7 @@
 // use: frequency, mode, PTT, VFO, split, the S meter, get_info, chk_vfo and a minimal dump_state. They map onto the
 // radio core's requests; a frequency on a channel moves the radio to the VFO.
 #include "config.h"
+#include "codeplug/cp_lock.h"
 #if CONFIG_NET_RIGCTL	// the whole file
 #include <string.h>
 #include "net/net_svc.h"
@@ -251,6 +252,11 @@ static bool command(int c, char *line)
 	st.commands++;
 	view = net_radio_view();
 #define IS(s, l)	((strcmp(cmd, s) == 0) || (strcmp(cmd, "\\" l) == 0))
+#if CONFIG_CP_LOCK
+	if (cp_lock_locked()) {
+		rprt = -RIG_ERJCTED;	// W2WFP: the codeplug password set and not given (codeplug-lock.md 3)
+	} else
+#endif
 	if (IS("f", "get_freq")) {
 		get = true;
 		dl_text(&ot, ext ? "get_freq:\nFrequency: %u\n" : "%u\n", (unsigned)freq_now());

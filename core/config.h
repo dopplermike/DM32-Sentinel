@@ -177,6 +177,9 @@
 #ifndef CONFIG_CPS_OPENFW
 #define CONFIG_CPS_OPENFW		CONFIG_HOSTLINK
 #endif
+#ifndef CONFIG_CP_LOCK
+#define CONFIG_CP_LOCK			0	// W2WFP: the codeplug password (codeplug-lock.md)
+#endif
 #ifndef CONFIG_CPS_FAST
 #define CONFIG_CPS_FAST			(CONFIG_CPS_OPENFW && (CONFIG_DEBUGLINK || CONFIG_STUB_ENTRY))
 #endif

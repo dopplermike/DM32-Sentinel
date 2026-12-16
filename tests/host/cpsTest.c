@@ -13,6 +13,9 @@
 #include "settings/settings.h"
 #include "storage/storage.h"
 #include "sim/sim_flash.h"
+#if CONFIG_CP_LOCK
+#include "codeplug/cp_lock.h"
+#endif
 
 static int failures;
 
@@ -32,6 +35,9 @@ static const hal_flash_map_t map = {
 	.openfw_eeprom = EE, .openfw_flash = FL, .openfw_end = 0x1C0000u,
 	.calibration_addr = 0x10000u, .calibration_size = 0x200u,
 	.native_addr = 0x1C0000u, .native_size = 0x40000u,
+#if CONFIG_CP_LOCK
+	.lock_addr = 0x1BD000u, .lock_size = 0x3000u,	// inside the flash image's range here: kept out of it (storage.c)
+#endif
 };
 
 static uint8_t rom[4096];
@@ -190,6 +196,9 @@ static void boot(void)
 {
 	sim_flash_power_on();
 	CHECK(storage_init());
+#if CONFIG_CP_LOCK
+	cp_lock_init();		// before the codeplug is read, as the radio's start
+#endif
 	settings_init();
 	codeplug_init();
 	cps_init(&io);
@@ -788,6 +797,50 @@ static void test_bad_requests(void)
 	CHECK(sim_flash_violations() == 0);
 }
 
+#if CONFIG_CP_LOCK
+static uint32_t ms;
+uint32_t hal_millis(void) { return ms; }
+void hal_delay_ms(uint32_t d) { ms += d; }
+
+// W2WFP (codeplug-lock.md 3): with the codeplug password set and not given, only the radio info reads and nothing writes;
+// given, the CPS reads the codeplug as plain bytes though the flash holds it scrambled
+static void test_lock(void)
+{
+	uint8_t *plain = calloc(1, FLASH_SIZE), *img = calloc(1, FLASH_SIZE), b[64];
+	CHECK(qdmr_read(plain));
+	CHECK(cp_lock_change((const uint8_t *)"cpstest1", 8) == CP_LOCK_OK);
+	for (int i = 0; i < 100000 && cp_lock_busy(); i++) {
+		cp_lock_poll();
+	}
+	CHECK(!cp_lock_busy() && storage_scramble_mode() == STORAGE_SCR_ON);
+	CHECK(qdmr_read(img));		// whoever set it goes on reading: the same bytes
+	CHECK(memcmp(img + 0x3780, plain + 0x3780, 0x1000) == 0);
+	CHECK(memcmp(sim_flash_data + 0x3780, plain + 0x3780, 0x1000) != 0);	// scrambled on the flash
+	// Power-on: locked
+	boot();
+	CHECK(cp_lock_locked());
+	uint8_t rd[8] = { 'R', 1, 0, 0, 0x37, 0x80, 0, 32 };
+	request(rd, 8, 0);
+	CHECK(is_nak() || out_len < 3u + 32u);
+	CHECK(!read_block(2, 0x3780, 32, b));
+	CHECK(!read_block(5, 0, 32, b));	// the program flash neither
+	uint8_t info[8] = { 'R', 9, 0, 0, 0, 0, 0, 16 };
+	request(info, 8, 0);
+	CHECK(out_len > 3);			// the radio info still answers
+	CHECK(control(0, 0) && control(1, 0) && !x_prepare(3));	// no write
+	CHECK(cp_lock_unlock((const uint8_t *)"cpstest1", 8, ms) == CP_LOCK_OK);
+	CHECK(read_block(1, 0x3780, 32, b) && memcmp(b, plain + 0x3780, 32) == 0);
+	// Removed: plain on the flash again
+	CHECK(cp_lock_remove() == CP_LOCK_OK);
+	for (int i = 0; i < 100000 && cp_lock_busy(); i++) {
+		cp_lock_poll();
+	}
+	CHECK(memcmp(sim_flash_data + 0x3780, plain + 0x3780, 0x1000) == 0);
+	free(plain);
+	free(img);
+}
+#endif
+
 int main(void)
 {
 	populate();
@@ -803,6 +856,9 @@ int main(void)
 	test_stray_reboot();
 	test_foreign();
 	test_settings_area();
+#if CONFIG_CP_LOCK
+	test_lock();
+#endif
 	sim_flash_free();
 	test_no_map();
 	printf("# cpsTest %s (%d failures)\n", failures ? "FAILED" : "PASSED", failures);

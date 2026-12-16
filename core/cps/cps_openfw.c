@@ -14,6 +14,7 @@
 #include "codeplug/codeplug_kv.h"
 #include "settings/settings.h"
 #include "storage/storage.h"
+#include "codeplug/cp_lock.h"
 
 #ifndef RFOUNDRY_GIT
 #define RFOUNDRY_GIT "unknown"
@@ -141,7 +142,7 @@ static bool vfo_record(uint8_t *rec)
 {
 	channel_t ch;
 	uint32_t a = map()->openfw_eeprom + EE_VFO_A;
-	if (!vfo_from_settings(&ch) || !board.flash->read(a, rec, CODEPLUG_OPENFW_CHANNEL_SIZE)) {
+	if (!vfo_from_settings(&ch) || !storage_cp_read(a, rec, CODEPLUG_OPENFW_CHANNEL_SIZE)) {
 		return false;
 	}
 	codeplug_openfw_encode(&ch, rec);
@@ -243,14 +244,14 @@ static void read_flash(uint32_t addr, uint16_t len)
 	bool overlay = m != NULL && addr < v + CODEPLUG_OPENFW_CHANNEL_SIZE && addr + len > v && vfo_record(vfo);
 
 	// Check the whole range can be read before the header goes out (a failure later can't be a '-' any more)
-	if (!board.flash->read(addr, c, 1)) {
+	if (!storage_cp_read(addr, c, 1)) {
 		refuse();
 		return;
 	}
 	size_t h = reply_header(c, len);
 	for (uint32_t off = 0; off < len; off += CHUNK) {
 		uint32_t n = len - off < CHUNK ? len - off : CHUNK;
-		if (!board.flash->read(addr + off, c + h, n)) {
+		if (!storage_cp_read(addr + off, c + h, n)) {
 			memset(c + h, 0xFF, n);
 		}
 		if (overlay) {
@@ -302,6 +303,12 @@ static void cmd_read(void)
 	if (len > CPS_REPLY_MAX) {
 		len = CPS_REPLY_MAX;
 	}
+#if CONFIG_CP_LOCK
+	if (area != 9 && cp_lock_locked()) {	// W2WFP (codeplug-lock.md 3): only the radio info reads while locked
+		refuse();
+		return;
+	}
+#endif
 	switch (area) {
 	case 1:		// flash: physical addresses (the STM32 family's tools add the 128 KB offset themselves)
 	case 2:		// EEPROM image: the first 64 KB of the open-firmware layout
@@ -386,6 +393,12 @@ static void ack(void)
 
 static void cmd_write(void)
 {
+#if CONFIG_CP_LOCK
+	if (cp_lock_locked() || cp_lock_busy()) {	// W2WFP (codeplug-lock.md 3): no write locked, or while converting
+		refuse();
+		return;
+	}
+#endif
 	uint8_t sub = req[1];
 
 	if (req[0] == 'W') {
@@ -407,7 +420,7 @@ static void cmd_write(void)
 			return;
 		}
 		sector = storage_buffer_acquire();
-		if (sector == NULL || !board.flash->read(addr, sector, STORAGE_SECTOR)) {
+		if (sector == NULL || !storage_cp_read(addr, sector, STORAGE_SECTOR)) {
 			drop_sector();
 			refuse();
 			return;

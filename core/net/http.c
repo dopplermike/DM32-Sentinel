@@ -7,6 +7,7 @@
 // the files from flash, the screen straight from the frame buffer, JSON from one shared buffer (a second JSON request
 // waits for it).
 #include "config.h"
+#include "codeplug/cp_lock.h"
 #if CONFIG_NET_HTTP	// the whole file
 #include <string.h>
 #include "net/net_svc.h"
@@ -505,6 +506,14 @@ static void dispatch(int c)
 		fail(c, 403);
 		return;
 	}
+#if CONFIG_CP_LOCK
+	// W2WFP (codeplug-lock.md 3): with the codeplug password set and not given, the radio's data and controls stay shut
+	// on the network (the views, the screen, the controls, the WebSocket); the CPS on the cable gives the password
+	if (cp_lock_locked()) {
+		fail(c, 403);
+		return;
+	}
+#endif
 	h->cors = true;
 #if CONFIG_NET_WEBCTL
 	if (strcmp(path, "/ws") == 0) {

@@ -487,7 +487,7 @@ static bool refused(void)
 	return false;
 }
 
-bool storage_sector_write(uint32_t addr, const uint8_t *data)
+bool storage_sector_write_raw(uint32_t addr, const uint8_t *data)
 {
 	const hal_flash_map_t *m = storage_map();
 	bool ok = false;
@@ -578,16 +578,17 @@ bool storage_write(uint32_t addr, const void *buf, uint32_t len)
 	uint8_t *b = storage_buffer_acquire();
 	bool ok = b != NULL;
 	if (ok && p != NULL && len <= P_MAX) {
-		// One transaction for the one or two sectors it touches (above)
-		if (same(addr, p, len)) {
+		// One transaction for the one or two sectors it touches (above), in the bytes the flash keeps
+		memcpy(b + P_DATA, p, len);
+		storage_scramble(addr, b + P_DATA, len, true);
+		if (same(addr, b + P_DATA, len)) {
 			stats.sector_skips++;
 		} else {
 			memset(b, 0xFF, P_DATA);
 			put32(&b[0], P_MAGIC);
 			put32(&b[4], addr);
 			put32(&b[8], len);
-			put32(&b[12], storage_crc32(storage_crc32(0, b, 12), p, len));
-			memcpy(b + P_DATA, p, len);
+			put32(&b[12], storage_crc32(storage_crc32(0, b, 12), b + P_DATA, len));
 			ok = er(m->journal_addr) && wr(m->journal_addr, b, P_DATA + len) &&
 			     same(m->journal_addr, b, P_DATA + len) && patch_finish(m, addr, len, b);
 		}
@@ -597,7 +598,7 @@ bool storage_write(uint32_t addr, const void *buf, uint32_t len)
 		uint32_t base = addr & ~(STORAGE_SECTOR - 1u);
 		uint32_t off = addr - base;
 		uint32_t n = STORAGE_SECTOR - off < len ? STORAGE_SECTOR - off : len;
-		ok = rd(base, b, STORAGE_SECTOR);
+		ok = storage_cp_read(base, b, STORAGE_SECTOR);
 		if (ok) {
 			if (p != NULL) {
 				memcpy(b + off, p, n);
@@ -613,6 +614,167 @@ bool storage_write(uint32_t addr, const void *buf, uint32_t len)
 	if (b != NULL) {
 		storage_buffer_release();
 	}
+	storage_unlock();
+	return ok;
+}
+
+// --- The codeplug scrambled at rest (storage.h) ---
+static uint64_t scr_key;
+static storage_scr_t scr_mode;
+static uint32_t scr_progress;
+
+void storage_scramble_config(uint64_t key, storage_scr_t mode, uint32_t progress)
+{
+	storage_lock();
+	scr_key = key;
+	scr_mode = mode;
+	scr_progress = progress;
+	storage_unlock();
+}
+
+storage_scr_t storage_scramble_mode(void)
+{
+	return scr_mode;
+}
+
+static bool in_area(uint32_t a, uint32_t base, uint32_t size)
+{
+	return size != 0 && a >= base && a - base < size;
+}
+
+// The codeplug's bytes: the two images, less any area of the map that sits inside them on some boards
+static bool in_cp(const hal_flash_map_t *m, uint32_t a)
+{
+	if (m == NULL || !(in_area(a, m->openfw_eeprom, 0x10000u) || (a >= m->openfw_flash && a < m->openfw_end))) {
+		return false;
+	}
+	return !in_area(a, m->settings_addr, m->settings_size) && !in_area(a, m->journal_addr, 2u * STORAGE_SECTOR) &&
+	       !in_area(a, m->calibration_addr, m->calibration_size) && !in_area(a, m->native_addr, m->native_size) &&
+	       !in_area(a, m->staging_addr, m->staging_size) && !in_area(a, m->satellite_addr, m->satellite_size) &&
+	       !in_area(a, m->lock_addr, m->lock_size);
+}
+
+uint32_t storage_cp_next(uint32_t addr)
+{
+	const hal_flash_map_t *m = storage_map();
+	addr &= ~(STORAGE_SECTOR - 1u);
+	if (m == NULL) {
+		return STORAGE_CP_END;
+	}
+	if (addr < m->openfw_eeprom) {
+		addr = m->openfw_eeprom;
+	}
+	// Past the areas inside the images, then the gap between them
+	while (!in_cp(m, addr) && addr < m->openfw_end) {
+		addr = (addr >= m->openfw_eeprom + 0x10000u && addr < m->openfw_flash) ? m->openfw_flash : addr + STORAGE_SECTOR;
+	}
+	return in_cp(m, addr) ? addr : STORAGE_CP_END;
+}
+
+// One byte's offset in 0..254: splitmix64 over the key and the address's 8-byte word
+static uint8_t scr_k(uint32_t addr)
+{
+	uint64_t z = scr_key ^ ((uint64_t)(addr >> 3) * 0x9E3779B97F4A7C15ull);
+	z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+	z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+	z ^= z >> 31;
+	return (uint8_t)((uint8_t)(z >> ((addr & 7u) * 8u)) % 255u);
+}
+
+// 0..254 shifted by k mod 255; 0xFF, the erased byte, stays itself both ways
+static void scr_bytes(uint32_t addr, uint8_t *buf, uint32_t len, bool to_flash)
+{
+	for (uint32_t i = 0; i < len; i++) {
+		if (buf[i] != 0xFFu) {
+			uint32_t k = scr_k(addr + i);
+			buf[i] = (uint8_t)((buf[i] + (to_flash ? k : 255u - k)) % 255u);
+		}
+	}
+}
+
+// Whether the byte at a is stored scrambled now
+static bool scrambled(const hal_flash_map_t *m, uint32_t a)
+{
+	switch (scr_mode) {
+	case STORAGE_SCR_ON:
+		return in_cp(m, a);
+	case STORAGE_SCR_TO_ON:
+		return in_cp(m, a) && a < scr_progress;
+	case STORAGE_SCR_TO_OFF:
+		return in_cp(m, a) && a >= scr_progress;
+	default:
+		return false;
+	}
+}
+
+void storage_scramble(uint32_t addr, uint8_t *buf, uint32_t len, bool to_flash)
+{
+	const hal_flash_map_t *m = storage_map();
+	if (scr_mode == STORAGE_SCR_OFF) {
+		return;
+	}
+	for (uint32_t i = 0; i < len;) {
+		// Runs within one sector share one answer (the conversion moves a sector at a time)
+		uint32_t a = addr + i, n = STORAGE_SECTOR - (a & (STORAGE_SECTOR - 1u));
+		if (n > len - i) {
+			n = len - i;
+		}
+		if (scrambled(m, a)) {
+			scr_bytes(a, buf + i, n, to_flash);
+		}
+		i += n;
+	}
+}
+
+void storage_scramble_all(uint32_t addr, uint8_t *buf, uint32_t len, bool to_flash)
+{
+	scr_bytes(addr, buf, len, to_flash);
+}
+
+bool storage_cp_read(uint32_t addr, void *buf, uint32_t len)
+{
+	storage_lock();	// the conversion's step and its progress move together
+	bool ok = board.flash->read(addr, buf, len);
+	if (ok) {
+		storage_scramble(addr, buf, len, false);
+	}
+	storage_unlock();
+	return ok;
+}
+
+bool storage_cp_erase(uint32_t addr)
+{
+	return board.flash->erase(addr);
+}
+
+bool storage_cp_program(uint32_t addr, const void *buf, uint32_t len)
+{
+	const uint8_t *p = buf;
+	bool ok = true;
+	storage_lock();
+	if (scr_mode == STORAGE_SCR_OFF) {
+		ok = board.flash->write(addr, buf, len);
+	}
+	for (uint32_t i = 0; ok && scr_mode != STORAGE_SCR_OFF && i < len;) {
+		uint8_t c[64];	// the caller's bytes stay as they are (they may be const)
+		uint32_t n = len - i < sizeof c ? len - i : (uint32_t)sizeof c;
+		memcpy(c, p + i, n);
+		storage_scramble(addr + i, c, n, true);
+		ok = board.flash->write(addr + i, c, n);
+		i += n;
+	}
+	storage_unlock();
+	return ok;
+}
+
+bool storage_sector_write(uint32_t addr, const uint8_t *data)
+{
+	// The caller's buffer is scrambled for the write and given back as it came
+	uint8_t *d = (uint8_t *)(uintptr_t)data;
+	storage_lock();
+	storage_scramble(addr, d, STORAGE_SECTOR, true);
+	bool ok = storage_sector_write_raw(addr, d);
+	storage_scramble(addr, d, STORAGE_SECTOR, false);
 	storage_unlock();
 	return ok;
 }

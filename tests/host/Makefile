@@ -1947,6 +1947,13 @@ codeplugKvTest: codeplugKvTest.c $(CPEDIT) $(wildcard $(CORE)/codeplug/*.h $(COR
 	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -o $@ codeplugKvTest.c $(CPEDIT)
 
 run: run-cpkv
+TESTS   += cpLockTest
+cpLockTest: cpLockTest.c $(CPEDIT) $(CORE)/codeplug/cp_lock.c $(CORE)/support/sha256.c $(wildcard $(CORE)/codeplug/*.h $(CORE)/storage/*.h sim/sim_flash.h)
+	$(CC) $(CFLAGS) -DCONFIG_CP_LOCK=1 -I$(ROOT)/hal -I. -Wshadow -o $@ cpLockTest.c $(CPEDIT) $(CORE)/codeplug/cp_lock.c $(CORE)/support/sha256.c
+run: run-cplock
+run-cplock: cpLockTest
+	./cpLockTest
+.PHONY: run-cplock
 run-cpkv: codeplugKvTest
 	./codeplugKvTest
 .PHONY: run-cpkv
@@ -2045,6 +2052,14 @@ run: run-cps
 run-cps: cpsTest
 	./cpsTest
 .PHONY: run-cps
+# The same with the codeplug password (codeplug-lock.md 3)
+TESTS   += cpsTestLock
+cpsTestLock: cpsTest.c $(CPS) $(CORE)/codeplug/cp_lock.c $(CORE)/support/sha256.c $(wildcard $(CORE)/cps/*.h $(CORE)/codeplug/*.h $(CORE)/settings/*.h $(CORE)/storage/*.h)
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -DCONFIG_CP_LOCK=1 -DRFOUNDRY_GIT_STAMP='"20261125093007"' -o $@ cpsTest.c $(CPS) $(CORE)/codeplug/cp_lock.c $(CORE)/support/sha256.c
+run: run-cpslock
+run-cpslock: cpsTestLock
+	./cpsTestLock
+.PHONY: run-cpslock
 
 # The fast codeplug protocol (core/cps/cps_fast.c, docs/spec/cps-fast.md): LZ4 both ways, blank blocks, CRC compare,
 # range refusals, direct and staged writes, power cuts all through a commit, the staging area shared with TFTP

@@ -191,11 +191,13 @@ const hal_flash_map_t board_flash_map = {
 	.satellite_size = CONFIG_SATELLITE_TLE ? 0x003000u : 0u,	// 3 sectors; 8 KB remains for the stub write test
 	.openfw_eeprom = 0x700000u,
 	.openfw_flash = 0x720000u,
-	.openfw_end = 0xF00000u,
+	.openfw_end = 0xEFB000u,	// the top 20 KB is the codeplug password (and E's key store); the ID database never reaches it
 	.calibration_addr = 0,
 	.calibration_size = 0,
 	.native_addr = 0xF00000u,
 	.native_size = 0x100000u,
+	.lock_addr = 0xEFB000u,		// 3 sectors: the password record twice and the scrambling's log (codeplug-lock.md 2)
+	.lock_size = 0x003000u,
 };
 #endif
 static const hrc_flash_cfg_t flash_cfg = {

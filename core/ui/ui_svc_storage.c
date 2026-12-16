@@ -14,6 +14,7 @@
 //     that fails tells the UI with a UI_EV_SAVE_FAILED event (a toast).
 #include <string.h>
 #include "board.h"
+#include "codeplug/cp_lock.h"
 #include "ui_svc.h"
 #include "ui_screens.h"	// ui_w2_style_valid
 #include "i18n.h"
@@ -1632,9 +1633,19 @@ bool ui_svc_save_talk_target(uint32_t id, bool private_call)
 // or nothing (storage_native_erase leaves another firmware's data alone), then a restart so every task starts from
 // the defaults. Never the open-firmware codeplug, the calibration, or the settings ring and journal as raw flash (the
 // defaults go in as a new record, through the foreign region guard)
+// W2WFP (codeplug-lock.md 6): ctx non-NULL is the wipe, the codeplug erased as well and the password with it. A factory
+// reset with the password set is the same wipe, so the menu's reset can't be a way around the password
 static void factory_reset_job(void *ctx)
 {
+#if CONFIG_CP_LOCK
+	// The codeplug before the password (cp_lock_wipe): a power cut part way leaves the password guarding what is left
+	if ((ctx != NULL || cp_lock_set()) && !cp_lock_wipe() && storage_ready()) {
+		save_failed(TRN(STORE_ERR_WIPE, "Wipe: the codeplug couldn't be erased"));
+		return;
+	}
+#else
 	(void)ctx;
+#endif
 	settings_t *st = settings_begin();
 	settings_defaults(st);	// cp_flags too: "Use anyway" doesn't outlive a reset
 	board_rx_ext_set(false);
@@ -1660,6 +1671,11 @@ static void factory_reset_job(void *ctx)
 bool ui_svc_factory_reset(void)
 {
 	return storage_job_post(factory_reset_job, NULL);
+}
+
+bool ui_svc_wipe(void)
+{
+	return storage_job_post(factory_reset_job, (void *)(uintptr_t)1);	// any non-NULL ctx: the wipe
 }
 
 void ui_svc_boot_text(char line1[17], char line2[17])

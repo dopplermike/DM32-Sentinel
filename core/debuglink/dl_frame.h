@@ -45,6 +45,7 @@ enum {
 	DL_ST_BAD_CRC		= 5,	// DL_CMD_ERROR only
 	DL_ST_TOO_LONG		= 6,	// DL_CMD_ERROR only: request payload over DL_REQ_MAX
 	DL_ST_REFUSED		= 7,	// a safety check said no (READ_MEM outside the whitelist, REBOOT gate)
+	DL_ST_LOCKED		= 8,	// the codeplug password is set and not given (DL_CMD_CPLOCK, codeplug-lock.md 3)
 };
 
 uint16_t dl_crc16(uint16_t crc, const uint8_t *p, size_t n);

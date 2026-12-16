@@ -9,6 +9,7 @@
 // (tftp_codeplug_resume), so a cut transfer or a cut commit never leaves half of each.
 #include <string.h>
 #include "net/tftp_codeplug.h"
+#include "codeplug/cp_lock.h"
 #include "net/tftp_iddb.h"
 #include "board.h"
 #include "storage/storage.h"
@@ -108,7 +109,7 @@ static bool staging_ok(void)
 static bool flash_read(uint32_t addr, void *buf, uint32_t len)
 {
 	storage_lock();
-	bool ok = board.flash->read(addr, buf, len);
+	bool ok = storage_cp_read(addr, buf, len);
 	storage_unlock();
 	return ok;
 }
@@ -116,7 +117,7 @@ static bool flash_read(uint32_t addr, void *buf, uint32_t len)
 static bool flash_erase(uint32_t addr)
 {
 	storage_lock();
-	bool ok = board.flash->erase(addr);
+	bool ok = storage_cp_erase(addr);
 	storage_unlock();
 	return ok;
 }
@@ -124,7 +125,7 @@ static bool flash_erase(uint32_t addr)
 static bool flash_program(uint32_t addr, const void *buf, uint32_t len)
 {
 	storage_lock();
-	bool ok = board.flash->write(addr, buf, len);
+	bool ok = storage_cp_program(addr, buf, len);
 	storage_unlock();
 	return ok;
 }
@@ -169,6 +170,11 @@ static bool staged_read(uint32_t off, void *buf, uint32_t len)
 
 static bool open_read(uint32_t *size)
 {
+#if CONFIG_CP_LOCK
+	if (cp_lock_locked()) {	// W2WFP: the codeplug password set and not given (codeplug-lock.md 3)
+		return false;
+	}
+#endif
 	if (map() == NULL || board.flash == NULL) {
 		return false;
 	}
@@ -251,6 +257,12 @@ static int iddb_bytes(uint32_t off, const uint8_t *buf, uint16_t len, const char
 
 static int open_write(uint32_t tsize, const char **msg)
 {
+#if CONFIG_CP_LOCK
+	if (cp_lock_locked() || cp_lock_busy()) {	// W2WFP: locked, or converting (codeplug-lock.md 3)
+		*msg = cp_lock_busy() ? "the codeplug is being converted, try again shortly" : "the codeplug password is set";
+		return TFTP_FAIL(TFTP_ERR_ACCESS);
+	}
+#endif
 	if (!allowed) {
 		*msg = "codeplug writes are off (Settings > Connections)";
 		return TFTP_FAIL(TFTP_ERR_ACCESS);

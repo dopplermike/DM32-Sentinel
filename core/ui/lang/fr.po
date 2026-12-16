@@ -6088,6 +6088,11 @@ msgid "Codeplug not written: for now only"
 msgstr "Codeplug non écriture"
 
 #: core/ui/ui_svc_storage.c
+msgctxt "STORE_ERR_WIPE"
+msgid "Wipe: the codeplug couldn't be erased"
+msgstr "Effacement : le codeplug n'a pas pu être effacé"
+
+#: core/ui/ui_svc_storage.c
 msgctxt "STORE_ERR_RESET_SETTINGS"
 msgid "Reset: the settings couldn't be saved"
 msgstr "Reset: erreur sauv"

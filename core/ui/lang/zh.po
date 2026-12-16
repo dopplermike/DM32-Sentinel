@@ -6090,6 +6090,11 @@ msgid "Codeplug not written: for now only"
 msgstr "电台频率未写入：仅临时"
 
 #: core/ui/ui_svc_storage.c
+msgctxt "STORE_ERR_WIPE"
+msgid "Wipe: the codeplug couldn't be erased"
+msgstr "清除：无法擦除码表"
+
+#: core/ui/ui_svc_storage.c
 msgctxt "STORE_ERR_RESET_SETTINGS"
 msgid "Reset: the settings couldn't be saved"
 msgstr "重置：设置无法保存"

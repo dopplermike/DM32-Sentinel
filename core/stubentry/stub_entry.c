@@ -10,6 +10,7 @@
 #include "hal_time.h"
 #include "hal_vocoder.h"
 #include "stubentry/stub_entry.h"
+#include "codeplug/cp_lock.h"
 #include "stubentry/stub_load.h"
 #include "stubentry/stub_link.h"
 #include "debuglink/dlog.h"
@@ -135,6 +136,12 @@ size_t stub_entry_request(const uint8_t *req, uint16_t len, uint8_t *out, size_t
 		out[0] = DL_ST_UNAVAILABLE;
 		return 1;
 	}
+#if CONFIG_CP_LOCK
+	if (cp_lock_locked()) {	// W2WFP: the stub reads and writes any flash (codeplug-lock.md 3)
+		out[0] = DL_ST_LOCKED;
+		return 1;
+	}
+#endif
 	// Never hand the SoC over with the transmitter keyed. Answered before the image is checked, as the debug link
 	// always has
 	bool tx = on_air();

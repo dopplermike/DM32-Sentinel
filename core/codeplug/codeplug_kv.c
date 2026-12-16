@@ -100,7 +100,7 @@ static codeplug_kv_state_t check_at(uint32_t a, uint32_t *data, uint16_t *len, u
 	uint8_t b[CODEPLUG_KV_HDR];	// small chunks: no RAM of its own, little stack (the debug link's view runs deep)
 	uint16_t hdr;
 	*count = 0;
-	if (!board.flash->read(a, b, CODEPLUG_KV_HDR)) {
+	if (!storage_cp_read(a, b, CODEPLUG_KV_HDR)) {
 		return CODEPLUG_KV_EMPTY;
 	}
 	codeplug_kv_state_t s = header(b, &hdr, len, crc);
@@ -123,7 +123,7 @@ static codeplug_kv_state_t check_at(uint32_t a, uint32_t *data, uint16_t *len, u
 	uint32_t c = 0, at = 0, entry = 0;
 	while (at < *len) {
 		uint32_t n = *len - at < sizeof(b) ? *len - at : sizeof(b);
-		if (!board.flash->read(*data + at, b, n)) {
+		if (!storage_cp_read(*data + at, b, n)) {
 			return CODEPLUG_KV_BAD;
 		}
 		c = storage_crc32(c, b, n);
@@ -133,7 +133,7 @@ static codeplug_kv_state_t check_at(uint32_t a, uint32_t *data, uint16_t *len, u
 		return CODEPLUG_KV_BAD;
 	}
 	while (entry < *len) {	// the entries' framing, a header at a time
-		if (*len - entry < ENTRY_HDR || !board.flash->read(*data + entry, b, ENTRY_HDR) ||
+		if (*len - entry < ENTRY_HDR || !storage_cp_read(*data + entry, b, ENTRY_HDR) ||
 		    get16(&b[2]) > *len - entry - ENTRY_HDR) {
 			return CODEPLUG_KV_BAD;
 		}
@@ -203,7 +203,7 @@ static __attribute__((noinline)) bool same_header(const codeplug_kv_cursor_t *c,
 	uint8_t h[CODEPLUG_KV_HDR];
 	uint32_t a, crc;
 	uint16_t len, hdr;
-	return sec_addr(i, &a) && board.flash->read(a, h, sizeof(h)) && header(h, &hdr, &len, &crc) == CODEPLUG_KV_VALID &&
+	return sec_addr(i, &a) && storage_cp_read(a, h, sizeof(h)) && header(h, &hdr, &len, &crc) == CODEPLUG_KV_VALID &&
 	       hdr == c->hdr[i] && len == c->len[i] && crc == c->crc[i];
 }
 
@@ -245,7 +245,7 @@ static bool seen_flash(uint32_t data, uint32_t from, uint32_t end, uint16_t k)
 {
 	uint8_t e[ENTRY_HDR];
 	for (uint32_t at = from; at < end; at += ENTRY_HDR + get16(&e[2])) {
-		if (!board.flash->read(data + at, e, ENTRY_HDR) || get16(e) == k) {
+		if (!storage_cp_read(data + at, e, ENTRY_HDR) || get16(e) == k) {
 			return true;	// a read that fails: skip the entry rather than give a value that may not count
 		}
 	}
@@ -279,7 +279,7 @@ static int kv_next_at(codeplug_kv_cursor_t *c, uint16_t *key, void *buf, uint16_
 			}
 			continue;
 		}
-		if (!board.flash->read(data + c->at, e, ENTRY_HDR)) {
+		if (!storage_cp_read(data + c->at, e, ENTRY_HDR)) {
 			break;
 		}
 		uint16_t k = get16(e), n = get16(&e[2]);
@@ -299,7 +299,7 @@ static int kv_next_at(codeplug_kv_cursor_t *c, uint16_t *key, void *buf, uint16_
 			continue;	// the area's entry counts
 		}
 		uint16_t from = skip < n ? skip : n, left = (uint16_t)(n - from);
-		if (max != 0 && left != 0 && !board.flash->read(data + at + ENTRY_HDR + from, buf, left < max ? left : max)) {
+		if (max != 0 && left != 0 && !storage_cp_read(data + at + ENTRY_HDR + from, buf, left < max ? left : max)) {
 			break;
 		}
 		*key = k;
@@ -569,7 +569,7 @@ bool codeplug_kv_write(const codeplug_kv_op_t *ops, uint8_t n)
 	for (unsigned tries = 0; ok && tries <= n; tries++) {
 		uint8_t at_op = 0;
 		changed = false;
-		ok = board.flash->read(a, b, STORAGE_SECTOR);
+		ok = storage_cp_read(a, b, STORAGE_SECTOR);
 		if (ok && edit(b, false, 0, ops, n, to1, &changed, &at_op)) {
 			break;
 		}
@@ -588,7 +588,7 @@ bool codeplug_kv_write(const codeplug_kv_op_t *ops, uint8_t n)
 	if (ok && (any1 || (linked && n != 0))) {
 		bool changed1 = false;
 		uint8_t at_op = 0;
-		ok = board.flash->read(c, b, STORAGE_SECTOR) && edit(b, !linked, 1, ops, n, to1, &changed1, &at_op) &&
+		ok = storage_cp_read(c, b, STORAGE_SECTOR) && edit(b, !linked, 1, ops, n, to1, &changed1, &at_op) &&
 		     (!changed1 || storage_sector_write(c, b));
 		if (ok && changed1) {
 			changed = true;
@@ -597,7 +597,7 @@ bool codeplug_kv_write(const codeplug_kv_op_t *ops, uint8_t n)
 	if (ok) {
 		bool changed0 = false;
 		uint8_t at_op = 0;
-		ok = board.flash->read(a, b, STORAGE_SECTOR) && edit(b, false, 0, ops, n, to1, &changed0, &at_op);
+		ok = storage_cp_read(a, b, STORAGE_SECTOR) && edit(b, false, 0, ops, n, to1, &changed0, &at_op);
 		bool link = any1 || linked;
 		if (ok && link && get32(&b[CODEPLUG_KV_LINK]) != CODEPLUG_KV_CONT) {
 			if (codeplug_kv_check(b) != CODEPLUG_KV_VALID) {

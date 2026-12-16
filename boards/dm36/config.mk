@@ -3,6 +3,8 @@
 # USRP's 8 kHz 16-bit PCM (128 kbit/s plus headers) doesn't fit the 115200 baud host port, the radio's only IP link
 # (PPP, ppp.md 6): on the bench 81 of 180 frames of a call got out
 CONFIG_NET_USRP ?= n
+# W2WFP: no lock area in this board's flash map yet (codeplug-lock.md)
+CONFIG_CP_LOCK ?= n
 include boards/dm32/config.mk
 CONFIG_VIBRATE ?= n
 BOARD_NOT_WRITTEN += VIBRATE # the motor is held off at boot

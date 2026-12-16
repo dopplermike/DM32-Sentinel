@@ -9,6 +9,7 @@
 // the sector journal: the areas hold nothing but the database.
 #include <string.h>
 #include "net/tftp_iddb.h"
+#include "codeplug/cp_lock.h"
 #include "net/tftp_codeplug.h"
 #include "board.h"
 #include "storage/storage.h"
@@ -60,7 +61,7 @@ static uint32_t rec_image(uint32_t s, uint32_t rec, uint32_t per1, uint32_t area
 static bool fl_read(uint32_t addr, void *buf, uint32_t len)
 {
 	storage_lock();
-	bool ok = board.flash->read(addr, buf, len);
+	bool ok = storage_cp_read(addr, buf, len);
 	storage_unlock();
 	return ok;
 }
@@ -68,7 +69,7 @@ static bool fl_read(uint32_t addr, void *buf, uint32_t len)
 static bool fl_erase(uint32_t addr)
 {
 	storage_lock();
-	bool ok = board.flash->erase(addr);
+	bool ok = storage_cp_erase(addr);
 	storage_unlock();
 	return ok;
 }
@@ -77,7 +78,7 @@ static bool fl_erase(uint32_t addr)
 static bool fl_program(uint32_t addr, const uint8_t *buf, uint32_t len)
 {
 	storage_lock();
-	bool ok = board.flash->write(addr, buf, len);
+	bool ok = storage_cp_program(addr, buf, len);
 	storage_unlock();
 	uint8_t b[32];		// small: on the radio task's stack, under a NAND block write
 	for (uint32_t off = 0; ok && off < len; off += sizeof(b)) {
@@ -252,6 +253,11 @@ static bool stored(uint32_t *rec, uint32_t *count, uint32_t *area2)
 
 static bool open_read(uint32_t *size)
 {
+#if CONFIG_CP_LOCK
+	if (cp_lock_locked()) {	// W2WFP: the codeplug password set and not given (codeplug-lock.md 3)
+		return false;
+	}
+#endif
 	uint32_t rec, count, area2;
 	if (!stored(&rec, &count, &area2)) {
 		return false;
@@ -290,6 +296,12 @@ static bool read_file(uint32_t off, uint8_t *buf, uint16_t len)
 
 static int open_write(uint32_t tsize, const char **msg)
 {
+#if CONFIG_CP_LOCK
+	if (cp_lock_locked() || cp_lock_busy()) {	// W2WFP: locked, or converting (codeplug-lock.md 3)
+		*msg = cp_lock_busy() ? "the codeplug is being converted, try again shortly" : "the codeplug password is set";
+		return TFTP_FAIL(TFTP_ERR_ACCESS);
+	}
+#endif
 	if (!tftp_codeplug_write_allowed()) {
 		*msg = "codeplug writes are off (Settings > Connections)";
 		return TFTP_FAIL(TFTP_ERR_ACCESS);

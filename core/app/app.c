@@ -20,6 +20,7 @@
 // The radio task is above input so a PTT edge is acted on as soon as it is queued; input is above the UI so a busy
 // redraw never delays a key scan.
 #include "board.h"
+#include "codeplug/cp_lock.h"
 #include "hal_time.h"
 #include "codeplug/codeplug.h"
 #include "storage/storage.h"
@@ -105,6 +106,9 @@ static void startup_task(void *arg)
 	ui_boot_splash();		// the backlight would show a blank panel until the UI task starts, seconds on some radios
 	board.input->init();
 	storage_init();			// finishes a codeplug sector rewrite a power cut interrupted
+#if CONFIG_CP_LOCK
+	cp_lock_init();			// locked until the codeplug password is given; the scrambling set before any read
+#endif
 	bool written = false;		// a commit below wrote a new codeplug
 #if CONFIG_CPS_FAST
 	written = cps_fast_resume();	// and a fast codeplug protocol commit (docs/spec/cps-fast.md 7)
@@ -157,6 +161,9 @@ static void startup_task(void *arg)
 		hal_delay_ms(HOUSEKEEPING_MS);
 		settings_poll(hal_millis());	// saves here, so no other task waits for the flash
 		storage_job_poll();		// and the codeplug writes the UI asks for (save to channel, factory reset)
+#if CONFIG_CP_LOCK
+		cp_lock_poll();			// a codeplug scrambling or unscrambling after the password was set or removed
+#endif
 		accept_sync();
 		if (!board.power->switch_on() || radio_power_off_wanted()) {
 			power_off(true);	// the knob, or the radio core after a long critical battery (battery_off_s)

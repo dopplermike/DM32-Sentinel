@@ -31,6 +31,7 @@
 #include "input/input.h"
 #include "radio/radio.h"
 #include "storage/storage.h"
+#include "codeplug/cp_lock.h"
 #include "settings/settings.h"
 #include "ui/gfx.h"
 
@@ -821,10 +822,52 @@ static uint32_t link_watch_cause(uint32_t now_ms)
 #endif
 
 // A command from either transport: the host port's frames (handle) or over the air (debuglink_dispatch)
+// W2WFP: with the codeplug password set and not given (codeplug-lock.md 3), only what tells the CPS what it is talking
+// to, gives the password and restarts the radio stays open: a list of what is allowed, so a command added later is
+// closed until it is named here. Everything else (the codeplug, the settings region, memory, the screen and keys, the
+// views, the stub and the ROM bootloader, so a firmware update) is refused, on every transport
+static bool locked_out(uint8_t cmd, const uint8_t *req, uint16_t len)
+{
+#if CONFIG_CP_LOCK
+	if (!cp_lock_locked()) {
+		return false;
+	}
+	switch (cmd) {
+	case DL_CMD_PING:
+	case DL_CMD_VERSION:
+	case DL_CMD_INFO_CHIP:
+	case DL_CMD_LINK_HOLD:
+	case DL_CMD_SUPPORT:
+	case DL_CMD_CPLOCK:
+		return false;
+	case DL_CMD_REBOOT:
+		return len < 1u || req[0] != HAL_REBOOT_NORMAL;
+	case DL_CMD_HWOPT:
+		return len < 1u || req[0] != DL_HWOPT_OP_LIST;
+	case DL_CMD_STORAGE:
+		return len < 1u || req[0] != DL_STORAGE_OP_INFO;
+#if CONFIG_CPS_FAST
+	case DL_CMD_CODEPLUG:
+		return len < 1u || (req[0] != CPSF_OP_INFO && req[0] != CPSF_OP_STATUS && req[0] != CPSF_OP_ABORT);
+#endif
+	default:
+		return true;
+	}
+#else
+	(void)cmd;
+	(void)req;
+	(void)len;
+	return false;
+#endif
+}
+
 static size_t serve(uint8_t cmd, const uint8_t *req, uint16_t len, uint8_t *out, size_t cap)
 {
 	uint32_t frame_ms = hal_millis();
 
+	if (locked_out(cmd, req, len)) {
+		return status_only(out, DL_ST_LOCKED);
+	}
 	switch (cmd) {
 	case DL_CMD_LINK_HOLD: {
 		uint32_t watch_s = (len == 3) ? ((uint32_t)req[1] | ((uint32_t)req[2] << 8)) : 0u;
@@ -913,6 +956,12 @@ static size_t serve(uint8_t cmd, const uint8_t *req, uint16_t len, uint8_t *out,
 #if CONFIG_AIR_RAW
 	case DL_CMD_AIR:
 		return debuglink_cmd_air(req, len, out, cap);
+#endif
+	case DL_CMD_CPLOCK:
+#if CONFIG_CP_LOCK
+		return debuglink_cmd_cplock(req, len, out, cap);
+#else
+		return status_only(out, DL_ST_UNAVAILABLE);
 #endif
 	case DL_CMD_DMRLOG:
 #if CONFIG_DMR_RX_LOG

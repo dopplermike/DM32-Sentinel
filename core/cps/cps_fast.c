@@ -22,6 +22,7 @@
 #include "codeplug/codeplug.h"
 #include "codeplug/codeplug_kv.h"
 #include "storage/storage.h"
+#include "codeplug/cp_lock.h"
 #include "debuglink/debuglink_proto.h"
 #if CONFIG_TFTP
 #include "net/tftp_codeplug.h"
@@ -90,7 +91,7 @@ static const hal_flash_map_t *map(void)
 static bool fread_(uint32_t addr, void *buf, uint32_t len)
 {
 	storage_lock();
-	bool ok = board.flash->read(addr, buf, len);
+	bool ok = storage_cp_read(addr, buf, len);
 	storage_unlock();
 	return ok;
 }
@@ -98,7 +99,7 @@ static bool fread_(uint32_t addr, void *buf, uint32_t len)
 static bool ferase(uint32_t addr)
 {
 	storage_lock();
-	bool ok = board.flash->erase(addr);
+	bool ok = storage_cp_erase(addr);
 	storage_unlock();
 	return ok;
 }
@@ -106,7 +107,7 @@ static bool ferase(uint32_t addr)
 static bool fprog(uint32_t addr, const void *buf, uint32_t len)
 {
 	storage_lock();
-	bool ok = board.flash->write(addr, buf, len);
+	bool ok = storage_cp_program(addr, buf, len);
 	storage_unlock();
 	return ok;
 }
@@ -641,6 +642,17 @@ size_t cps_fast_cmd(const uint8_t *req, uint16_t len, uint8_t *out, size_t cap, 
 	if (map() == NULL) {
 		return status_only(out, DL_ST_UNAVAILABLE);
 	}
+#if CONFIG_CP_LOCK
+	// W2WFP (codeplug-lock.md 3): here as well as in the debug link, for the stub's own listener. A conversion running:
+	// no new write session
+	bool open_op = req[0] == CPSF_OP_INFO || req[0] == CPSF_OP_STATUS || req[0] == CPSF_OP_ABORT;
+	if (!open_op && cp_lock_locked()) {
+		return status_only(out, DL_ST_LOCKED);
+	}
+	if (req[0] == CPSF_OP_BEGIN && cp_lock_busy()) {
+		return status_only(out, DL_ST_BUSY);
+	}
+#endif
 	if (in_session()) {
 		s.last_ms = now_ms;
 	}

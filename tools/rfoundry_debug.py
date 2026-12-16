@@ -141,6 +141,7 @@ WDT_TESTS = {"starve": 1, "spin": 2, "irq-off": 3}
 WDT_TOKEN = 0x474F4457              # 'WDOG'
 LINK_HOLD = 0x29                    # hold the host port for this client (docs/spec/debuglink.md 3.31)
 DMRLOG = 0x70                       # W2WFP: the DMR receive log (CONFIG_DMR_RX_LOG; docs/spec/debuglink.md 3.32)
+CPLOCK = 0x72                       # W2WFP: the codeplug password (CONFIG_CP_LOCK; docs/spec/debuglink.md 3.35)
 MEM_OP_READ, MEM_OP_WRITE, MEM_OP_SET, MEM_OP_CLEAR, MEM_OP_ARM, MEM_OP_DISARM, MEM_OP_PIN = range(7)
 MEM_WRITE_OPS = {"write": MEM_OP_WRITE, "set": MEM_OP_SET, "clear": MEM_OP_CLEAR}
 MEM_PIN_ACTIONS = {"read": 0, "in": 1, "low": 2, "high": 3}
@@ -219,6 +220,7 @@ CMD_ERROR = 0xFF
 STATUS = {0: "ok", 1: "unknown command", 2: "bad argument", 3: "busy", 4: "unavailable", 5: "bad CRC",
           6: "request too long", 7: "refused"}
 ST_REFUSED = 7
+ST_LOCKED = 8                       # the codeplug password set and not given (CPLOCK)
 MEM_READ_MAX = 1000
 REBOOT_NORMAL, REBOOT_ROM_DFU = 0, 1
 REBOOT_REASONS = {1: "wrong confirmation token (not the chip UID's low word)",

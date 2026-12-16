@@ -165,7 +165,7 @@ static bool have_flash(void)
 
 static bool flash_read(uint32_t addr, void *buf, uint32_t len)
 {
-	return have_flash() && board.flash->read(addr, buf, len);
+	return have_flash() && storage_cp_read(addr, buf, len);
 }
 
 static bool flash_write(uint32_t addr, const void *buf, uint32_t len)

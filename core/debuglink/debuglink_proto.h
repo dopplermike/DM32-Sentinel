@@ -45,6 +45,17 @@ enum {
 	DL_CMD_LINK_HOLD	= 0x29,	// hold the host port for this client, or let go (docs/spec/debuglink.md 3.31)
 	// W2WFP commands from 0x70 up, clear of upstream's next numbers (upstream took 0x29 for LINK_HOLD)
 	DL_CMD_DMRLOG		= 0x70,	// the DMR receive log: raw non-voice bursts for the host (CONFIG_DMR_RX_LOG; 3.32)
+	// 0x71 is the E line's key store
+	DL_CMD_CPLOCK		= 0x72,	// the codeplug password: status, unlock, set, remove, wipe (CONFIG_CP_LOCK; 3.35)
+};
+
+// DL_CMD_CPLOCK operations (first payload byte; docs/spec/debuglink.md 3.35), the same in the P and E lines
+enum {
+	DL_CPLOCK_STATUS = 1,	// -> set u8, locked u8, wait s u8, busy u8, progress % u8
+	DL_CPLOCK_UNLOCK = 2,	// length u8, password -> result u8
+	DL_CPLOCK_SET = 3,	// length u8, password -> result u8 (needs it unlocked, or none set)
+	DL_CPLOCK_REMOVE = 4,	// -> result u8 (needs it unlocked)
+	DL_CPLOCK_WIPE = 5,	// codeplug, settings and password erased (and the E line's keys), then a restart
 };
 
 // DL_CMD_DMRLOG operations (first payload byte; docs/spec/debuglink.md 3.32). Every reply: status u8, on u8, bursts

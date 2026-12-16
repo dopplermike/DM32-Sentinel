@@ -133,6 +133,34 @@ typedef struct {
 
 void storage_get_stats(storage_stats_t *s);
 
+// --- The codeplug scrambled at rest (codeplug/cp_lock.h, docs/spec/codeplug-lock.md 4) ---
+// While a codeplug password is set, the codeplug range (the open-firmware "EEPROM" image and everything from the "flash"
+// image to openfw_end, the ID database included) is stored scrambled: each byte through a map keyed by the radio and
+// its address that keeps 0xFF as 0xFF, so an erased byte still reads erased and every erased-flash check works. Every
+// read and write of that range goes through the functions here; storage_sector_write and storage_write take and give
+// plain bytes. Obfuscation, not encryption: the key comes from the flash chip's own ID
+typedef enum {
+	STORAGE_SCR_OFF,	// plain
+	STORAGE_SCR_ON,		// scrambled
+	STORAGE_SCR_TO_ON,	// converting: scrambled below progress, plain from it
+	STORAGE_SCR_TO_OFF,	// converting back: plain below progress, scrambled from it
+} storage_scr_t;
+void storage_scramble_config(uint64_t key, storage_scr_t mode, uint32_t progress);
+storage_scr_t storage_scramble_mode(void);
+// The next sector of the codeplug range at or after addr (aligned), STORAGE_CP_END past its end: the conversion's order
+#define STORAGE_CP_END	0xFFFFFFFFu
+uint32_t storage_cp_next(uint32_t addr);
+// Plain to stored (to_flash) or back, for bytes at addr as the range is now
+void storage_scramble(uint32_t addr, uint8_t *buf, uint32_t len, bool to_flash);
+// The same transform as if every address were scrambled (the conversion)
+void storage_scramble_all(uint32_t addr, uint8_t *buf, uint32_t len, bool to_flash);
+// board.flash read, erase and program for the codeplug range (and anywhere else, unchanged), plain bytes in and out
+bool storage_cp_read(uint32_t addr, void *buf, uint32_t len);
+bool storage_cp_erase(uint32_t addr);
+bool storage_cp_program(uint32_t addr, const void *buf, uint32_t len);
+// storage_sector_write with the bytes stored as given (the conversion)
+bool storage_sector_write_raw(uint32_t addr, const uint8_t *data);
+
 // CRC-32 (IEEE 802.3, reflected, init and final XOR 0xFFFFFFFF); crc = 0 to start
 uint32_t storage_crc32(uint32_t crc, const void *buf, uint32_t len);
 

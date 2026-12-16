@@ -67,3 +67,5 @@ endif
 # W2WFP: upstream's DMR AES-256 voice stays out of RadioWorks' public builds; encryption ships only in the private E
 # line. Turn it on there with CONFIG_DMR_AES=y
 CONFIG_DMR_AES ?= n
+# W2WFP: the codeplug password and the codeplug scrambled at rest (codeplug-lock.md; the lock area in board.c)
+CONFIG_CP_LOCK ?= y

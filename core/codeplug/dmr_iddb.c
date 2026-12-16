@@ -9,6 +9,7 @@
 #include "codeplug/dmr_iddb.h"
 #include "codeplug/codeplug.h"
 #include "board.h"
+#include "storage/storage.h"
 
 #if CONFIG_DMR
 
@@ -60,7 +61,7 @@ static struct {
 
 static bool rd(uint32_t addr, void *buf, uint32_t len)
 {
-	return board.flash != NULL && board.flash->size != 0 && board.flash->read(addr, buf, len);
+	return board.flash != NULL && board.flash->size != 0 && storage_cp_read(addr, buf, len);
 }
 
 // Where the database's room ends: the open-firmware area's end (what follows it, such as the native codeplug, is not

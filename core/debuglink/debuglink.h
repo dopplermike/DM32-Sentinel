@@ -248,6 +248,8 @@ size_t debuglink_cmd_iddb(const uint8_t *req, uint16_t len, uint8_t *out, size_t
 // A key of the codeplug settings area (debuglink_cpkv.c, docs/spec/debuglink.md 3.27): DL_CMD_CPKV. Unavailable
 // without the DMR data core or Tier III trunking, the features that read keys
 size_t debuglink_cmd_cpkv(const uint8_t *req, uint16_t len, uint8_t *out, size_t cap);
+// W2WFP: the codeplug password (debuglink_cplock.c, docs/spec/debuglink.md 3.35): DL_CMD_CPLOCK
+size_t debuglink_cmd_cplock(const uint8_t *req, uint16_t len, uint8_t *out, size_t cap);
 // The DMR receive log (debuglink_dmrlog.c, docs/spec/debuglink.md 3.32): DL_CMD_DMRLOG
 size_t debuglink_cmd_dmrlog(const uint8_t *req, uint16_t len, uint8_t *out, size_t cap);
 
