@@ -640,7 +640,7 @@ and the claim of a foreign region or of a foreign ID database range.
 | Op | Request | Reply after the status |
 |---|---|---|
 | 0 INFO | none | region u8 (0 none, 1 ours, 2 foreign), claim pending u8, then address u32 + size u32 for the settings ring, the journal, the calibration copy, then flags u8: bit 0 the ID database range holds foreign data (`storage.range_foreign`). Older builds end before the flags: read a missing byte as 0 |
-| 1 READ | address u32, length u16 (1-1000) | address u32, the bytes. Only inside the three ranges of INFO, else `DL_ST_REFUSED`. Taken under the storage lock |
+| 1 READ | address u32, length u16 (1-1000) | address u32, the bytes. Only inside the three ranges of INFO, else `DL_ST_REFUSED`. The journal only while it is blank, foreign, or its copy is of a settings ring or codeplug sector (never another area's, such as a key store sector), else `DL_ST_REFUSED`. Taken under the storage lock |
 | 2 CLAIM | token u32: the chip UID's low word (INFO_CHIP offset 7) | reason u8. `DL_ST_REFUSED` with reason 1 (bad token) or 4 (no chip info); `DL_ST_UNAVAILABLE` when neither the region nor an ID database range is foreign (`storage.range_foreign`). On OK the housekeeping task erases the region (10 sector erases, up to about 4 s, during which it does not watch the power knob; poll `storage.region`), or, with the region ours, the range's foreign blocks (one block erase each; `storage.claim_pending` stays 1 until the claim ends, then `storage.range_foreign`, or INFO's flags bit 0, gives the outcome) |
 
 Every op answers `DL_ST_UNAVAILABLE` on a radio with no flash map: a memory chip smaller than the board's map needs

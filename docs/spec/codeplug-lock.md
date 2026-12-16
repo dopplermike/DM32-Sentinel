@@ -27,7 +27,8 @@ Not guarded:
 - **The bootloader.** Holding PTT and SK1 at power-on starts the vendor bootloader, which loads any firmware. Kept as the
   recovery path.
 - **A dump of the flash chip, or another firmware reading it.** The codeplug is scrambled (4), not encrypted. The key
-  comes from the flash chip's own ID, which a dump also holds, and the method is in this public source. It stops stock
+  comes from the SoC's unique ID (which INFO_CHIP gives even while locked, and any firmware the bootloader loads can
+  read) and the record's seed (on the flash chip), and the method is in this public source. It stops stock
   or other firmware and a casual look at a dump, not someone who studies RadioWorks.
 
 ## 2. The record
@@ -37,7 +38,7 @@ The lock area: three erase units above `openfw_end`, where no CPS, TFTP or ID da
 | Unit | Holds |
 |---|---|
 | 0, 1 | The record, twice. The newest valid copy counts; a write goes over the older one, so a power cut leaves the other |
-| 2 | The conversion's log (5) |
+| 2 | The conversion's log (5) from its start, the misses (3) in its last 512 bytes |
 
 Record, little endian, 84 bytes:
 
@@ -55,7 +56,11 @@ Record, little endian, 84 bytes:
 | 80 | 4 | CRC-32 of bytes 0..79 |
 
 The password: 4 to 32 octets. Never stored, never sent off the radio. After 5 wrong tries in a row the next waits 30 s,
-doubled for each further miss up to 10 minutes. The count is forgotten at power-on.
+doubled for each further miss up to 10 minutes. The count survives a restart: each try writes a byte to the last 512
+bytes of unit 2 before its answer goes out (0x00 a miss, 0x5A the right password, which forgives the misses before it).
+At power-on the radio counts the misses after the last 0x5A and starts the wait over. When those bytes are full, or the
+log is erased, they are erased and the count so far written again (up to 12). Changing or removing the password, and
+the wipe, write both copies of the record, so no older copy keeps an old verifier or seed.
 
 ## 3. Unlocking
 
@@ -89,7 +94,7 @@ in its old form, and every read and write follows that. The PC can't write while
 | A blank sector | A "done" log entry only |
 | Any other | A "begin" log entry with the sector's CRC before and after, the sector through the journal, a "done" entry |
 | Log full | The record with the next address, then the log erased |
-| The end | The record with scrambling on or off, then the log erased |
+| The end | The record with scrambling on or off, then the log erased (the misses written again) |
 
 At power-on the record's next address moves on by the log entries carrying its sequence. A sector begun and not done is
 done when its CRC is the one after, to do again when it is the one before (the journal has finished it by then).
@@ -97,7 +102,8 @@ done when its CRC is the one after, to do again when it is the one before (the j
 ## 6. The wipe
 
 For a lost password, and on purpose from the Security tab: `DL_CMD_CPLOCK` WIPE, locked or not. Every sector of the
-codeplug range that isn't blank is erased first, then the record (no password, scrambling off), then the settings reset
+codeplug range that isn't blank is erased first, then the settings ring and the sector journal (so no older settings
+record or journal copy is left), then both copies of the record (no password, scrambling off), then the settings reset
 and a restart. A power cut part way leaves the password guarding what is left. A factory reset from the radio's menu
 with a password set is this wipe.
 

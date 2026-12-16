@@ -467,6 +467,30 @@ static bool inside(uint32_t addr, uint32_t len, uint32_t base, uint32_t size)
 	return size != 0 && addr >= base && len <= size && addr - base <= size - len;
 }
 
+static bool in_area(uint32_t a, uint32_t base, uint32_t size);
+static bool in_cp(const hal_flash_map_t *m, uint32_t a);
+
+// W2WFP: the journal's copy is the last sector rewritten through it, wherever that sector lives. Shown only when that
+// is the settings ring or the codeplug (which the PC may read anyway), another firmware's data (a foreign region) or
+// nothing: never a copy of a sector this firmware doesn't know, such as another line's key store on the same chip
+static bool journal_readable(const hal_flash_map_t *m)
+{
+	uint8_t h[J_HDR_LEN];
+	if (region == STORAGE_REGION_FOREIGN) {
+		return true;
+	}
+	if (!board.flash->read(m->journal_addr, h, sizeof h)) {
+		return false;
+	}
+	uint32_t magic = get32(&h[0]);
+	if (magic == 0xFFFFFFFFu) {
+		return true;	// no transaction since the journal was erased
+	}
+	uint32_t target = get32(&h[4]);
+	return (magic == J_MAGIC || magic == P_MAGIC) &&
+	       (in_area(target, m->settings_addr, m->settings_size) || in_cp(m, target));
+}
+
 bool storage_debug_read_allowed(uint32_t addr, uint32_t len)
 {
 	const hal_flash_map_t *m = storage_map();
@@ -474,7 +498,7 @@ bool storage_debug_read_allowed(uint32_t addr, uint32_t len)
 		return false;
 	}
 	return inside(addr, len, m->settings_addr, m->settings_size) ||
-	       inside(addr, len, m->journal_addr, 2u * STORAGE_SECTOR) ||
+	       (inside(addr, len, m->journal_addr, 2u * STORAGE_SECTOR) && journal_readable(m)) ||
 	       inside(addr, len, m->calibration_addr, m->calibration_size);
 }
 
