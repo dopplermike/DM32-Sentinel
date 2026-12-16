@@ -17,6 +17,7 @@ import { LIMITS, decodeGeneral, decodeKeys, KEY_FNS, KEY_FN_RETIRED, KEY_FN_PRES
 import { personalityTab, zoneChannelTab } from "./kpg.js";
 import { scanTab } from "./scan.js";
 import { pagingTab } from "./paging.js";
+import { securityTab } from "./security.js";
 import { talkgroupsTab } from "./talkgroups.js";
 import { isTalkgroup } from "../codeplug/contactfolders.js";
 import { CpsSerial, TransportError, estimate, keepIdentity, IDENTITY, iddbRanges, idDbEnd } from "../codeplug/transport.js";
@@ -45,7 +46,7 @@ const EQ_STYLES = ["flat", "clear", "bright", "bass", "warm", "lowcut"];
 // W2WFP (w2wfp.md 17.2): the DMR ID Database is part of the Contacts tab, not a tab of its own
 // W2WFP paging (paging.js, docs/spec/paging.md): the Paging tab builds the pagers a channel is given, and the radio's
 // Pager menu sends a page from one. The FM audio route that hears a page is built (paging.md 2.2)
-const TABS = ["radio", "w2pers", "w2zone", "w2scan", "w2pager", "channels", "zones", "talkgroups", "w2contacts", "contacts", "rxLists", "dtmfContacts", "aprs", "systems", "problems"];
+const TABS = ["radio", "w2pers", "w2zone", "w2scan", "w2pager", "w2sec", "channels", "zones", "talkgroups", "w2contacts", "contacts", "rxLists", "dtmfContacts", "aprs", "systems", "problems"];
 const TABLE_MAX = { channels: LIMITS.channels, zones: LIMITS.zones, contacts: LIMITS.contacts, rxLists: LIMITS.rxLists, dtmfContacts: LIMITS.dtmfContacts, aprs: LIMITS.aprs };
 
 const S = {
@@ -175,12 +176,12 @@ function refresh() {
 
 // The left side's categories: the same tabs as before, grouped the way a radio's programming software lists them
 const NAV = [
-	["editor.nav.configuration", ["radio", "w2pager", "w2scan"]],
+	["editor.nav.configuration", ["radio", "w2pager", "w2scan", "w2sec"]],
 	["editor.nav.programming", ["w2pers", "w2zone", "talkgroups", "w2contacts"]],
 	["editor.nav.advanced", ["channels", "zones", "systems", "contacts", "rxLists", "dtmfContacts", "aprs"], true],
 ];
 // The table a tab's count comes from (W2WFP: the KPG-style screens edit the channels, zones and contacts)
-const TAB_COUNT = { w2pers: "channels", w2zone: "zones", w2scan: null, w2pager: null, talkgroups: "talkgroups", w2contacts: "w2contacts" };
+const TAB_COUNT = { w2pers: "channels", w2zone: "zones", w2scan: null, w2pager: null, w2sec: null, talkgroups: "talkgroups", w2contacts: "w2contacts" };
 
 function renderNav(counts, errors) {
 	const advanced = advancedPref();
@@ -364,6 +365,7 @@ function renderView(p) {
 	if (tab === "w2zone") return view.replaceChildren(zoneChannelTab(kpgCtx()));
 	if (tab === "w2scan") return view.replaceChildren(scanTab(kpgCtx()));	// W2WFP: scan lists
 	if (tab === "w2pager") return view.replaceChildren(pagingTab(kpgCtx()));	// W2WFP: pagers (paging.md 3)
+	if (tab === "w2sec") return view.replaceChildren(securityTab(kpgCtx()));	// W2WFP: the codeplug password and the wipe
 	if (tab === "talkgroups" || tab === "w2contacts" || tab === "iddb") {	// W2WFP (w2wfp.md 37, 17.2)
 		const unit = tab !== "talkgroups";
 		const tools = h("div", { class: "w2-btns" }, button(t("editor.w2c.import_tg"), () => openRrImport(api()), { quiet: true }));
@@ -1340,12 +1342,66 @@ async function connect() {
 	try {
 		const { radio, probe } = await tr.identify(S.radios);
 		diag.note("radio found", { radio: radio.id, board: probe.board, git: probe.git, features: probe.features });
+		// W2WFP (codeplug-lock.md 7): a radio with its codeplug password set asks for it before anything is read
+		if (!(await unlockRadio(tr.link))) {
+			await tr.close();
+			return null;
+		}
 		// dbKnown: the radio's ID database is the model's (read or written since the model was loaded)
 		S.conn = { transport: tr, radio: sizedRadio(tr), probe, image: null, uid: null, cable, dbKnown: false };
 		return S.conn;
 	} catch (e) {
 		await tr.close();
 		throw e;
+	}
+}
+
+// W2WFP: the codeplug password (codeplug-lock.md 7): true when the radio has none, or it was given. The other way out
+// is the wipe: everything on the radio erased, and it restarts blank. Nothing here keeps the password
+async function unlockRadio(link) {
+	const st = await link?.lockStatus().catch(() => null);
+	if (!st?.locked) return true;
+	for (;;) {
+		const pick = await new Promise((resolve) => {
+			const pw = h("input", { type: "password", autocomplete: "off", maxlength: 32, size: 24 });
+			let done = false;
+			const finish = (v) => {
+				if (!done) {
+					done = true;
+					resolve(v);
+				}
+			};
+			const d = dialog(t("editor.lock.title"), [
+				h("p", {}, t("editor.lock.ask")), h("div", { class: "form-row" }, h("label", {}, t("editor.lock.password")), pw),
+				h("p", { class: "small" }, button(t("editor.lock.forgot"), () => {
+					finish({ wipe: true });
+					d.close();
+				}, { quiet: true, danger: true })),
+			], t("editor.lock.unlock"), (close) => {
+				finish({ pw: pw.value });
+				close();
+			}, () => finish(null));
+			pw.addEventListener("keydown", (e) => {
+				if (e.key === "Enter") {
+					finish({ pw: pw.value });
+					d.close();
+				}
+			});
+			pw.focus();
+		});
+		if (!pick) return false;
+		if (pick.wipe) {
+			const sure = await new Promise((resolve) => confirmDialog(t("editor.lock.wipe_ask"), t("editor.lock.wipe"),
+				() => resolve(true), { onClose: () => resolve(false) }));
+			if (!sure) continue;
+			await link.lockWipe();
+			say(t("editor.lock.wiped"), "warn");
+			return false;
+		}
+		const r = await link.lockUnlock(pick.pw);
+		if (r === 0) return true;
+		const now = await link.lockStatus().catch(() => null);
+		say(r === 2 ? t("editor.lock.wait", { s: now?.wait ?? 30 }) : r === 3 ? t("editor.lock.bad_len") : t("editor.lock.wrong"), "bad");
 	}
 }
 
@@ -1363,6 +1419,7 @@ function radioError(e) {
 		return t(`editor.radio_err.${e.code}`, p);
 	}
 	if (e instanceof FastError && e.status === "no answer") return t("editor.radio_err.no_answer");
+	if (e?.status === 8) return t("editor.radio_err.locked");	// DL_ST_LOCKED: the codeplug password (codeplug-lock.md 3)
 	if (noDeviceChosen(e)) return null;	// the user closed the port chooser
 	// the browser's own serial errors (a port another program holds, a radio unplugged): what to do, then its words
 	const key = browserErrorKey(e);
@@ -1921,6 +1978,18 @@ function api() {
 		get iddbSkipped() { return S.iddbSkipped; },
 		readSkippedIddb,
 		encode: () => encode(S.model),
+		// W2WFP (codeplug-lock.md 7): fn(link) on the connected radio, connecting first; done: what to say when it worked
+		lockLink: (fn, done) => exclusive(async () => {
+			try {
+				const c = await connect();
+				if (!c) return;
+				await fn(c.transport.link);
+				if (done) say(done, "ok");
+				refresh();
+			} catch (e) {
+				await fail("lock", e);
+			}
+		}),
 		decode, numberAll,
 	};
 }

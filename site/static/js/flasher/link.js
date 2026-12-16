@@ -22,7 +22,7 @@ export const CABLES = CABLE_FILTERS;
 // it for the serial port (netmode.js)
 export const RFOUNDRY_NET = { vendorId: 0x1FC9, productId: 0x0096 };
 const SOF1 = 0xA5, SOF2 = 0x5A;
-export const CMD = { PING: 0x01, VERSION: 0x02, GET_VIEW: 0x09, INFO_CHIP: 0x0B, READ_MEM: 0x0C, STORAGE: 0x0F, HWOPT: 0x21, SUPPORT: 0x25, SATELLITE: 0x26 };
+export const CMD = { PING: 0x01, VERSION: 0x02, GET_VIEW: 0x09, INFO_CHIP: 0x0B, READ_MEM: 0x0C, STORAGE: 0x0F, HWOPT: 0x21, SUPPORT: 0x25, SATELLITE: 0x26, CPLOCK: 0x72 };
 // The status a command not built in, or with nothing to act on, answers (debuglink.md 2)
 const DL_UNAVAILABLE = 4;
 
@@ -497,6 +497,35 @@ export class Link {
 		const region = ["none", "ours", "foreign"][r[0]] || String(r[0]);
 		const range = (o) => (r.length >= o + 8 ? { addr: u32le(r, o), size: u32le(r, o + 4) } : null);
 		return { region, pending: !!r[1], rangeForeign: r.length > 26 && !!(r[26] & 1), settings: range(2), journal: range(10), calibration: range(18) };
+	}
+
+	// W2WFP: CPLOCK (debuglink.md 3.35), the codeplug password. STATUS: { set, locked, wait (s), busy, progress (%) };
+	// null from firmware without it
+	async lockStatus() {
+		try {
+			const r = await this.request(CMD.CPLOCK, new Uint8Array([1]));
+			return { set: !!r[0], locked: !!r[1], wait: r[2], busy: !!r[3], progress: r[4] ?? 0 };
+		} catch (e) {
+			if (e instanceof LinkError && (e.status === 1 || e.status === DL_UNAVAILABLE)) return null;
+			throw e;
+		}
+	}
+
+	// UNLOCK / SET: the result, CP_LOCK_* (0 ok, 1 wrong, 2 wait, 3 bad length, 4 failed, 5 busy). REMOVE the same
+	async lockSend(op, pw = "") {
+		const b = new TextEncoder().encode(String(pw));
+		const r = await this.request(CMD.CPLOCK, concat(new Uint8Array([op, b.length]), b));
+		return r[0];
+	}
+	lockUnlock(pw) { return this.lockSend(2, pw); }
+	lockSet(pw) { return this.lockSend(3, pw); }
+	async lockRemove() {
+		return (await this.request(CMD.CPLOCK, new Uint8Array([4])))[0];
+	}
+
+	// WIPE: codeplug, settings and the password erased; the radio restarts
+	async lockWipe() {
+		await this.request(CMD.CPLOCK, new Uint8Array([5]));
 	}
 
 	// STORAGE CLAIM: the radio erases a foreign region and takes it (some 10 sector erases), or, with the region ours,

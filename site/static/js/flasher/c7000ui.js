@@ -489,6 +489,8 @@ function connectPanel(onReady, { onUpdateMode = null, restart = false } = {}) {
 				if (!answersAs().includes(p.board))
 					return cableStep({ text: t("flash.err.wrong_board", { board: p.board, name: S().board.name }) });
 				if (bridged()) return await secondState(link);
+				const lock = await link.lockStatus().catch(() => null);
+				if (lock?.set) return lockGate(link, lock);
 				const offer = await Stub.rfoundryOffer(link);
 				if (offer) return fromRFoundry(offer);
 				return await restartRFoundry();
@@ -640,6 +642,27 @@ function connectPanel(onReady, { onUpdateMode = null, restart = false } = {}) {
 		}
 		c.how = "usmart";
 		await ready(t("flash.usmart.found_stub"), stub);
+	};
+
+	// W2WFP (codeplug-lock.md 7): a radio with a codeplug password asks for it before an update, and warns that older
+	// firmware can't read its scrambled codeplug. Then on as without one
+	const lockGate = async (link, st) => {
+		const pw = h("input", { type: "password", autocomplete: "off", maxlength: 32, size: 24 });
+		const why = h("p", { class: "small" });
+		show({ led: "off", screen: "rfoundry" }, h("p", { class: "c7-big" }, h("b", {}, t("flash.c7.lock.title"))),
+			notice(t("flash.c7.lock.downgrade"), "warn"),
+			st.locked ? h("div", {}, h("p", {}, t("flash.c7.lock.ask")), h("p", {}, pw), why) : null);
+		act(button(t("flash.c7.lock.continue"), async () => {
+			if (st.locked) {
+				const r = await link.lockUnlock(pw.value).catch(() => 4);
+				if (r !== 0) {
+					why.textContent = r === 2 ? t("flash.c7.lock.wait") : r === 3 ? t("flash.c7.lock.bad_len") : t("flash.c7.lock.wrong");
+					return;
+				}
+			}
+			const offer = await Stub.rfoundryOffer(link);
+			return offer ? fromRFoundry(offer) : restartRFoundry();
+		}, { primary: true }));
 	};
 
 	const fromRFoundry = async (offer) => {
