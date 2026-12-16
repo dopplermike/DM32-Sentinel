@@ -98,6 +98,17 @@ static void boot(const hal_flash_map_t *m, bool fresh)
 	codeplug_init();
 }
 
+
+#if CONFIG_CP_LOCK
+// W2WFP: the codeplug password's guard, as cp_lock.c reports it (cpLockTest covers cp_lock.c itself)
+#include "codeplug/cp_lock.h"
+static bool lk_locked, lk_read, lk_write;
+bool cp_lock_locked(void) { return lk_locked; }
+bool cp_lock_read_locked(void) { return lk_locked && lk_read; }
+bool cp_lock_write_locked(void) { return lk_locked && lk_write; }
+bool cp_lock_busy(void) { return false; }
+#endif
+
 // --- requests ---
 
 static uint8_t call(const uint8_t *req, size_t len)
@@ -1277,6 +1288,42 @@ static void test_patch_vfo_moved(void)
 	CHECK(op(CPSF_OP_COMMIT) == DL_ST_OK);
 }
 
+#if CONFIG_CP_LOCK
+// W2WFP (codeplug-lock.md 3): locked, the protocol gives what the guard leaves: reads when only writing is guarded, a
+// whole-block write session when only reading is guarded (no patch: it is checked against what is stored), the open
+// three always
+static void test_lock_modes(void)
+{
+	static const struct { bool r, w; } modes[] = { { true, true }, { true, false }, { false, true } };
+	uint8_t patch[15] = { CPSF_OP_BLOCK, 0, 0, 2, 0, CPSF_FMT_PATCH };
+	uint8_t whole[11] = { CPSF_OP_BLOCK, 0, 0, 2, 0, CPSF_FMT_LZ4 };
+	uint8_t blank[11] = { CPSF_OP_BLOCK, 0, 0, 2, 0, CPSF_FMT_BLANK };
+	uint8_t read[7] = { CPSF_OP_READ, 0, 0, 2, 0, 0, 0 };
+	for (size_t i = 0; i < sizeof modes / sizeof modes[0]; i++) {
+		lk_locked = true;
+		lk_read = modes[i].r;
+		lk_write = modes[i].w;
+		CHECK(!cps_fast_lock_refuses((const uint8_t[]){ CPSF_OP_INFO }, 1));
+		CHECK(!cps_fast_lock_refuses((const uint8_t[]){ CPSF_OP_STATUS }, 1));
+		CHECK(!cps_fast_lock_refuses((const uint8_t[]){ CPSF_OP_ABORT }, 1));
+		CHECK(cps_fast_lock_refuses(read, sizeof read) == lk_read);
+		CHECK(cps_fast_lock_refuses((const uint8_t[]){ CPSF_OP_SUMS, 0, 0, 2, 0, 1 }, 6) == lk_read);
+		CHECK(cps_fast_lock_refuses((const uint8_t[]){ CPSF_OP_BEGIN, 0 }, 2) == lk_write);
+		CHECK(cps_fast_lock_refuses((const uint8_t[]){ CPSF_OP_COMMIT }, 1) == lk_write);
+		CHECK(cps_fast_lock_refuses(whole, sizeof whole) == lk_write);
+		CHECK(cps_fast_lock_refuses(blank, sizeof blank) == lk_write);
+		CHECK(cps_fast_lock_refuses(patch, sizeof patch) == (lk_write || lk_read));
+		CHECK(cps_fast_lock_refuses((const uint8_t[]){ 0x7F }, 1));	// an op added later: closed
+		CHECK(cps_fast_lock_refuses(NULL, 0));
+		CHECK((sums(0x10000u, 1) == DL_ST_LOCKED) == lk_read);
+		CHECK((begin(CPSF_MODE_DIRECT) == DL_ST_LOCKED) == lk_write);
+		op(CPSF_OP_ABORT);
+	}
+	lk_locked = false;	// given: everything as before
+	CHECK(!cps_fast_lock_refuses(patch, sizeof patch) && sums(0x10000u, 1) != DL_ST_LOCKED);
+}
+#endif
+
 int main(void)
 {
 	setvbuf(stdout, NULL, _IONBF, 0);	// the lines before a crash
@@ -1292,6 +1339,9 @@ int main(void)
 	test_lz4_dict();
 	test_patch_write();
 	test_patch_vfo_moved();
+#if CONFIG_CP_LOCK
+	test_lock_modes();
+#endif
 	CHECK(sim_flash_violations() == 0);
 	sim_flash_free();
 	printf("# cpsFastTest: %d checks, %s\n", checks, failures ? "FAILED" : "PASSED");

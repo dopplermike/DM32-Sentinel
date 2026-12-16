@@ -634,6 +634,42 @@ static size_t op_status(uint8_t *out)
 	return 8;
 }
 
+#if CONFIG_CP_LOCK
+// W2WFP (codeplug-lock.md 3): what the codeplug password leaves of this protocol while it is set and not given. INFO,
+// STATUS and ABORT always; SUMS and READ when only writing is guarded; a write session when only reading is guarded,
+// sending whole blocks (a patch is checked against the block as stored, which would tell its contents)
+bool cps_fast_lock_refuses(const uint8_t *req, uint16_t len)
+{
+	if (!cp_lock_locked()) {
+		return false;
+	}
+	if (len < 1u) {
+		return true;
+	}
+	switch (req[0]) {
+	case CPSF_OP_INFO:
+	case CPSF_OP_STATUS:
+	case CPSF_OP_ABORT:
+		return false;
+	case CPSF_OP_SUMS:
+	case CPSF_OP_READ:
+		return cp_lock_read_locked();
+	case CPSF_OP_BLOCK:
+		if (cp_lock_write_locked()) {
+			return true;
+		}
+		return cp_lock_read_locked() && (len < 6u || (req[5] != CPSF_FMT_LZ4 && req[5] != CPSF_FMT_BLANK));
+	case CPSF_OP_BEGIN:
+	case CPSF_OP_DATA:
+	case CPSF_OP_END:
+	case CPSF_OP_COMMIT:
+		return cp_lock_write_locked();
+	default:
+		return true;
+	}
+}
+#endif
+
 size_t cps_fast_cmd(const uint8_t *req, uint16_t len, uint8_t *out, size_t cap, uint32_t now_ms)
 {
 	if (len < 1) {
@@ -645,8 +681,7 @@ size_t cps_fast_cmd(const uint8_t *req, uint16_t len, uint8_t *out, size_t cap, 
 #if CONFIG_CP_LOCK
 	// W2WFP (codeplug-lock.md 3): here as well as in the debug link, for the stub's own listener. A conversion running:
 	// no new write session
-	bool open_op = req[0] == CPSF_OP_INFO || req[0] == CPSF_OP_STATUS || req[0] == CPSF_OP_ABORT;
-	if (!open_op && cp_lock_locked()) {
+	if (cps_fast_lock_refuses(req, len)) {
 		return status_only(out, DL_ST_LOCKED);
 	}
 	if (req[0] == CPSF_OP_BEGIN && cp_lock_busy()) {

@@ -380,6 +380,46 @@ static void test_record_copies(void)
 	CHECK(storage_scramble_mode() == STORAGE_SCR_ON && reads_plain());
 }
 
+// W2WFP: the guard mode. Reads only, writes only, or both (the default, and what a 2.3.0 record means); kept over a
+// restart, the codeplug scrambled in every mode, nothing open while unlocked, a bad mode refused, gone with the password
+static void test_modes(void)
+{
+	static const uint8_t modes[] = { CP_LOCK_READ, CP_LOCK_WRITE, CP_LOCK_BOTH };
+	for (size_t i = 0; i < sizeof modes; i++) {
+		fresh();
+		uint8_t m = modes[i];
+		CHECK(cp_lock_change_mode((const uint8_t *)"pass1234", 8, m) == CP_LOCK_OK);
+		convert();
+		CHECK(cp_lock_mode() == m && !cp_lock_read_locked() && !cp_lock_write_locked());	// whoever set it goes on
+		cp_lock_init();
+		CHECK(cp_lock_mode() == m && cp_lock_locked());
+		CHECK(cp_lock_read_locked() == ((m & CP_LOCK_READ) != 0));
+		CHECK(cp_lock_write_locked() == ((m & CP_LOCK_WRITE) != 0));
+		CHECK(storage_scramble_mode() == STORAGE_SCR_ON);
+		CHECK(cp_lock_change_mode((const uint8_t *)"other123", 8, CP_LOCK_BOTH) == CP_LOCK_WRONG);	// locked
+		CHECK(give("pass1234") == CP_LOCK_OK && !cp_lock_read_locked() && !cp_lock_write_locked());
+	}
+	CHECK(cp_lock_change_mode((const uint8_t *)"pass1234", 8, 0) == CP_LOCK_BAD);
+	CHECK(cp_lock_change_mode((const uint8_t *)"pass1234", 8, 0x04u) == CP_LOCK_BAD);
+	CHECK(cp_lock_mode() == CP_LOCK_BOTH);	// the last one, unchanged by the refusals
+	CHECK(cp_lock_change_mode((const uint8_t *)"pass1234", 8, CP_LOCK_WRITE) == CP_LOCK_OK && cp_lock_mode() == CP_LOCK_WRITE);
+	CHECK(set("pass5678") == CP_LOCK_OK && cp_lock_mode() == CP_LOCK_BOTH);	// cp_lock_change guards both
+	// A record written by 2.3.0 (no open bits): both guarded
+	fresh();
+	CHECK(set("pass1234") == CP_LOCK_OK);
+	convert();
+	for (uint32_t u = 0; u < 2u; u++) {
+		CHECK((sim_flash_data[LOCK + u * STORAGE_SECTOR + 5] & 0x06u) == 0);
+	}
+	cp_lock_init();
+	CHECK(cp_lock_read_locked() && cp_lock_write_locked());
+	CHECK(give("pass1234") == CP_LOCK_OK && cp_lock_change_mode((const uint8_t *)"pass1234", 8, CP_LOCK_READ) == CP_LOCK_OK);
+	CHECK(cp_lock_remove() == CP_LOCK_OK);
+	convert();
+	cp_lock_init();
+	CHECK(cp_lock_mode() == 0 && !cp_lock_locked() && !cp_lock_read_locked() && !cp_lock_write_locked());
+}
+
 int main(void)
 {
 	test_none();
@@ -392,6 +432,7 @@ int main(void)
 	test_change_leaves_no_old();
 	test_journal_read();
 	test_record_copies();
+	test_modes();
 	if (failures != 0) {
 		printf("cpLockTest: %d failed\n", failures);
 		return 1;
