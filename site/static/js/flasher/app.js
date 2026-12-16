@@ -838,7 +838,11 @@ function render() {
 	S.reportStep = here;
 	// a step this browser can't run (no WebUSB or Web Serial): the manual install kit in its place
 	const missing = S.radio && !S.sim && missingApi(S.radio, S.task, step, { usb: usbSupported(), serial: serialSupported(), stub: stubRoute() });
-	const view = (missing && (() => kitView(missing))) || (step === "restore" && bundleBackend(S.bundle)?.views.restore) || (S.radio && backend().views[step])
+	// W2WFP (P line only): every install or update is acknowledged first, before any step that can write; the done step
+	// clears it, so the next install asks again (a two-chip install's second part is still the same install)
+	const gated = (S.task === "install" || S.task === "update") && !S.amateurAck;
+	if (step === "done") S.amateurAck = false;
+	const view = (gated && amateurGate) || (missing && (() => kitView(missing))) || (step === "restore" && bundleBackend(S.bundle)?.views.restore) || (S.radio && backend().views[step])
 		|| { update: updateView, radio: radioView, build: buildView, bundle: bundleView, symptom: symptomView, recover: recoverView, restart: restartView }[step];
 	// no page-wide "stay on this page": each progress bar shows it while its transfer runs (dom.js progressBar), so it
 	// appears once, and only when a transfer is under way
@@ -852,6 +856,31 @@ function render() {
 			// (#446). The done step has its own; the stylesheet hides this one while the step shows another
 			step === "done" ? null : h("span", { class: "nav-report" }, reportButton())),
 		info, fwd));
+}
+
+// W2WFP (P line only): RadioWorks replaces the radio's certified firmware, which ends its FCC Part 90 certification. A
+// tick and the word typed before the install's steps; the word stays in English in every language, as the radio's
+// keys and screens do
+const AMATEUR_WORD = "AMATEUR";
+function amateurGate() {
+	const tick = h("input", { type: "checkbox", id: "amateur-ok" });
+	const typed = h("input", { type: "text", id: "amateur-word", autocomplete: "off", spellcheck: "false", autocapitalize: "characters" });
+	const go = button(t("flash.amateur.continue"), () => {
+		S.amateurAck = true;
+		render();
+	}, { primary: true, disabled: true });
+	const check = () => { go.disabled = !(tick.checked && typed.value.trim().toUpperCase() === AMATEUR_WORD); };
+	tick.addEventListener("change", check);
+	typed.addEventListener("input", check);
+	S.forward(go);
+	return h("section", { class: "panel amateur-gate" },
+		h("div", { class: "notice bad", role: "alert" },
+			h("h2", {}, t("flash.amateur.title")),
+			h("p", {}, t("flash.amateur.part90")),
+			h("p", {}, h("strong", {}, t("flash.amateur.not_for"))),
+			h("p", {}, t("flash.amateur.experimental"))),
+		h("p", {}, h("label", { for: "amateur-ok" }, tick, " ", t("flash.amateur.tick"))),
+		h("p", {}, h("label", { for: "amateur-word" }, t("flash.amateur.type", { word: AMATEUR_WORD })), " ", typed));
 }
 
 // A pre-release newer than the release (site.json beta, site/cloudflare-build.sh): offered as a version link, never

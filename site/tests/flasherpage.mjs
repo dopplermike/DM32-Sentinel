@@ -150,6 +150,16 @@ export async function openPage(hash, { radio = null, service = null, search = ""
 		await Promise.race([done, sleep(Math.max(ms, 2000))]);
 		await sleep(ms);
 	};
+	// The amateur-only acknowledgment every install and update starts with (P line): tick, type the word, continue
+	page.amateur = async () => {
+		await page.until(/Amateur radio use only/);
+		const box = root.all().find((e) => e.attrs.id === "amateur-ok"), word = root.all().find((e) => e.attrs.id === "amateur-word");
+		box.checked = true;
+		await box.fire("change");
+		word.value = "amateur";
+		await word.fire("input");
+		await page.press("I agree, continue");
+	};
 	// Wait until the page's text matches re
 	page.until = async (re, ms = 8000) => {
 		const end = Date.now() + ms;

@@ -2731,5 +2731,12 @@
  "flash.c7.lock.continue": "Continuar",
  "flash.c7.lock.wrong": "Contraseña incorrecta.",
  "flash.c7.lock.wait": "Demasiados intentos fallidos. Espere unos minutos y vuelva a intentarlo.",
- "flash.c7.lock.bad_len": "La contraseña debe tener entre 4 y 32 caracteres."
+ "flash.c7.lock.bad_len": "La contraseña debe tener entre 4 y 32 caracteres.",
+ "flash.amateur.title": "Solo para uso en radioaficionados",
+ "flash.amateur.part90": "RadioWorks sustituye el firmware de fábrica de la radio. Una vez instalado, la radio deja de estar certificada y de cumplir la Parte 90 de la FCC, y volver a instalar el firmware de fábrica no hace que esta instalación cumpla.",
+ "flash.amateur.not_for": "No use una radio con RadioWorks para seguridad pública (bomberos, emergencias médicas, policía, despacho) ni para ningún servicio empresarial, comercial u otro servicio móvil terrestre con licencia.",
+ "flash.amateur.experimental": "RadioWorks es un firmware experimental, exclusivamente para radioaficionados con licencia en frecuencias de radioaficionado. Usted es responsable de cada transmisión.",
+ "flash.amateur.tick": "Entiendo que esta radio dejará de cumplir la Parte 90 y que solo la usaré para radioafición.",
+ "flash.amateur.type": "Escriba {word} para continuar:",
+ "flash.amateur.continue": "Acepto, continuar"
 }

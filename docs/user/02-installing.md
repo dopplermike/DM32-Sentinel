@@ -37,6 +37,11 @@ backup. The web installer's own backup (below) holds it too.
 Open the [web installer](https://radiofoundry.org/flash/index.html), choose **Install**, and follow the steps (a radio
 that runs RadioFoundry already: [Updating RadioFoundry](#updating-radiofoundry)):
 
+Every install and update starts with an acknowledgment. RadioWorks replaces the radio's factory firmware, so the radio
+is no longer FCC Part 90 certified. It is experimental firmware for licensed amateur operators on amateur frequencies,
+not for public safety or any commercial or other licensed land mobile service. Tick the box and type **AMATEUR** to go
+on; the next install asks again.
+
 1. **Radio.** Pick your radio.
 2. **Build.** Pick **Full** (every feature the radio supports), **Amateur**, **Commercial**, or **Custom** to choose
    features one by one. Features the radio can't have are marked. A custom build is made when you continue and takes
