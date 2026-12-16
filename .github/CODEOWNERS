@@ -7,33 +7,36 @@
 # gate, and the pins that decide which compiler and which submodules a build trusts. They and this file are the owner's.
 
 # the workflows, their actions, Dependabot and this file
-/.github/ @sfowlr
+/.github/ @w2wfp
 
 # the self-hosted runner, its job gate and the CI images
-/tools/ci-runner/ @sfowlr
-/tools/docker/ @sfowlr
+/tools/ci-runner/ @w2wfp
+/tools/docker/ @w2wfp
 
 # what the workflows run
-/tools/ci.sh @sfowlr
-/tools/coverage.sh @sfowlr
-/tools/checkout-submodules.sh @sfowlr
-/tools/install-arm-toolchain.sh @sfowlr
-/tools/platform_toolchain.sh @sfowlr
-/tools/rfoundry_python.sh @sfowlr
-/tools/release.py @sfowlr
-/tools/release_build.sh @sfowlr
-/tools/build_manual.sh @sfowlr
-/tools/ui_gallery_compare.py @sfowlr
+/tools/ci.sh @w2wfp
+/tools/coverage.sh @w2wfp
+/tools/checkout-submodules.sh @w2wfp
+/tools/install-arm-toolchain.sh @w2wfp
+/tools/platform_toolchain.sh @w2wfp
+/tools/rfoundry_python.sh @w2wfp
+/tools/release.py @w2wfp
+/tools/release_build.sh @w2wfp
+/tools/build_manual.sh @w2wfp
+/tools/ui_gallery_compare.py @w2wfp
 
 # the toolchain pins (version and SHA-256) and the submodules' sources
-/platform/*/platform.toml @sfowlr
-/.gitmodules @sfowlr
+/platform/*/platform.toml @w2wfp
+/.gitmodules @w2wfp
 
 # what keeps the codec, stock images and keys out of the tree
-/.gitignore @sfowlr
-/codecs/ @sfowlr
+/.gitignore @w2wfp
+/codecs/ @w2wfp
 
 # the CI and release documentation
-/docs/dev/ci.md @sfowlr
-/docs/dev/ci-runners.md @sfowlr
-/docs/dev/release.md @sfowlr
+/docs/dev/ci.md @w2wfp
+/docs/dev/ci-runners.md @w2wfp
+/docs/dev/release.md @w2wfp
+# W2WFP: what keeps the CPS off the web and test builds private (AGENTS.md rule 9)
+/tools/w2wfp/ @w2wfp
+/AGENTS.md @w2wfp

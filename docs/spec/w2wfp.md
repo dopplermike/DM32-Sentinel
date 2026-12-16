@@ -137,8 +137,9 @@ arm64 program is refused outright on Apple silicon as "damaged", while ad-hoc si
 chips are built rather than one universal file, to keep the download small. A Developer ID and notarization can be
 added later with `CSC_LINK`/`CSC_KEY_PASSWORD`; nothing else changes.
 
-A version tag publishes a release with the firmware (`radioworks_dm32.bin`), both Windows files and both `.dmg` files. A
-run that isn't a tag refreshes a "Test build" pre-release with the same files, for QA before a version is cut. The
+A version tag publishes a release with the firmware (`radioworks_dm32.bin`), both Windows files and both `.dmg` files.
+Nothing else is published: a run that isn't a tag keeps its files in the run's artifacts, for QA before a version is
+cut. The
 programming cable's USB-serial chip is supported by macOS 11 and later (CH340, CP2102); an FTDI cable needs its driver.
 
 ## 7. KPG-style System/Personality and Zone/Channel (editor)
@@ -1012,12 +1013,12 @@ legal notes, the Ko-fi link and RadioFoundry's credit), with screenshots in `doc
 is `README.radiofoundry.md` (`tools/registry_docs.py` keeps its radio table there). Ko-fi (`ko-fi.com/w2wfp`) is on the
 radio's About page (`W2_SUPPORT_URL`), every CPS page's header and footer (`SUPPORT_URL` in
 `site/rfoundrysite/build.py`), GitHub's Sponsor button (`.github/FUNDING.yml`) and the issue chooser. The site's links
-point at `github.com/w2wfp/radioworks` (`site/build.py` DEFAULT_REPO). The public repository's `main` branch and its
-tags also publish the site, firmware included, on GitHub Pages (the workflow's `pages` job).
+point at `github.com/w2wfp/radioworks` (`site/build.py` DEFAULT_REPO). The site is published only inside the desktop
+CPS: there is no web CPS or web flasher, and no GitHub Pages site (`tools/w2wfp/check_no_web.py`).
 
 ## 35. The web site as RadioWorks'
 
-The site (GitHub Pages, and the CPS, which wraps it) is RadioWorks':
+The site (inside the CPS, which wraps it) is RadioWorks':
 
 - **Home** (`site/templates/home.html`, `w2home.*` strings): the lockup, what RadioWorks is, Download for Windows (the
   latest release), Install in your browser, Ko-fi; the three styles' screens (`site/static/img/w2wfp`); what it does;
