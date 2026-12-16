@@ -2,8 +2,8 @@
 # Copyright (c) 2026 The RadioFoundry Authors
 # W2WFP build (docs/spec/w2wfp.md): the DM-32UV firmware image and the W2WFP CPS for Windows and macOS, on GitHub's
 # own runners. Run it from the Actions tab (Run workflow), or push to the w2wfp branch. The image and both programs are
-# the run's artifacts (Summary > Artifacts), and a version tag (v1.6.0) publishes a release with all of them. A run that
-# isn't a tag refreshes the "Test build" pre-release, so there is always a copy to download for QA. The site the CPS
+# the run's artifacts (Summary > Artifacts), and a version tag (v1.6.0) publishes a release with all of them. Nothing
+# public changes on a push or merge: only a run started by hand refreshes the "Test build" pre-release and the web CPS. The site the CPS
 # wraps is built on Linux and handed to the two desktop jobs as a temporary artifact, deleted once they have it.
 #
 # The C-SKY compiler: the public CI image upstream publishes (platform/hrc7000/platform.toml [toolchain] image). If it
@@ -122,10 +122,10 @@ jobs:
           name: w2wfp-cps-site
           path: build/site
           retention-days: 1
-      # The same site, firmware included, on GitHub Pages: the CPS and the installer in a browser (the public repo's
-      # main branch and its version tags)
+      # The same site, firmware included, on GitHub Pages: the CPS and the installer in a browser. Only for a version
+      # tag or a run started by hand on main (Run workflow): a merge alone never changes the public site
       # (not in a private repository: no Pages there, and the artifact would count against its storage)
-      - if: (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && !github.event.repository.private
+      - if: ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || startsWith(github.ref, 'refs/tags/v')) && !github.event.repository.private
         uses: actions/upload-pages-artifact@v3
         with:
           path: build/site
@@ -271,7 +271,7 @@ jobs:
 
   pages:
     name: Web CPS (GitHub Pages)
-    if: (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && !github.event.repository.private
+    if: ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || startsWith(github.ref, 'refs/tags/v')) && !github.event.repository.private
     runs-on: ubuntu-24.04
     needs: site
     permissions:
@@ -289,7 +289,8 @@ jobs:
   # with the firmware and both CPS programs, so the newest build is always one link. Version tags keep their own release
   test-build:
     name: Test build downloads
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/'))
+    # Only a run started by hand (Run workflow) publishes the Test build: a merge's files stay in the run's artifacts
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     needs: [firmware, desktop, desktop-mac]
     permissions:
