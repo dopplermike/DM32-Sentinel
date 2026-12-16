@@ -262,6 +262,27 @@ plan entry the radio uses the plan the control channel sends.
 follows calls to every talk group, not just the channel's. **Fallback channel** is kept in the codeplug; the radio
 doesn't use it yet and keeps hunting for a control channel. A trunked channel has no frequencies of its own.
 
+### Codeplug password
+
+The **Security** tab sets a password on the connected radio. Once the radio restarts, nobody can read or write its
+codeplug, or update its firmware, over USB or the network until they type the password. The radio's own menus still
+work. While a password is set, the radio stores its codeplug scrambled on its flash chip, so another firmware or a copy
+of the chip doesn't show it either.
+
+- **Set password on radio**: type the password twice (4 to 32 characters). The radio then scrambles its codeplug, which
+  can take a few minutes. It keeps working meanwhile, but you can't write a codeplug until it has finished.
+- **Connect to a locked radio**: the editor and the update page ask for the password. After 5 wrong tries the radio
+  makes you wait before the next one, a little longer after each further miss.
+- **Remove password**: the radio unscrambles its codeplug.
+- **Forgot the password**: choose **Forgot the password? Wipe the radio** when you connect. The radio erases its
+  codeplug, its settings and the password, then restarts blank. A factory reset from the radio's menu does the same
+  while a password is set.
+- **Installing older firmware**: RadioWorks before 2.3 can't read a scrambled codeplug. Remove the password first, or
+  write the codeplug again after the installation.
+
+The scrambling keeps the codeplug from casual view. It isn't encryption: someone who copies the flash chip and studies
+RadioWorks could still read it.
+
 ### Files
 
 **Open File** takes:

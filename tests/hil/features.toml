@@ -642,3 +642,8 @@ source = ["core/debuglink/debuglink_dmrip.c", "core/debuglink/dl_dmrip.c", "core
 [feature.audio_probe]
 switch = "AUDIO_PROBE"
 spec = "docs/spec/usb-audio.md"
+
+[feature.cp_lock]
+switch = "CP_LOCK"
+spec = "docs/spec/codeplug-lock.md"
+source = ["core/codeplug/cp_lock.c", "core/codeplug/cp_lock.h", "core/debuglink/debuglink_cplock.c"]

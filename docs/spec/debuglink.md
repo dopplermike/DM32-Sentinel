@@ -74,6 +74,7 @@ Every reply payload starts with a status byte:
 | 5 | bad CRC (error frames only) |
 | 6 | request too long (error frames only) |
 | 7 | refused: a safety check said no (READ_MEM outside the readable ranges, the REBOOT gate; 3.11) |
+| 8 | locked: the codeplug password is set and not given (W2WFP; 3.35, [codeplug-lock.md](codeplug-lock.md)) |
 
 A request that can't be decoded gets an **error frame**: command `0xFF`, the request's sequence number as far as
 it was received, payload = status (5 or 6) and the command byte received. A request longer than 64 bytes is
@@ -122,6 +123,7 @@ All multi-byte numbers are little endian. Text is ASCII, lines end with `\n`.
 | `0x28` | DMRIP | operation u8 + arguments (7.5); `CONFIG_DEBUGLINK_DMRIP` builds, else unknown command | the transport's state, or none (7.5) |
 | `0x29` | LINK_HOLD | on u8, optional watch seconds u16 (3.31) | none |
 | `0x70` | DMRLOG (W2WFP) | operation u8 (3.32); `CONFIG_DMR_RX_LOG` builds, else status 1 | the counts, and records on READ (3.32) |
+| `0x72` | CPLOCK (W2WFP) | operation u8 (3.35); `CONFIG_CP_LOCK` builds with a lock area, else status 4 | status or a result (3.35) |
 
 ### 3.1 VERSION
 
@@ -1207,6 +1209,23 @@ A record, 32 bytes:
 | 9 | RSSI, dBm, i8 (0: unknown) |
 | 12 | the payload's first 20 octets (a rate 1/2 burst's 12 whole), zero filled |
 
+### 3.35 CPLOCK
+
+`DL_CMD_CPLOCK` (`0x72`, W2WFP): the codeplug password ([codeplug-lock.md](codeplug-lock.md)). Open while locked, so
+the CPS can give the password or wipe a radio whose password is lost. While a password is set and not given, the other
+commands answer status 8 except those in codeplug-lock.md 1. 0x71 is the E line's key store; 3.33 and 3.34 are its.
+
+| Op | Request after it | Reply after the status |
+|---|---|---|
+| 1 STATUS | none | set u8, locked u8, wait in seconds u8 (255: longer), busy u8 (converting), progress u8 (%) |
+| 2 UNLOCK | length u8, the password | result u8 |
+| 3 SET | length u8, the password | result u8: needs it given, or none set |
+| 4 REMOVE | none | result u8: needs it given |
+| 5 WIPE | none | none: refused while transmitting, `DL_ST_BUSY` while another storage job runs; the radio restarts |
+
+Results: 0 OK, 1 wrong (or locked, for SET and REMOVE), 2 wait (too many misses), 3 length not 4 to 32, 4 the record
+couldn't be written, 5 busy (a conversion is running).
+
 ## 4. Safety
 
 - PTT: a firmware time-out on every injected PTT (10 s maximum); the host tool refuses longer holds; the radio
@@ -1228,6 +1247,7 @@ A record, 32 bytes:
   and ends in a restart (3.22).
 - HWOPT SET is refused while transmitting (3.25).
 - DMRLOG only listens: it keys nothing and leaves every burst to the call stack as before (3.32).
+- With the codeplug password set and not given, every command not on codeplug-lock.md 1's list answers status 8 (3.35).
 - SUPPORT only reads, and HASH reads at most 32 KB of program flash per request (3.29).
 - AIR (bench builds only) keys the transmitter only through the radio core, which applies its transmit checks and the
   lowest power level; without the core's hook TX_KEY is unavailable (3.28).
