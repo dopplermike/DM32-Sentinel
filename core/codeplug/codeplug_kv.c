@@ -565,7 +565,7 @@ bool codeplug_kv_write(const codeplug_kv_op_t *ops, uint8_t n)
 			any1 = true;
 		}
 	}
-	bool ok = b != NULL, changed = false;
+	bool ok = b != NULL, changed = false, wrote = false;	// wrote: a sector write was tried
 	for (unsigned tries = 0; ok && tries <= n; tries++) {
 		uint8_t at_op = 0;
 		changed = false;
@@ -589,7 +589,7 @@ bool codeplug_kv_write(const codeplug_kv_op_t *ops, uint8_t n)
 		bool changed1 = false;
 		uint8_t at_op = 0;
 		ok = board.flash->read(c, b, STORAGE_SECTOR) && edit(b, !linked, 1, ops, n, to1, &changed1, &at_op) &&
-		     (!changed1 || storage_sector_write(c, b));
+		     (!changed1 || (wrote = true, storage_sector_write(c, b)));
 		if (ok && changed1) {
 			changed = true;
 		}
@@ -613,14 +613,16 @@ bool codeplug_kv_write(const codeplug_kv_op_t *ops, uint8_t n)
 			put32(&b[CODEPLUG_KV_LINK], CODEPLUG_KV_CONT);	// not in the CRC: the entries only
 			changed0 = true;
 		}
-		ok = ok && (!changed0 || storage_sector_write(a, b));
+		ok = ok && (!changed0 || (wrote = true, storage_sector_write(a, b)));
 		changed = changed || changed0;
 	}
 	if (b != NULL) {
 		storage_buffer_release();
 	}
-	if (ok && changed) {
-		kv_serial++;	// the radio core takes the new values when it sees it move: no codeplug reload
+	if ((ok && changed) || wrote) {
+		// the radio core takes the new values when it sees it move: no codeplug reload. Also after a sector write
+		// that failed, or the area's that failed after the continuation's went in: what was read before may be gone
+		kv_serial++;
 	}
 	storage_unlock();
 	return ok;
