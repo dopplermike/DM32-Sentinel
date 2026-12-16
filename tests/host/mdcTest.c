@@ -32,7 +32,7 @@ static void test_codewords(void)
 	};
 	for (unsigned i = 0; i < sizeof(v) / sizeof(v[0]); i++) {
 		mdc_msg_t m = { v[i].op, v[i].arg, v[i].id };
-		char hex[3 * MDC_CODE_BYTES];
+		char hex[3 * MDC_CODE_BYTES + 1];	// codeword_hex writes a 0 after the last "XX "
 		codeword_hex(&m, hex);
 		if (strcmp(hex, v[i].hex) != 0) {
 			printf("codeword %02X %02X %04X: got %s want %s\n", m.op, m.arg, m.id, hex, v[i].hex);
