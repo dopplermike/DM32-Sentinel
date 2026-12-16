@@ -1349,6 +1349,18 @@ async function connect() {
 		}
 		// dbKnown: the radio's ID database is the model's (read or written since the model was loaded)
 		S.conn = { transport: tr, radio: sizedRadio(tr), probe, image: null, uid: null, cable, dbKnown: false };
+		// The password lasts while this page talks to the radio; a radio that locked all the same (the computer slept,
+		// the cable moved) is asked again within a second; an operation it refused is run again after that
+		let asking = false;
+		tr.link.heartbeat(async () => {
+			if (asking || S.conn?.transport !== tr) return;
+			asking = true;
+			try {
+				if (!(await unlockRadio(tr.link))) await dropConnection();
+			} finally {
+				asking = false;
+			}
+		});
 		return S.conn;
 	} catch (e) {
 		await tr.close();

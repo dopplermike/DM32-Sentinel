@@ -165,6 +165,8 @@ export class SerialStream {
 		this.received = 0;
 		this.first = new Uint8Array(0);
 		this.outUntil = 0;	// Date.now() by which everything written so far has left (close waits for it)
+		this.lastIo = 0;	// Date.now() of the last byte either way (Link.heartbeat)
+		this.hold = null;	// the heartbeat's status on the line: other writes wait for it
 	}
 
 	static async request() {
@@ -233,6 +235,7 @@ export class SerialStream {
 					if (value.length) glitches = 0;
 					this.buf = concat(this.buf, value);
 					this.received += value.length;
+					this.lastIo = Date.now();
 					this.wake();
 					if (this.first.length < 16) this.first = concat(this.first, value.subarray(0, 16 - this.first.length));
 				}
@@ -261,7 +264,8 @@ export class SerialStream {
 	// stream takes no more writes: the cable is opened afresh
 	// While a stub passes the cable through (pace), in PACE_CHUNK pieces no faster than pace: some cable drivers keep
 	// 115200 when asked for the radio UARTs' 112500, and a long frame 2.3 % fast overflows their FIFOs
-	async write(data) {
+	async write(data, own = false) {
+		while (this.hold && !own) await this.hold;
 		if (!this.pace || data.length <= PACE_CHUNK) return this.writeNow(data);
 		let due = Date.now();
 		for (let i = 0; i < data.length; i += PACE_CHUNK) {
@@ -276,6 +280,7 @@ export class SerialStream {
 		if (this.fault) throw this.fault;
 		if (!this.port.writable) throw new DOMException("The device has been lost.", "NetworkError");
 		const w = this.port.writable.getWriter();
+		this.lastIo = Date.now();
 		this.outUntil = Math.max(Date.now(), this.outUntil) + lineMs(data.length, this.baud);
 		try {
 			const ms = limits.write + lineMs(data.length, this.baud);
@@ -290,7 +295,11 @@ export class SerialStream {
 		}
 	}
 
-	clear() { this.buf = new Uint8Array(0); }
+	// While the heartbeat's status is on the line, when its answer has been taken (the caller's write waits for that)
+	clear() {
+		if (this.hold) this.clearLater = true;
+		else this.buf = new Uint8Array(0);
+	}
 
 	// Resolves when bytes arrive or after ms, whichever is first: a protocol that waits for a one-byte answer per
 	// frame (anytone.js) waits for the data, not for a timer's 4 ms clamp
@@ -386,21 +395,54 @@ export class Link {
 
 	async waitFor(test, timeout = this.timeout) {
 		const until = Date.now() + timeout;
-		for (;;) {
-			const r = test(this.s.buf);
-			if (r !== undefined) return r;
-			if (Date.now() > until) return undefined;
-			await sleep(2);
+		this.s.waiting = (this.s.waiting || 0) + 1;	// an answer due: no heartbeat in between
+		try {
+			for (;;) {
+				const r = test(this.s.buf);
+				if (r !== undefined) return r;
+				if (Date.now() > until) return undefined;
+				await sleep(2);
+			}
+		} finally {
+			this.s.waiting--;
 		}
+	}
+
+	// W2WFP (codeplug-lock.md 7): a given password lasts while the CPS talks to the radio, which locks again after 4 s
+	// of silence. A status each second the line has been quiet holds it; onLocked: the radio locked all the same
+	heartbeat(onLocked) {
+		this.stopHeartbeat();
+		this.beat = setInterval(async () => {
+			const s = this.s;
+			if (s.hold || s.waiting || s.lost || Date.now() - (s.lastIo || 0) < 900) return;
+			let done;
+			s.hold = new Promise((r) => { done = r; });
+			try {
+				if ((await this.lockStatus(true)).locked) onLocked?.();
+			} catch { /* busy, gone or no password support: the next operation says so */ }
+			finally {
+				if (s.clearLater) s.buf = new Uint8Array(0);
+				s.clearLater = false;
+				s.hold = null;
+				done();
+			}
+		}, 1000);
+		this.beat.unref?.();
+	}
+
+	stopHeartbeat() {
+		clearInterval(this.beat);
+		this.beat = null;
 	}
 
 	// ---- debug link
 
-	async request(cmd, payload = new Uint8Array(0)) {
+	async request(cmd, payload = new Uint8Array(0), own = false) {
+		while (this.s.hold && !own) await this.s.hold;	// the heartbeat's answer leaves first
 		this.seq = (this.seq + 1) & 0xFF;
 		const seq = this.seq;
-		this.s.clear();
-		await this.s.write(frame(cmd, seq, payload));
+		if (!own) this.s.clear();
+		await this.s.write(frame(cmd, seq, payload), own);
 		const reply = await this.waitFor((buf) => parseFrames(buf).find((f) => f.seq === seq && (f.cmd === (cmd | 0x80) || f.cmd === 0xFF)));
 		if (!reply) {
 			wire(`cmd 0x${cmd.toString(16)} seq ${seq} len ${payload.length}: no answer`);
@@ -501,9 +543,9 @@ export class Link {
 
 	// W2WFP: CPLOCK (debuglink.md 3.35), the codeplug password. STATUS: { set, locked, wait (s), busy, progress (%) };
 	// null from firmware without it
-	async lockStatus() {
+	async lockStatus(own = false) {
 		try {
-			const r = await this.request(CMD.CPLOCK, new Uint8Array([1]));
+			const r = await this.request(CMD.CPLOCK, new Uint8Array([1]), own);
 			return { set: !!r[0], locked: !!r[1], wait: r[2], busy: !!r[3], progress: r[4] ?? 0 };
 		} catch (e) {
 			if (e instanceof LinkError && (e.status === 1 || e.status === DL_UNAVAILABLE)) return null;

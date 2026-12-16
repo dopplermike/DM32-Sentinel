@@ -525,6 +525,7 @@ export class CpsSerial {
 	}
 
 	async close() {
+		this.link.stopHeartbeat();
 		try {
 			await this.stream.close?.();
 		} catch {

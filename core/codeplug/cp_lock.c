@@ -34,7 +34,8 @@ typedef struct {
 
 static rec_t rec;
 static bool have_area;
-static bool unlocked;			// given since power-on
+static bool unlocked;			// given in this programming session (cp_lock_touch)
+static uint32_t touched;		// the host's last byte
 static uint8_t misses;
 static uint32_t wait_until;
 static uint16_t log_n;			// entries in the log
@@ -220,7 +221,25 @@ bool cp_lock_set(void)
 
 bool cp_lock_locked(void)
 {
+	// Checked here, not on a timer: a command still running (a sector erase) has renewed it with its reply
+	if (unlocked && (int32_t)(hal_millis() - touched) > (int32_t)CP_LOCK_SESSION_MS) {
+		unlocked = false;
+	}
 	return !unlocked && cp_lock_set();
+}
+
+void cp_lock_touch(uint32_t now)
+{
+	if (unlocked && (int32_t)(now - touched) <= (int32_t)CP_LOCK_SESSION_MS) {	// signed: a caller's now may predate the renewal
+		touched = now;	// an unlock that ran out stays out
+	}
+}
+
+void cp_lock_hold(uint32_t now)
+{
+	if (unlocked) {
+		touched = now;
+	}
 }
 
 bool cp_lock_busy(void)
@@ -280,6 +299,7 @@ uint8_t cp_lock_unlock(const uint8_t *pw, uint8_t len, uint32_t now)
 
 	if (!cp_lock_set()) {
 		unlocked = true;
+		touched = hal_millis();
 		return CP_LOCK_OK;
 	}
 	if (cp_lock_wait_ms(now) != 0) {
@@ -291,11 +311,13 @@ uint8_t cp_lock_unlock(const uint8_t *pw, uint8_t len, uint32_t now)
 	cp_lock_hash(rec.salt, pw, len, got);
 	if (same(got, rec.hash, sizeof got)) {
 		unlocked = true;
+		touched = hal_millis();
 		misses = 0;
 		wait_until = 0;
 		r = CP_LOCK_OK;
 	} else {
 		r = CP_LOCK_WRONG;
+		unlocked = false;	// a wrong password ends a session someone else opened
 		if (++misses >= CP_LOCK_TRIES) {
 			// 30 s after the fifth miss, then twice as long for each further one, up to 10 minutes
 			uint32_t w = CP_LOCK_WAIT_MS;
@@ -372,7 +394,8 @@ uint8_t cp_lock_change(const uint8_t *pw, uint8_t len)
 	} else {
 		ok = save();			// scrambled already: a new verifier only
 	}
-	unlocked = true;	// whoever set it may go on programming
+	unlocked = true;
+	touched = hal_millis();	// whoever set it may go on programming
 	return ok ? CP_LOCK_OK : CP_LOCK_FAILED;
 }
 
@@ -463,6 +486,16 @@ static void step(void)
 	}
 	storage_unlock();
 	storage_buffer_release();
+}
+
+void cp_lock_port(bool open)
+{
+	static bool was_open;
+
+	if (open != was_open) {
+		was_open = open;
+		unlocked = false;
+	}
 }
 
 void cp_lock_poll(void)

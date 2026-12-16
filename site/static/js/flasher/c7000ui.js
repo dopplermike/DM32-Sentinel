@@ -651,9 +651,10 @@ function connectPanel(onReady, { onUpdateMode = null, restart = false } = {}) {
 		const why = h("p", { class: "small" });
 		show({ led: "off", screen: "rfoundry" }, h("p", { class: "c7-big" }, h("b", {}, t("flash.c7.lock.title"))),
 			notice(t("flash.c7.lock.downgrade"), "warn"),
-			st.locked ? h("div", {}, h("p", {}, t("flash.c7.lock.ask")), h("p", {}, pw), why) : null);
+			h("div", {}, h("p", {}, t("flash.c7.lock.ask")), h("p", {}, pw), why));
 		act(button(t("flash.c7.lock.continue"), async () => {
-			if (st.locked) {
+			// asked again now: an unlock ends after 4 s with nothing on the cable (codeplug-lock.md 7)
+			if ((await link.lockStatus().catch(() => st))?.locked !== false) {
 				const r = await link.lockUnlock(pw.value).catch(() => 4);
 				if (r !== 0) {
 					why.textContent = r === 2 ? t("flash.c7.lock.wait") : r === 3 ? t("flash.c7.lock.bad_len") : t("flash.c7.lock.wrong");

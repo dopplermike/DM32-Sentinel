@@ -45,6 +45,9 @@
 #include "net/ppp.h"
 #endif
 #include "debuglink/dlog.h"
+#if CONFIG_CP_LOCK
+#include "codeplug/cp_lock.h"
+#endif
 #include "settings/settings.h"
 #if CONFIG_WATCHDOG
 #include "app/watchdog.h"
@@ -758,6 +761,9 @@ static void hostlink_task(void *arg)
 			}
 			sniff.last_rx_ms = now;
 			sniff.rx_seen = true;
+#if CONFIG_CP_LOCK
+			cp_lock_touch(now);
+#endif
 #if CONFIG_NET_PPP
 			size_t p = port_ppp(buf, n, now);
 
@@ -769,6 +775,9 @@ static void hostlink_task(void *arg)
 #endif
 			rest_if_idle_starved();
 			now = hal_millis();
+#if CONFIG_CP_LOCK
+			cp_lock_hold(now);
+#endif
 		}
 #if CONFIG_DMR_IP_GATEWAY
 		hostlink_net_control_poll();
@@ -793,6 +802,9 @@ static void hostlink_task(void *arg)
 		cps_fast_tick(now);		// the fast codeplug protocol: session time-out, a commit's next sector
 #endif
 		usb_switch_now();
+#if CONFIG_CP_LOCK
+		cp_lock_port(port->connected());	// a CPS closing the port, or the cable pulled, ends the unlock
+#endif
 #if CONFIG_NET_PPP
 		ppp_switch_now(now);
 		if (ppp_on && !ppp_running()) {
