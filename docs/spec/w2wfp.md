@@ -608,7 +608,7 @@ Problems).
   `ui_svc_zone_scan_list`), "Scanning this zone" only for a zone without a name.
 - **Lighter traffic.** An FM stop without a tone that hears a carrier the squelch hasn't opened on yet probes it for
   250 ms (`RADIO_SCAN_FM_CARRIER_MS`) instead of moving on at once: a weak or just-keyed signal gets the time to open
-  the squelch. A new scan list's dwell is 250 ms in the editor (the radio's own stays 150).
+  the squelch. A new scan list leaves its dwell blank in the editor: the radio's own 150 ms.
 - **Editor:** the Scan tab's "Every scan" box (resume, display); the Zone tab's list shows each zone's scan (its list's
   name or Own); undo covers scan lists.
 
