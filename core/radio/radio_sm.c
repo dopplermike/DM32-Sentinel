@@ -6227,7 +6227,9 @@ static void tscan_walk(radio_sm_t *sm, bool (*fn)(void *ctx, uint16_t num), void
 		for (uint16_t i = 0; i < sl.nch; i += sizeof buf / 2) {
 			int len = codeplug_kv_get_at((uint16_t)(CODEPLUG_KEY_W2_SCANLIST + list - 1u),
 						     (uint16_t)(SCAN_LIST_HDR + sl.name_len + 2u * i), buf, sizeof buf);
-			for (int k = 0; k + 1 < len && i + (uint16_t)(k / 2) < sl.nch; k += 2) {
+			// len is the value's length from the offset, not what was copied: read only the chunk in buf
+			int got = len < (int)sizeof buf ? len : (int)sizeof buf;
+			for (int k = 0; k + 1 < got && i + (uint16_t)(k / 2) < sl.nch; k += 2) {
 				if (!fn(ctx, (uint16_t)(buf[k] | (buf[k + 1] << 8)))) {
 					return;
 				}

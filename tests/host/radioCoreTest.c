@@ -679,8 +679,43 @@ static int16_t kv_tsauto_len = -1;	// W2WFP Auto timeslot (w2wfp.md 39): the key
 static uint8_t kv_tsauto[8];
 static int16_t kv_pmap_len = -1;	// W2WFP: CODEPLUG_KEY_W2_PAGER_CH, a channel's pager (paging.md 3.1); -1 absent
 static uint8_t kv_pmap[8];
+// W2WFP: scan list 1 (CODEPLUG_KEY_W2_SCANLIST, w2wfp.md 18.2) and the zone scan byte that picks it; -1 / 0 absent
+static int16_t kv_slist_len = -1;
+static uint8_t kv_slist[CODEPLUG_SCANLIST_HDR + 2u * 20u];
+static uint8_t kv_zscan;
+#if CONFIG_PAGER
+// W2WFP paging (paging.md 6): eight pagers' records and their names value (CODEPLUG_KEY_W2_PAGER_NAMES), longer than
+// the 64 bytes the UI used to read it into; kv_pnames_len -1 absent
+static int16_t kv_pnames_len = -1;
+static uint8_t kv_pnames[1u + 8u * 17u];
+static bool kv_pagers;
+#endif
+// A value read from offset on as the real store does: at most max bytes copied, its length from offset answered
+static int kv_value_at(const uint8_t *v, int len, uint16_t offset, void *buf, uint16_t max)
+{
+	if (len < 0) {
+		return -1;
+	}
+	int left = offset < len ? len - offset : 0;
+	memcpy(buf, v + (offset < len ? offset : len), (size_t)(left < max ? left : max));
+	return left;
+}
 int codeplug_kv_get_at(uint16_t key, uint16_t offset, void *buf, uint16_t max)
 {
+	if (key == CODEPLUG_KEY_W2_SCANLIST) {
+		return kv_value_at(kv_slist, kv_slist_len, offset, buf, max);
+	}
+#if CONFIG_PAGER
+	if (key == CODEPLUG_KEY_W2_PAGER_NAMES) {
+		return kv_value_at(kv_pnames, kv_pnames_len, offset, buf, max);
+	}
+#endif
+	if (key == CODEPLUG_KEY_W2_ZONE_SCAN && kv_zscan != 0) {
+		if (max != 0) {
+			*(uint8_t *)buf = kv_zscan;	// every zone scans list kv_zscan
+		}
+		return 1;
+	}
 	if (key == CODEPLUG_KEY_W2_PAGER_CH) {
 		if (kv_pmap_len < 0) {
 			return -1;
@@ -731,6 +766,20 @@ static const char *kv_dmr_alias;	// W2WFP: CODEPLUG_KEY_W2_DMR_ALIAS (w2wfp.md 5
 static const char *kv_callsign;		// W2WFP: CODEPLUG_KEY_W2_CALLSIGN, NULL absent
 int codeplug_kv_get(uint16_t key, void *buf, uint16_t max)
 {
+	if (key == CODEPLUG_KEY_W2_SCANLIST) {
+		return kv_value_at(kv_slist, kv_slist_len, 0, buf, max);
+	}
+#if CONFIG_PAGER
+	if (key == CODEPLUG_KEY_W2_PAGER_NAMES) {
+		return kv_value_at(kv_pnames, kv_pnames_len, 0, buf, max);
+	}
+	if (kv_pagers && key >= CODEPLUG_KEY_CH_PAGER && key < CODEPLUG_KEY_CH_PAGER + 8u) {
+		pager_cfg_t cfg = { .kind = PAGER_TWO_TONE, .a_hz10 = 10000, .b_hz10 = 15000 };
+		uint8_t rec[PAGER_REC_LEN];
+		pager_rec_encode(&cfg, rec);
+		return kv_value_at(rec, PAGER_REC_LEN, 0, buf, max);
+	}
+#endif
 	if (key == CODEPLUG_KEY_W2_CALLSIGN) {
 		if (kv_callsign == NULL)
 			return -1;
@@ -9979,6 +10028,32 @@ static void test_p25_trunk_scan(void)
 	run(100);
 	CHECK(!sm.tscan && sm.view.scan == 0);
 
+	// W2WFP (w2wfp.md 18.2): the zone's scan list, longer than the 16 entries the walk reads at a time. The store
+	// answers a read with the value's length from the offset, not what it copied, so the walk reads only its chunk
+	// (SANITIZE=1 catches a read past it). The list's one channel of the system, 5, is its 19th entry
+	memset(kv_slist, 0, sizeof kv_slist);
+	kv_slist[0] = 20;	// entries; no priority channels, no name
+	kv_slist[CODEPLUG_SCANLIST_HDR + 2u * 18u] = 5;
+	kv_slist_len = (int16_t)sizeof kv_slist;
+	kv_zscan = 1;
+	kv_serial++;
+	req(RREQ_ZONE_POS, 2);
+	run(1500);
+	req(RREQ_SCAN, RSCAN_ZONE);
+	CHECK(sm.tscan);
+	run(200);
+	p25t_title = "P25T TG9";
+	p25t_pager = 5;
+	p25t_call(9, true);	// followed: the list's 19th entry, read in its second chunk
+	p25t_title = NULL;
+	req(RREQ_SCAN, RSCAN_STOP);
+	CHECK(!sm.tscan);
+	kv_slist_len = -1;
+	kv_zscan = 0;
+	kv_serial++;
+	req(RREQ_ZONE_POS, 0);
+	run(100);
+
 	// The RX group list (contacts 201 and 9; the private one skipped): talk group 9 followed without a scan
 	chans[3].listen_list = 1;
 	req(RREQ_ZONE_POS, 2);
@@ -14068,6 +14143,41 @@ static void test_detour(void)
 }
 #endif
 
+#if CONFIG_PAGER
+// W2WFP paging (paging.md 6): each pager's name from the names value, however long the value is. Eight names of 16
+// letters run past the 64 bytes the UI once read the value into: the later pagers' names came from past that buffer
+static void test_pager_names(void)
+{
+	static const char *const names[8] = { "Engine 1 Station", "Engine 2 Station", "Ladder 3 Station", "Rescue 4 Station",
+					      "Medic 5 Station", "Medic 6 Station", "Tanker 7 Station", "Brush 8 Station" };
+	unsigned at = 1;
+	kv_pnames[0] = 8;
+	for (unsigned i = 0; i < 8; i++) {
+		size_t n = strlen(names[i]);
+		kv_pnames[at++] = (uint8_t)n;
+		memcpy(&kv_pnames[at], names[i], n);
+		at += n;
+	}
+	kv_pnames_len = (int16_t)at;
+	kv_pagers = true;
+	kv_serial++;
+	CHECK(ui_svc_pager_count() == 8);
+	char name[20];
+	for (uint8_t i = 0; i < 8; i++) {
+		CHECK(ui_svc_pager_info(i, name, sizeof name, NULL, NULL, NULL, NULL) && strcmp(name, names[i]) == 0);
+	}
+	// A name cut short by the size given, and one the value ends inside: never past either
+	CHECK(ui_svc_pager_info(7, name, 6, NULL, NULL, NULL, NULL) && strcmp(name, "Brush") == 0);
+	kv_pnames_len = (int16_t)(at - 4u);
+	CHECK(ui_svc_pager_info(7, name, sizeof name, NULL, NULL, NULL, NULL) && strcmp(name, "Brush 8 Sta") == 0);
+	kv_pnames[0] = 3;	// a count short of the pagers: the rest have no name
+	CHECK(ui_svc_pager_info(5, name, sizeof name, NULL, NULL, NULL, NULL) && name[0] == 0);
+	kv_pnames_len = -1;
+	kv_pagers = false;
+	kv_serial++;
+}
+#endif
+
 int main(void)
 {
 #if FAKE_MODEM_VOICE
@@ -14242,6 +14352,9 @@ int main(void)
 	test_detour();
 #endif
 	test_volume_step_of();
+#if CONFIG_PAGER
+	test_pager_names();
+#endif
 	CHECK(rekeys == 0);	// every keying in every test above was ended before the next
 	printf("# radioCoreTest: %d checks, %s\n", checks, failures ? "FAILED" : "PASSED");
 	return failures != 0;
