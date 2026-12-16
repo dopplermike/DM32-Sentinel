@@ -2004,8 +2004,8 @@ static void ts_learn_job(void *ctx)
 	uint8_t shift = (uint8_t)(2u * (i % 4u));
 	memset(ts_learn_buf, 0, sizeof ts_learn_buf);
 	int len = codeplug_kv_get(CODEPLUG_KEY_W2_TS_AUTO, ts_learn_buf, sizeof ts_learn_buf);
-	if (len <= (int)at || ((ts_learn_buf[at] >> shift) & 3u) == 0) {
-		return;
+	if (len <= (int)at || len > (int)sizeof ts_learn_buf || ((ts_learn_buf[at] >> shift) & 3u) == 0) {
+		return;	// (a value longer than any codeplug's channels: not ours to write back from a part of it)
 	}
 	ts_learn_buf[at] = (uint8_t)((ts_learn_buf[at] & ~(3u << shift)) | ((ts_learn_ts + 1u) << shift));
 	(void)codeplug_kv_set(CODEPLUG_KEY_W2_TS_AUTO, ts_learn_buf, (uint16_t)len);
