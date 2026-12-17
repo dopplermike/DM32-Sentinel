@@ -21,13 +21,13 @@ PATH_PATTERNS = [
     r"^core/crypto/",
     r"(^|/)[^/]*(crypt|keystore)[^/]*$",
 ]
-# First 16 hex digits of the SHA-256 of each E line file's name (the name alone, no directory)
+# First 16 hex digits of the SHA-256 of each E line file's name (the name alone, no directory). The codeplug password
+# lock is P line too (owner's decision for P2.3.0, 2026-12-17)
 E_NAMES = {
     "2e5075e9a4076e0f", "39152a1ad3ad53aa", "69f7866ea7f64a23", "25fa03f4d33236d2", "fdb7fff5ac1841a1",
     "8edb59e13d69d133", "5396c4344ee97c9e", "0bff4145e07f49b0", "0f2f6aff4d82fdc4", "145ef18984d5434a",
-    "40cd3a231628add0", "2050c0df2df98b1b", "b9c0f06ef9bc8169", "4d5a47509ce36755", "48c98172f17a9ea3",
-    "932dd47c6a7789fa", "e91ca60059bea647", "9fdecf1b5e97d20e", "ddd270a1fb23ed05", "0b3f2bd0a90dff4e",
-    "47c188ceea6657a1", "3ffdff2a15f53698", "2ecda40fc0ce7da7",
+    "b9c0f06ef9bc8169", "4d5a47509ce36755", "48c98172f17a9ea3", "932dd47c6a7789fa", "e91ca60059bea647",
+    "9fdecf1b5e97d20e", "0b3f2bd0a90dff4e", "47c188ceea6657a1", "3ffdff2a15f53698", "2ecda40fc0ce7da7",
 }
 # Settings that turn encryption on
 SETTINGS = [
@@ -80,7 +80,7 @@ def self_test():
         assert not e_path(good), good
     for bad in ("core/crypto/x.c", "core/p25/p25_crypt.c", "tools/keystore_dump.py", "docs/spec/Encryption.md"):
         assert e_path(bad), bad
-    assert len(E_NAMES) == 23
+    assert len(E_NAMES) == 20
     assert re.search(SETTINGS[0][0], "CONFIG_ENCRYPTION ?= y")
     assert re.search(SETTINGS[1][0], "CONFIG_DMR_AES ?= y")
     assert not re.search(SETTINGS[1][0], "CONFIG_DMR_AES ?= n")
