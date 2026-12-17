@@ -198,6 +198,44 @@ static void test_misses(void)
 	CHECK(set("newpass1") == CP_LOCK_WRONG && cp_lock_remove() == CP_LOCK_WRONG && cp_lock_locked());
 }
 
+// A restart (power, or the debug link's REBOOT, which stays open while locked) doesn't forgive the misses: without
+// this, five guesses per restart crack a short password in hours
+static void test_misses_restart(void)
+{
+	fresh();
+	CHECK(set("pass1234") == CP_LOCK_OK);
+	convert();
+	cp_lock_init();
+	for (int i = 0; i < CP_LOCK_TRIES; i++) {
+		CHECK(give("nope0000") == CP_LOCK_WRONG);
+	}
+	cp_lock_init();		// restart
+	CHECK(cp_lock_wait_ms(now_ms) == CP_LOCK_WAIT_MS);
+	CHECK(give("nope0000") == CP_LOCK_WAIT);
+	now_ms += CP_LOCK_WAIT_MS;
+	CHECK(give("nope0000") == CP_LOCK_WRONG);
+	cp_lock_init();		// the sixth miss counted too: the wait doubles, from the restart
+	CHECK(cp_lock_wait_ms(now_ms) == 2u * CP_LOCK_WAIT_MS);
+	now_ms += 2u * CP_LOCK_WAIT_MS;
+	CHECK(give("pass1234") == CP_LOCK_OK);
+	cp_lock_init();		// the right one forgives them
+	CHECK(cp_lock_wait_ms(now_ms) == 0 && give("nope0000") == CP_LOCK_WRONG && cp_lock_wait_ms(now_ms) == 0);
+	// Many more tries than the tail holds: the count still survives a restart
+	for (int i = 0; i < 700; i++) {
+		now_ms += CP_LOCK_WAIT_MAX_MS;
+		(void)give("nope0000");
+	}
+	cp_lock_init();
+	CHECK(cp_lock_wait_ms(now_ms) == CP_LOCK_WAIT_MAX_MS);
+	now_ms += CP_LOCK_WAIT_MAX_MS;
+	CHECK(give("pass1234") == CP_LOCK_OK);
+}
+
+static bool has(uint32_t from, uint32_t to, const uint8_t *what, size_t n)
+{
+	return memmem(sim_flash_data + from, to - from, what, n) != NULL;
+}
+
 // A power cut at points spread over a whole conversion, both ways (inside the record's write, a sector's journal, its
 // erase and program, the log): the restart finishes the journal and resumes, every read is plain the whole time, and
 // the end is the same as without the cut
@@ -273,7 +311,61 @@ static void test_wipe(void)
 	CHECK(!cp_lock_set());
 }
 
-// The record's two copies: a cut while the newer one is written leaves the older one in force
+// The wipe leaves nothing from before it: not the record's older copy (the seed and verifier), not the settings ring's
+// older records, not the journal's copy
+static void test_wipe_leaves_nothing(void)
+{
+	fresh();
+	static const uint8_t secret[] = "PRIVKEY-0123456789";
+	memcpy(sim_flash_data + map.settings_addr + 64u, secret, sizeof secret);	// an older settings record
+	memcpy(sim_flash_data + map.journal_addr + STORAGE_SECTOR, secret, sizeof secret);	// the journal's copy
+	CHECK(set("wipeme12") == CP_LOCK_OK);
+	convert();
+	uint8_t seed[16];
+	uint32_t newer = sim_flash_data[LOCK + 8] > sim_flash_data[LOCK + STORAGE_SECTOR + 8] ? LOCK : LOCK + STORAGE_SECTOR;
+	memcpy(seed, sim_flash_data + newer + 16, sizeof seed);
+	CHECK(cp_lock_wipe());
+	CHECK(!has(LOCK, LOCK + 0x3000u, seed, sizeof seed));
+	CHECK(!has(map.settings_addr, map.settings_addr + map.settings_size, secret, sizeof secret));
+	CHECK(!has(map.journal_addr, map.journal_addr + 2u * STORAGE_SECTOR, secret, sizeof secret));
+	cp_lock_init();
+	CHECK(!cp_lock_set());
+}
+
+// A password changed is gone from the flash: neither copy of the record still holds its verifier
+static void test_change_leaves_no_old(void)
+{
+	fresh();
+	CHECK(set("first111") == CP_LOCK_OK);
+	convert();
+	uint8_t old_hash[32];
+	uint32_t newer = sim_flash_data[LOCK + 8] > sim_flash_data[LOCK + STORAGE_SECTOR + 8] ? LOCK : LOCK + STORAGE_SECTOR;
+	memcpy(old_hash, sim_flash_data + newer + 48, sizeof old_hash);
+	CHECK(set("second22") == CP_LOCK_OK);
+	CHECK(!has(LOCK, LOCK + 2u * STORAGE_SECTOR, old_hash, sizeof old_hash));
+}
+
+// The debug link's storage read shows the journal only while its copy is the settings ring's or the codeplug's, never
+// a sector of an area this firmware doesn't know (another line's key store)
+static void test_journal_read(void)
+{
+	fresh();
+	static uint8_t b[STORAGE_SECTOR];
+	uint32_t jr = map.journal_addr;
+	CHECK(storage_debug_read_allowed(jr, 2u * STORAGE_SECTOR));	// blank
+	memset(b, 0x11, sizeof b);
+	CHECK(storage_sector_write(map.settings_addr, b));
+	CHECK(storage_debug_read_allowed(jr, 2u * STORAGE_SECTOR));
+	memset(b, 0x22, sizeof b);
+	CHECK(storage_sector_write(FL + 0x40000u, b));			// a codeplug sector
+	CHECK(storage_debug_read_allowed(jr, 2u * STORAGE_SECTOR));
+	memset(b, 0x33, sizeof b);
+	CHECK(storage_sector_write_raw(LOCK + 0x3000u, b));	// above the lock area (where E keeps its keys): refused
+	CHECK(!storage_debug_read_allowed(jr, 2u * STORAGE_SECTOR) && !storage_debug_read_allowed(jr + STORAGE_SECTOR, 16));
+	CHECK(storage_debug_read_allowed(map.settings_addr, 16));	// the ring itself stays readable
+}
+
+// The record's two copies: one torn, the other counts. A change writes both, so that is the new password too
 static void test_record_copies(void)
 {
 	fresh();
@@ -284,7 +376,7 @@ static void test_record_copies(void)
 	uint32_t newer = sim_flash_data[LOCK + 8] > sim_flash_data[LOCK + STORAGE_SECTOR + 8] ? LOCK : LOCK + STORAGE_SECTOR;
 	sim_flash_data[newer + 50] ^= 0x01u;
 	cp_lock_init();
-	CHECK(cp_lock_set() && give("second22") == CP_LOCK_WRONG && give("first111") == CP_LOCK_OK);
+	CHECK(cp_lock_set() && give("first111") == CP_LOCK_WRONG && give("second22") == CP_LOCK_OK);
 	CHECK(storage_scramble_mode() == STORAGE_SCR_ON && reads_plain());
 }
 
@@ -321,15 +413,60 @@ static void test_session(void)
 	CHECK(cp_lock_locked());
 }
 
+// W2WFP: the guard mode. Reads only, writes only, or both (the default, and what a 2.3.0 record means); kept over a
+// restart, the codeplug scrambled in every mode, nothing open while unlocked, a bad mode refused, gone with the password
+static void test_modes(void)
+{
+	static const uint8_t modes[] = { CP_LOCK_READ, CP_LOCK_WRITE, CP_LOCK_BOTH };
+	for (size_t i = 0; i < sizeof modes; i++) {
+		fresh();
+		uint8_t m = modes[i];
+		CHECK(cp_lock_change_mode((const uint8_t *)"pass1234", 8, m) == CP_LOCK_OK);
+		convert();
+		CHECK(cp_lock_mode() == m && !cp_lock_read_locked() && !cp_lock_write_locked());	// whoever set it goes on
+		cp_lock_init();
+		CHECK(cp_lock_mode() == m && cp_lock_locked());
+		CHECK(cp_lock_read_locked() == ((m & CP_LOCK_READ) != 0));
+		CHECK(cp_lock_write_locked() == ((m & CP_LOCK_WRITE) != 0));
+		CHECK(storage_scramble_mode() == STORAGE_SCR_ON);
+		CHECK(cp_lock_change_mode((const uint8_t *)"other123", 8, CP_LOCK_BOTH) == CP_LOCK_WRONG);	// locked
+		CHECK(give("pass1234") == CP_LOCK_OK && !cp_lock_read_locked() && !cp_lock_write_locked());
+	}
+	CHECK(cp_lock_change_mode((const uint8_t *)"pass1234", 8, 0) == CP_LOCK_BAD);
+	CHECK(cp_lock_change_mode((const uint8_t *)"pass1234", 8, 0x04u) == CP_LOCK_BAD);
+	CHECK(cp_lock_mode() == CP_LOCK_BOTH);	// the last one, unchanged by the refusals
+	CHECK(cp_lock_change_mode((const uint8_t *)"pass1234", 8, CP_LOCK_WRITE) == CP_LOCK_OK && cp_lock_mode() == CP_LOCK_WRITE);
+	CHECK(set("pass5678") == CP_LOCK_OK && cp_lock_mode() == CP_LOCK_BOTH);	// cp_lock_change guards both
+	// A record written by 2.3.0 (no open bits): both guarded
+	fresh();
+	CHECK(set("pass1234") == CP_LOCK_OK);
+	convert();
+	for (uint32_t u = 0; u < 2u; u++) {
+		CHECK((sim_flash_data[LOCK + u * STORAGE_SECTOR + 5] & 0x06u) == 0);
+	}
+	cp_lock_init();
+	CHECK(cp_lock_read_locked() && cp_lock_write_locked());
+	CHECK(give("pass1234") == CP_LOCK_OK && cp_lock_change_mode((const uint8_t *)"pass1234", 8, CP_LOCK_READ) == CP_LOCK_OK);
+	CHECK(cp_lock_remove() == CP_LOCK_OK);
+	convert();
+	cp_lock_init();
+	CHECK(cp_lock_mode() == 0 && !cp_lock_locked() && !cp_lock_read_locked() && !cp_lock_write_locked());
+}
+
 int main(void)
 {
 	test_none();
 	test_set_scrambles();
 	test_misses();
+	test_misses_restart();
 	test_cuts();
 	test_wipe();
+	test_wipe_leaves_nothing();
+	test_change_leaves_no_old();
+	test_journal_read();
 	test_record_copies();
 	test_session();
+	test_modes();
 	if (failures != 0) {
 		printf("cpLockTest: %d failed\n", failures);
 		return 1;

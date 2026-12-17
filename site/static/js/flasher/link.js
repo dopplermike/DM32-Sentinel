@@ -546,7 +546,8 @@ export class Link {
 	async lockStatus(own = false) {
 		try {
 			const r = await this.request(CMD.CPLOCK, new Uint8Array([1]), own);
-			return { set: !!r[0], locked: !!r[1], wait: r[2], busy: !!r[3], progress: r[4] ?? 0 };
+			// mode: 1 reading guarded, 2 writing, 3 both (a 2.3.0 radio sends no mode: both)
+			return { set: !!r[0], locked: !!r[1], wait: r[2], busy: !!r[3], progress: r[4] ?? 0, mode: r[0] ? (r[5] ?? 3) : 0 };
 		} catch (e) {
 			if (e instanceof LinkError && (e.status === 1 || e.status === DL_UNAVAILABLE)) return null;
 			throw e;
@@ -560,7 +561,12 @@ export class Link {
 		return r[0];
 	}
 	lockUnlock(pw) { return this.lockSend(2, pw); }
-	lockSet(pw) { return this.lockSend(3, pw); }
+	// mode: 1 guards reading, 2 writing, 3 both (debuglink.md 3.35; a 2.3.0 radio ignores it and guards both)
+	async lockSet(pw, mode = 3) {
+		const b = new TextEncoder().encode(pw);
+		const r = await this.request(CMD.CPLOCK, concat(new Uint8Array([3, b.length]), b, new Uint8Array([mode])));
+		return r[0];
+	}
 	async lockRemove() {
 		return (await this.request(CMD.CPLOCK, new Uint8Array([4])))[0];
 	}
