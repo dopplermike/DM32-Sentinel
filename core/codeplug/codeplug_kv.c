@@ -85,12 +85,48 @@ static bool walk_ok(const uint8_t *data, uint16_t len, uint16_t *count)
 // check (crash-log.md 1.1). A sector counts as checked while its header reads the same, byte for byte, and neither
 // serial moved: a rewrite writes a new CRC or length, and a write by the radio or the CPS moves a serial. Under
 // storage_lock, as every caller of check_at
+//
+// Each one also keeps which keys it holds, as a filter of KEY_FILTER_BITS bits: two bits a key. A lookup of a key the
+// filter says the sector doesn't hold reads no entries there. Most lookups are of keys the codeplug doesn't have (a
+// channel without a tag, an option left at its default), and each read the whole area, an entry header at a time: on a
+// DM-32 codeplug of 176 entries, a DMR scan's step read the flash about 1,800 times, and the radio task kept the idle
+// task out for 3 s (the hang check's restart, scanning a zone of DMR channels on E2.3.0)
+#define KEY_FILTER_BITS	1024u
 static struct {
 	uint32_t a, serial;
 	uint16_t len, count;
 	uint8_t kv;
 	uint8_t h[CODEPLUG_KV_HDR];
+	uint8_t keys[KEY_FILTER_BITS / 8u];
 } checked[2];
+
+// Where the area's last few keys looked up were found (the offset of their entry in the area's data), for the area
+// check_at last checked whole: a scan step asks for the same few keys at every channel (the pager map, Auto timeslot,
+// the identity), each a walk over the entries before it. Emptied at every whole check
+#define HOT_KEYS	8u
+static struct {
+	uint16_t key, at;
+} hot[HOT_KEYS];
+static uint8_t hot_next;
+
+// A key's two bits in a sector's filter
+static uint32_t key_hash(uint16_t k)
+{
+	return (uint32_t)k * 2654435761u;
+}
+
+static void filter_add(uint8_t *f, uint16_t k)
+{
+	uint32_t h = key_hash(k), b1 = (h >> 22) % KEY_FILTER_BITS, b2 = (h >> 12) % KEY_FILTER_BITS;
+	f[b1 / 8u] |= (uint8_t)(1u << (b1 % 8u));
+	f[b2 / 8u] |= (uint8_t)(1u << (b2 % 8u));
+}
+
+static bool filter_has(const uint8_t *f, uint16_t k)
+{
+	uint32_t h = key_hash(k), b1 = (h >> 22) % KEY_FILTER_BITS, b2 = (h >> 12) % KEY_FILTER_BITS;
+	return (f[b1 / 8u] & (1u << (b1 % 8u))) != 0 && (f[b2 / 8u] & (1u << (b2 % 8u))) != 0;
+}
 
 static uint8_t kv_serial;	// codeplug_kv_serial(): one byte, only compared for a change
 
@@ -132,11 +168,14 @@ static codeplug_kv_state_t check_at(uint32_t a, uint32_t *data, uint16_t *len, u
 	if (c != *crc) {
 		return CODEPLUG_KV_BAD;
 	}
-	while (entry < *len) {	// the entries' framing, a header at a time
+	memset(checked[slot].keys, 0, sizeof(checked[slot].keys));
+	memset(hot, 0, sizeof(hot));
+	while (entry < *len) {	// the entries' framing, a header at a time, and their keys into the filter
 		if (*len - entry < ENTRY_HDR || !storage_cp_read(*data + entry, b, ENTRY_HDR) ||
 		    get16(&b[2]) > *len - entry - ENTRY_HDR) {
 			return CODEPLUG_KV_BAD;
 		}
+		filter_add(checked[slot].keys, get16(b));
 		entry += ENTRY_HDR + get16(&b[2]);
 		(*count)++;
 	}
@@ -240,6 +279,29 @@ static bool walk_data(codeplug_kv_cursor_t *c, uint8_t sec, uint32_t *data)
 	return true;
 }
 
+// The slot check_at last checked the sector at a in whole, its data len bytes with the CRC crc as the walk read them;
+// -1 when none matches. Under storage_lock
+static int checked_slot(uint32_t a, uint16_t len, uint32_t crc)
+{
+	for (unsigned i = 0; i < 2; i++) {
+		if (checked[i].len != 0 && checked[i].a == a && checked[i].len == len && get32(&checked[i].h[8]) == crc) {
+			return (int)i;
+		}
+	}
+	return -1;
+}
+
+// Where the area's entry of key k starts, from the hot keys; -1 not known
+static int hot_at(uint16_t k)
+{
+	for (unsigned i = 0; i < HOT_KEYS; i++) {
+		if (hot[i].key == k) {
+			return hot[i].at;
+		}
+	}
+	return -1;
+}
+
 // Whether an entry from offset from up to the one at end has key k (a walk's duplicate check, in flash)
 static bool seen_flash(uint32_t data, uint32_t from, uint32_t end, uint16_t k)
 {
@@ -279,10 +341,30 @@ static int kv_next_at(codeplug_kv_cursor_t *c, uint16_t *key, void *buf, uint16_
 			}
 			continue;
 		}
+		bool jumped = false;
+		if (c->lo == c->hi && c->first == CODEPLUG_KV_NONE) {
+			// One key: none of its sector's entries read when the filter says it isn't there, and in the area,
+			// straight to its entry when a lookup found it there since the last whole check
+			int slot = checked_slot(data - c->hdr[c->sec], c->len[c->sec], c->crc[c->sec]);
+			if (slot >= 0 && !filter_has(checked[slot].keys, c->lo)) {
+				c->at = c->len[c->sec];
+				continue;
+			}
+			int at = slot >= 0 && c->sec == 0 && c->at == 0 ? hot_at(c->lo) : -1;
+			if (at > 0 && at < c->len[0]) {
+				c->at = (uint16_t)at;
+				jumped = true;
+			}
+		}
 		if (!storage_cp_read(data + c->at, e, ENTRY_HDR)) {
 			break;
 		}
 		uint16_t k = get16(e), n = get16(&e[2]);
+		if (jumped && k != c->lo) {
+			memset(hot, 0, sizeof(hot));	// not where it was: a walk from the start, as without the hot keys
+			c->at = 0;
+			continue;
+		}
 		uint32_t at = c->at;
 		c->at = (uint16_t)(at + ENTRY_HDR + n);
 		if (k < c->lo || k > c->hi) {
@@ -301,6 +383,11 @@ static int kv_next_at(codeplug_kv_cursor_t *c, uint16_t *key, void *buf, uint16_
 		uint16_t from = skip < n ? skip : n, left = (uint16_t)(n - from);
 		if (max != 0 && left != 0 && !storage_cp_read(data + at + ENTRY_HDR + from, buf, left < max ? left : max)) {
 			break;
+		}
+		if (c->lo == c->hi && c->sec == 0 && at != 0 && hot_at(k) < 0) {
+			hot[hot_next].key = k;
+			hot[hot_next].at = (uint16_t)at;
+			hot_next = (uint8_t)((hot_next + 1u) % HOT_KEYS);
 		}
 		*key = k;
 		found = left;
