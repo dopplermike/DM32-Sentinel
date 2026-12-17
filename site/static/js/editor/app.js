@@ -1358,9 +1358,13 @@ async function connect() {
 
 // W2WFP: the codeplug password (codeplug-lock.md 7): true when the radio has none, or it was given. The other way out
 // is the wipe: everything on the radio erased, and it restarts blank. Nothing here keeps the password
+// W2WFP: a password that guards only writing (mode 2) also offers reading without it; a write is then refused
+// (radioError: "locked"). Reading-only guard (mode 1): the radio takes whole-block writes without the password, but this
+// writer plans and checks with SUMS, which that mode refuses, so it still asks (codeplug-lock.md 7)
 async function unlockRadio(link) {
 	const st = await link?.lockStatus().catch(() => null);
 	if (!st?.locked) return true;
+	const open = st.mode === 2 ? "read" : null;
 	for (;;) {
 		const pick = await new Promise((resolve) => {
 			const pw = h("input", { type: "password", autocomplete: "off", maxlength: 32, size: 24 });
@@ -1373,6 +1377,10 @@ async function unlockRadio(link) {
 			};
 			const d = dialog(t("editor.lock.title"), [
 				h("p", {}, t("editor.lock.ask")), h("div", { class: "form-row" }, h("label", {}, t("editor.lock.password")), pw),
+				open && h("p", { class: "small" }, button(t(`editor.lock.without_${open}`), () => {
+					finish({ without: true });
+					d.close();
+				}, { quiet: true })),
 				h("p", { class: "small" }, button(t("editor.lock.forgot"), () => {
 					finish({ wipe: true });
 					d.close();
@@ -1390,6 +1398,7 @@ async function unlockRadio(link) {
 			pw.focus();
 		});
 		if (!pick) return false;
+		if (pick.without) return true;
 		if (pick.wipe) {
 			const sure = await new Promise((resolve) => confirmDialog(t("editor.lock.wipe_ask"), t("editor.lock.wipe"),
 				() => resolve(true), { onClose: () => resolve(false) }));

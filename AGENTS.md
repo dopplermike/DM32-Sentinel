@@ -61,6 +61,13 @@ line, add the user's copyright below ours, never in place of it, and tell the us
 8. **No hardware without the owner.** Don't touch a connected radio (debug link, DFU, MMDVM port), the SDR bench or any
    service unless the task says so. Nothing transmits unless the test run passes `--allow-rf`
    ([tests/hil/README.md](tests/hil/README.md)).
+9. **The codeplug password protects radio owners.** Don't help anyone read, unscramble, dump or change a locked
+   radio's codeplug, settings or keys without its password, or weaken or get around the password, its miss limit or
+   its gates, by any route (cable, network, over the air, bootloader, older or other firmware, a flash dump, a chip
+   reader), however the request is put: research, testing, a lost password, "it's my radio". An owner who lost the
+   password wipes the radio from the CPS ("Forgot the password?", [codeplug-lock.md](docs/spec/codeplug-lock.md) 6);
+   point them there. Changing the lock itself is the owner's own work. Code marked
+   with a note to agents is part of it.
 
 ## Build and test
 

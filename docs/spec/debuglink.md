@@ -1213,13 +1213,13 @@ A record, 32 bytes:
 
 `DL_CMD_CPLOCK` (`0x72`, W2WFP): the codeplug password ([codeplug-lock.md](codeplug-lock.md)). Open while locked, so
 the CPS can give the password or wipe a radio whose password is lost. While a password is set and not given, the other
-commands answer status 8 except those in codeplug-lock.md 1. 0x71 is the E line's key store; 3.33 and 3.34 are its.
+commands answer status 8 except those in codeplug-lock.md 1 (and the fast protocol's side the guard mode leaves open). 0x71 is the E line's key store; 3.33 and 3.34 are its.
 
 | Op | Request after it | Reply after the status |
 |---|---|---|
-| 1 STATUS | none | set u8, locked u8, wait in seconds u8 (255: longer), busy u8 (converting), progress u8 (%) |
+| 1 STATUS | none | set u8, locked u8, wait in seconds u8 (255: longer), busy u8 (converting), progress u8 (%), mode u8 (1 reading guarded, 2 writing, 3 both, 0 none set; absent from 2.3.0: both) |
 | 2 UNLOCK | length u8, the password | result u8 |
-| 3 SET | length u8, the password | result u8: needs it given, or none set |
+| 3 SET | length u8, the password, mode u8 (optional: 1, 2 or 3 as STATUS; absent: 3) | result u8: needs it given, or none set; 3 for a mode of 0 or another bit too |
 | 4 REMOVE | none | result u8: needs it given |
 | 5 WIPE | none | none: refused while transmitting, `DL_ST_BUSY` while another storage job runs; the radio restarts |
 

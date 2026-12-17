@@ -85,6 +85,10 @@ typedef struct {
 bool cps_fast_resume(void);
 // One CODEPLUG request (docs/spec/debuglink.md 3.20): payload in, reply payload out (out[0] = DL_ST_*). Returns its
 // length
+#if CONFIG_CP_LOCK
+// W2WFP: true when the codeplug password refuses this request (the debug link asks too)
+bool cps_fast_lock_refuses(const uint8_t *req, uint16_t len);
+#endif
 size_t cps_fast_cmd(const uint8_t *req, uint16_t len, uint8_t *out, size_t cap, uint32_t now_ms);
 // Every pass of the host link task: the session time-out, one sector of a running commit
 void cps_fast_tick(uint32_t now_ms);
