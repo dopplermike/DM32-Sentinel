@@ -2,9 +2,10 @@
 # Copyright (c) 2026 The RadioFoundry Authors
 # W2WFP build (docs/spec/w2wfp.md): the DM-32UV firmware image and the W2WFP CPS for Windows and macOS, on GitHub's
 # own runners. Run it from the Actions tab (Run workflow), or push to the w2wfp branch. The image and both programs are
-# the run's artifacts (Summary > Artifacts), and a version tag (v1.6.0) publishes a release with all of them. A run that
-# isn't a tag refreshes the "Test build" pre-release, so there is always a copy to download for QA. The site the CPS
-# wraps is built on Linux and handed to the two desktop jobs as a temporary artifact, deleted once they have it.
+# the run's artifacts (Summary > Artifacts), and only a version tag (v1.6.0) publishes a release with them. Users get the
+# CPS one way: the desktop program for their computer. There is no web CPS, no GitHub Pages site and no public test
+# build (tools/w2wfp/check_no_web.py fails a workflow that adds one). The site the CPS wraps is built on Linux and
+# handed to the two desktop jobs as a temporary artifact, deleted once they have it.
 #
 # The C-SKY compiler: the public CI image upstream publishes (platform/hrc7000/platform.toml [toolchain] image). If it
 # can't be pulled, the compiler is built from source once (about 45 minutes) and cached for later runs.
@@ -15,6 +16,9 @@ on:
   push:
     branches: [w2wfp, main]
     tags: ["v*"]
+  # Every pull request gets the tests, the lab boundary check and the firmware build with its stack check before it can
+  # be merged; the CPS programs are only built for pushes and tags
+  pull_request:
 
 permissions:
   contents: read
@@ -28,8 +32,21 @@ jobs:
       - uses: actions/checkout@v4
       - name: Firmware host tests
         run: make -C tests/host -j"$(nproc)"
+      # The same under AddressSanitizer and UndefinedBehaviorSanitizer: a read past a buffer (a scan list longer than
+      # its chunk, a long pager names value) fails here instead of reading stack memory on the radio
+      - name: Firmware host tests, sanitized
+        run: make -C tests/host clean && make -C tests/host SANITIZE=1 -j"$(nproc)"
       - name: Settings keys agree
         run: python3 tools/check_keys.py
+      - name: Debug link and MMDVM command numbers agree
+        run: python3 tools/check_protocol_ids.py && python3 -m pip install -q pytest && python3 -m pytest -q tests/hil/test_view_sections.py
+      # The P line is public: no E line (encryption) file or setting may reach it
+      - name: No E line code in the public tree
+        run: python3 tools/w2wfp/check_public.py --self-test && python3 tools/w2wfp/check_public.py
+      # Users only download the desktop build for their computer: no web CPS or flasher, no public test build, and
+      # releases only from version tags
+      - name: No web CPS, Pages site or public test build
+        run: python3 -m pip install -q pyyaml && python3 tools/w2wfp/check_no_web.py --self-test && python3 tools/w2wfp/check_no_web.py
       - name: Editor tests
         run: |
           python3 -m pip install -q -r site/requirements.txt
@@ -46,7 +63,7 @@ jobs:
       - name: Build with the published C-SKY image
         id: image
         continue-on-error: true
-        run: tools/docker/csky-toolchain/run.sh make BOARD=dm32
+        run: tools/docker/csky-toolchain/run.sh sh -c 'make BOARD=dm32 && make BOARD=dm32 stack-check'
       - name: Cache the C-SKY compiler (fallback)
         if: steps.image.outcome != 'success'
         uses: actions/cache@v4
@@ -64,6 +81,11 @@ jobs:
       - name: Build the image (fallback)
         if: steps.image.outcome != 'success'
         run: PATH="$HOME/toolchains/csky-elf/bin:$PATH" make BOARD=dm32
+      # Every task's stack against its worst call chain (tools/stack_check.py): the UI task has had under 100 bytes to
+      # spare, and an overflow is a crash on the radio
+      - name: Stack check (fallback)
+        if: steps.image.outcome != 'success'
+        run: PATH="$HOME/toolchains/csky-elf/bin:$PATH" make BOARD=dm32 stack-check
       - uses: actions/upload-artifact@v4
         with:
           name: w2wfp-dm32-firmware
@@ -75,6 +97,7 @@ jobs:
 
   site:
     name: Site for the CPS
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     needs: [tests, firmware]
     steps:
@@ -104,13 +127,6 @@ jobs:
           name: w2wfp-cps-site
           path: build/site
           retention-days: 1
-      # The same site, firmware included, on GitHub Pages: the CPS and the installer in a browser (the public repo's
-      # main branch and its version tags)
-      # (not in a private repository: no Pages there, and the artifact would count against its storage)
-      - if: (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && !github.event.repository.private
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: build/site
 
   desktop:
     name: W2WFP CPS (Windows program)
@@ -143,7 +159,7 @@ jobs:
         working-directory: desktop
         shell: bash
         run: |
-          npm install --no-audit --no-fund
+          npm ci --no-audit --no-fund
           npm run dist
       - uses: actions/upload-artifact@v4
         with:
@@ -184,7 +200,7 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: |
-          npm install --no-audit --no-fund
+          npm ci --no-audit --no-fund
           npm run dist:mac
       - uses: actions/upload-artifact@v4
         with:
@@ -196,7 +212,7 @@ jobs:
   # The site hand-off served both desktop jobs; it goes once they are done, whatever happened to either of them
   desktop-cleanup:
     name: Clean up the site hand-off
-    if: always()
+    if: always() && github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     needs: [desktop, desktop-mac]
     permissions:
@@ -250,66 +266,3 @@ jobs:
             cps/*.exe
             cps-mac/*.dmg
           generate_release_notes: true
-
-  pages:
-    name: Web CPS (GitHub Pages)
-    if: (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && !github.event.repository.private
-    runs-on: ubuntu-24.04
-    needs: site
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    steps:
-      - id: deploy
-        uses: actions/deploy-pages@v4
-
-  # Testing: one permanent place to download what a run built. The per-job artifacts above are kept a day and live under
-  # the run's Summary, which is easy to miss; this refreshes a "Test build" pre-release (Releases, right of the repo)
-  # with the firmware and both CPS programs, so the newest build is always one link. Version tags keep their own release
-  test-build:
-    name: Test build downloads
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/'))
-    runs-on: ubuntu-24.04
-    needs: [firmware, desktop, desktop-mac]
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: w2wfp-dm32-firmware
-          path: products
-      - uses: actions/download-artifact@v4
-        with:
-          name: w2wfp-cps-windows
-          path: products
-      - uses: actions/download-artifact@v4
-        with:
-          name: w2wfp-cps-macos
-          path: products
-      - name: Name the firmware as the releases do
-        run: mv products/rfoundry_dm32.bin products/radioworks_dm32.bin
-      - name: What is in this build
-        run: ls -l products
-      - uses: softprops/action-gh-release@v2
-        with:
-          tag_name: test-build
-          name: Test build
-          prerelease: true
-          overwrite_files: true
-          fail_on_unmatched_files: true
-          body: |
-            Built from `${{ github.ref_name }}` at `${{ github.sha }}`.
-
-            - **`W2WFP-RadioWorks-CPS-*.exe`** — Windows: Setup or Portable. The program carries
-              this build's firmware; its Flash screen installs it.
-            - **`W2WFP-RadioWorks-CPS-*.dmg`** — macOS: pick the file for your Mac's chip
-              (`arm64` for Apple silicon, `x64` for Intel), drag it to Applications, then
-              right-click → Open the first time.
-            - **`radioworks_dm32.bin`** — the DM-32UV firmware image on its own, to flash without the program.
-
-            The newest run replaces these files. Each run also keeps its own copy under
-            Actions → the run → Summary → Artifacts for a day.
-          files: products/*

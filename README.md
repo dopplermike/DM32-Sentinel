@@ -42,9 +42,6 @@ New here? Read the **[RadioWorks User Guide](docs/guide/README.md)**.
 
 **Updating later:** download the newest CPS, open it, and choose **Update**. Your channels stay on the radio.
 
-Rather use a browser? The same CPS and installer run in Chrome or Edge at
-**[w2wfp.github.io/radioworks](https://w2wfp.github.io/radioworks/)**.
-
 ## What it does
 
 | | |

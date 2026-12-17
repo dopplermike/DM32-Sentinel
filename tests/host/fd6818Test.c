@@ -194,11 +194,16 @@ static void test_helpers(void)
 	// UHF: the measured floor (43) stays shut at the loosest squelch level (opens below 64), a strong carrier (8) opens
 	// the tightest (below 40): core/radio/radio_squelch.h RADIO_SQL_*
 	CHECK(fd6818_noise(43, 446000000u) >= 64 && fd6818_noise(8, 446000000u) < 40);
-	// VHF and below 430 MHz: the floor there (57) stays shut at level 1, a reading 4 under it opens level 1,
+	// 2 m (136-174 MHz): the floor there (57) stays shut at level 1, a reading 4 under it opens level 1,
 	// and a strong carrier opens level 9. With UHF's offset level 1 needed a reading 18 under the floor
 	CHECK(fd6818_noise(57, 146520000u) >= 64 && fd6818_noise(53, 146520000u) < 64);
-	CHECK(fd6818_noise(57, 420000000u) >= 64 && fd6818_noise(8, 146520000u) < 40);
+	CHECK(fd6818_noise(57, 136000000u) >= 64 && fd6818_noise(53, 136000000u) < 64);	// both band edges
+	CHECK(fd6818_noise(57, 174000000u) >= 64 && fd6818_noise(53, 174000000u) < 64);
+	CHECK(fd6818_noise(8, 146520000u) < 40);
 	CHECK(fd6818_noise(53, 446000000u) >= 64);	// the same reading on UHF: noise
+	// Outside 2 m the offset is UHF's, measured or not: air band, 220, 420
+	CHECK(fd6818_noise(53, 135999999u) == 78 && fd6818_noise(53, 174000001u) == 78);
+	CHECK(fd6818_noise(53, 121500000u) == 78 && fd6818_noise(53, 223500000u) == 78 && fd6818_noise(53, 420000000u) == 78);
 
 	// The carrier limits: glitch over 140 narrow / 120 wide is no carrier
 	CHECK(fd6818_sql_carrier(30, 140, 100, false));
