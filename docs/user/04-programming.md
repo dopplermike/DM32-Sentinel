@@ -264,7 +264,7 @@ doesn't use it yet and keeps hunting for a control channel. A trunked channel ha
 
 ### Codeplug password
 
-The **Security** tab sets a password on the connected radio. Once the radio restarts, nobody can read or write its
+The **Security** tab sets a password on the connected radio. Once the CPS disconnects, nobody can read or write its
 codeplug, or update its firmware, over USB or the network until they type the password. The radio's own menus still
 work. While a password is set, the radio stores its codeplug scrambled on its flash chip, so another firmware or a copy
 of the chip doesn't show it either.
@@ -273,6 +273,9 @@ of the chip doesn't show it either.
   can take a few minutes. It keeps working meanwhile, but you can't write a codeplug until it has finished.
 - **Connect to a locked radio**: the editor and the update page ask for the password. After 5 wrong tries the radio
   makes you wait before the next one, a little longer after each further miss.
+- **How long it stays open**: while the CPS stays connected. Unplug the cable or close the CPS and the radio locks again
+  within a few seconds, so the next program to connect has to ask. If the radio locks while the CPS is still open (the
+  computer slept, the cable moved), the CPS asks again; run the read or write again after that.
 - **Remove password**: the radio unscrambles its codeplug.
 - **Forgot the password**: choose **Forgot the password? Wipe the radio** when you connect. The radio erases its
   codeplug, its settings and the password, then restarts blank. A factory reset from the radio's menu does the same

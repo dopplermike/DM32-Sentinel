@@ -20,9 +20,8 @@ Pick one:
 |---|---|---|
 | **Windows program** | Download **W2WFP RadioWorks CPS** from [Releases](https://github.com/w2wfp/radioworks/releases/latest). **Setup** installs it with a desktop icon. **Portable** runs without installing | Most people |
 | **Mac program** | From the same Releases page: the **arm64** `.dmg` (or `.zip`) for an Apple silicon Mac (M1 and later), the **x64** one for an Intel Mac. Open it and drag the program to Applications. Apple menu > About This Mac says which: Chip Apple M1 or later is arm64 | Macs |
-| **Browser** | Open [w2wfp.github.io/radioworks](https://w2wfp.github.io/radioworks/) in Chrome or Edge | Linux, or a computer where you can't install programs |
 
-All three do the same things. The programs are not signed with a paid certificate yet, so the computer warns you the
+Both do the same things. The programs are not signed with a paid certificate yet, so the computer warns you the
 first time:
 
 - **Windows:** click **More info**, then **Run anyway**.

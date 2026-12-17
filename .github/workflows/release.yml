@@ -201,7 +201,8 @@ jobs:
 
   publish:
     needs: [version, firmware, rfoundry]
-    if: needs.version.outputs.publish == 'true'   # and every toolchain's firmware and every rfoundry passed
+    # a version tag only (tools/w2wfp/check_no_web.py), and every toolchain's firmware and every rfoundry passed
+    if: startsWith(github.ref, 'refs/tags/v') && needs.version.outputs.publish == 'true'
     runs-on: ubuntu-24.04   # a write token: GitHub's runners only (docs/dev/ci-runners.md)
     permissions:
       contents: write

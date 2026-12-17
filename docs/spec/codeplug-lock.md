@@ -72,8 +72,18 @@ the wipe, write both copies of the record, so no older copy keeps an old verifie
 
 ## 3. Unlocking
 
-Given once per power-on (`DL_CMD_CPLOCK` UNLOCK, [debuglink.md](debuglink.md) 3.35). Set, change and remove need it
-given, or none set. Whoever set it may go on programming until the radio restarts. A new password keeps the
+Given for one programming session (`DL_CMD_CPLOCK` UNLOCK, [debuglink.md](debuglink.md) 3.35). Set, change and remove
+need it given, or none set; whoever set it goes on in the same session. The session ends, and the radio is locked again,
+on any of:
+
+| Event | Why |
+|---|---|
+| 4 s (`CP_LOCK_SESSION_MS`) with no byte from the host | the CPS closed or the cable came out; a UART can't report either |
+| the host port opening or closing (`hal_stream_t.connected`) | a USB port reports it at once |
+| a wrong password | someone else trying the radio in another's session |
+
+A command the radio is still running (a sector erase) renews the session when it finishes, so its time doesn't count as
+silence. A session that ran out isn't renewed by the next host's bytes. A new password keeps the
 scrambling as it is; the first one starts the conversion, and removing it starts the conversion back.
 
 ## 4. Scrambling
@@ -124,6 +134,10 @@ Wipe the radio"; when only writing is guarded, also "Read the codeplug without t
 guarded it still asks: the editor's writer plans and checks a write with SUMS, which that mode refuses (not yet a
 whole-block writer). The update page asks for it too, and warns that firmware older than 2.3
 can't read a scrambled codeplug: remove the password first, or write the codeplug again after the installation.
+
+While connected the editor sends a STATUS each second the line has been quiet for 0.9 s, to hold the session (3). It
+never goes between a request and its answer: other writes wait for it, and a buffer clear waits until its answer is
+taken. A STATUS that says locked asks for the password again.
 
 ## 8. The E line
 

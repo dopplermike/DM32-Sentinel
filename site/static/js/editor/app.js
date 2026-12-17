@@ -20,7 +20,7 @@ import { pagingTab } from "./paging.js";
 import { securityTab } from "./security.js";
 import { talkgroupsTab } from "./talkgroups.js";
 import { isTalkgroup } from "../codeplug/contactfolders.js";
-import { CpsSerial, TransportError, estimate, keepIdentity, IDENTITY, iddbRanges, idDbEnd } from "../codeplug/transport.js";
+import { CpsSerial, TransportError, estimate, keepIdentity, iddbRanges, idDbEnd } from "../codeplug/transport.js";
 import { FastError } from "../codeplug/fastlink.js";
 import { areaForWrite, KEYS, RECORD_KEYS, SIG_HZ_MAX, SIG_HZ_UNIT, SIG_MS_MAX, SIG_STEPS } from "../codeplug/kv.js";
 import { toSerial, CLICK_WAIT_MS } from "../flasher/netmode.js";
@@ -1349,6 +1349,18 @@ async function connect() {
 		}
 		// dbKnown: the radio's ID database is the model's (read or written since the model was loaded)
 		S.conn = { transport: tr, radio: sizedRadio(tr), probe, image: null, uid: null, cable, dbKnown: false };
+		// The password lasts while this page talks to the radio; a radio that locked all the same (the computer slept,
+		// the cable moved) is asked again within a second; an operation it refused is run again after that
+		let asking = false;
+		tr.link.heartbeat(async () => {
+			if (asking || S.conn?.transport !== tr) return;
+			asking = true;
+			try {
+				if (!(await unlockRadio(tr.link))) await dropConnection();
+			} finally {
+				asking = false;
+			}
+		});
 		return S.conn;
 	} catch (e) {
 		await tr.close();
@@ -1763,14 +1775,14 @@ async function planWrite() {
 		// never sent: it is offered cut to fit, or removed
 		if (iddb && !older && idDbEnd(file.bytes) > c.transport.end) return offerFit(c);
 		stage = "plan write";
-		// the same codeplug with this radio's own name, ID and boot text kept, and what each would send
+		// the same codeplug with this radio's own identity kept (transport.js keepIdentity), and what each would send
 		// (compared byte for byte: two plans can send the same number of bytes. The second is planned only when there
 		// is something to keep: each plan is a pass over every block's CRC)
 		// An opened file (including a restored draft) is a replacement, not an edit of this radio's keys.
 		// Using its bytes as a merge baseline silently drops unchanged channel tags and trunking systems.
 		areaForWrite(file.bytes, c.image.bytes, S.areaSource === c ? S.model.base?.bytes : null);
 		const kept = keepIdentity(file, c.image);
-		const differs = IDENTITY.some(([a, b]) => kept.bytes.subarray(a, b).some((x, i) => x !== file.bytes[a + i]));
+		const differs = kept.bytes.some((x, i) => x !== file.bytes[i]);
 		const plans = { file: await c.transport.plan(file, c.image, { iddb, cache: c.cache }) };
 		plans.kept = differs ? await c.transport.plan(kept, c.image, { iddb, cache: c.cache }) : plans.file;
 		let keep = keepPref() && differs;

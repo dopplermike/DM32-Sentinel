@@ -504,6 +504,47 @@ static void test_checked(void)
 	CHECK(codeplug_kv_get(CODEPLUG_KEY_ARS_SERVER, v, sizeof v) == 4 && v[0] == 2);
 }
 
+// A key the area doesn't have reads no entries once the area is checked (its key filter): a DMR scan looked up dozens of
+// absent keys a step, each reading every entry header, and the radio task kept the idle task out for 3 s. Every key
+// it has is still found, and a key written later too
+static void test_absent(void)
+{
+	fresh();
+	uint8_t v[16];
+	for (uint16_t i = 0; i < 250; i++) {
+		uint8_t tag[10] = { 1, 0, (uint8_t)i, (uint8_t)(i >> 8), 1, 9, 9, 9, 9, 9 };
+		CHECK(codeplug_kv_set((uint16_t)(0x0400 + i), tag, sizeof tag));
+	}
+	CHECK(codeplug_kv_get(0x0400, v, sizeof v) == 10);	// checked whole once
+	unsigned slow = 0;
+	for (uint32_t k = 0x1000; k < 0x1400; k++) {
+		uint32_t at = sim_flash_reads();
+		CHECK(codeplug_kv_get((uint16_t)k, v, sizeof v) == -1);
+		slow += sim_flash_reads() - at > 8u;	// the filter's false answers walk the area, as before
+	}
+	CHECK(slow < 0x400 / 5);
+	for (uint16_t i = 0; i < 250; i++) {
+		CHECK(codeplug_kv_get((uint16_t)(0x0400 + i), v, sizeof v) == 10 && v[2] == (uint8_t)i);
+	}
+	// A key near the end, asked again: straight to its entry, not a walk over the 249 before it
+	CHECK(codeplug_kv_get(0x0400 + 249, v, sizeof v) == 10);
+	uint32_t at = sim_flash_reads();
+	CHECK(codeplug_kv_get(0x0400 + 249, v, sizeof v) == 10 && v[2] == 249);
+	CHECK(sim_flash_reads() - at < 8u);
+	CHECK(codeplug_kv_set(0x1234, "\x05\x00\x00\x00", 4));
+	CHECK(codeplug_kv_get(0x1234, v, sizeof v) == 4 && v[0] == 5);
+	CHECK(codeplug_kv_remove(0x0401) && codeplug_kv_get(0x0401, v, sizeof v) == -1);
+	CHECK(codeplug_kv_get(0x0402, v, sizeof v) == 10);
+	// Every entry one place earlier now: the key near the end is found where it is, not where it was
+	CHECK(codeplug_kv_get(0x0400 + 249, v, sizeof v) == 10 && v[2] == 249);
+	// Another tool's area in its place (no serial moved): checked whole, the old places forgotten
+	uint8_t data[64];
+	uint16_t n = entry(data, 0x0400 + 249, "\x07\x00\x00\x00", 4);
+	raw_area(data, n, 1, 16, false);
+	CHECK(codeplug_kv_get(0x0400 + 249, v, sizeof v) == 4 && v[0] == 7);
+	CHECK(codeplug_kv_get(0x0402, v, sizeof v) == -1);
+}
+
 // The raw write rule every transfer path applies (docs/spec/codeplug-settings.md 6)
 static void test_keep(void)
 {
@@ -719,6 +760,7 @@ int main(void)
 	test_full();
 	test_cont();
 	test_checked();
+	test_absent();
 	test_header_kept();
 	test_batch();
 	test_remove();

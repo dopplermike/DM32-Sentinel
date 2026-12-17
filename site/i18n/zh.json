@@ -2739,5 +2739,12 @@
  "flash.c7.lock.continue": "继续",
  "flash.c7.lock.wrong": "密码错误。",
  "flash.c7.lock.wait": "错误次数过多。请等待几分钟后重试。",
- "flash.c7.lock.bad_len": "密码必须为 4 到 32 个字符。"
+ "flash.c7.lock.bad_len": "密码必须为 4 到 32 个字符。",
+ "flash.amateur.title": "仅限业余无线电使用",
+ "flash.amateur.part90": "RadioWorks 会替换电台的出厂固件。安装后，电台不再具有 FCC Part 90 认证，也不再符合其要求；重新安装出厂固件也不能使这次安装变为合规。",
+ "flash.amateur.not_for": "请勿将运行 RadioWorks 的电台用于公共安全（消防、急救、执法、调度），也不得用于任何商业、企业或其他需执照的陆地移动业务。",
+ "flash.amateur.experimental": "RadioWorks 是实验性固件，仅供持照业余无线电操作员在业余频率上使用。每一次发射均由您本人负责。",
+ "flash.amateur.tick": "我了解此电台将不再符合 Part 90，并且只会将其用于业余无线电。",
+ "flash.amateur.type": "输入 {word} 以继续：",
+ "flash.amateur.continue": "我同意，继续"
 }

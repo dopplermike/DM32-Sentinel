@@ -29,6 +29,7 @@ const C7 = RADIOS.find((r) => r.flash.backend === "c7000-stub");
 test("practice mode: an install of the card with variants through Write Channels touches no port the browser granted", async () => {
 	const p = await openPage(`#sim=${CARD.id}`);
 	await p.press("Install");
+	await p.amateur();
 	await p.press(CARD.name);
 	await p.press(`${OWN.code}: `);
 	await p.press("Next", 300);
@@ -52,6 +53,7 @@ test("practice mode: Detect Radio connects nothing on a radio the practice run h
 	for (const hash of [`#sim=${CARD.id}`, `#sim=${C7.id}-stock`]) {
 		const p = await openPage(hash);
 		await p.press("Install");
+		await p.amateur();
 		await p.press("Detect Radio", 200);
 		await p.until(NO_RADIO);
 		assert.deepEqual(portCalls(p), [], hash);
@@ -62,6 +64,7 @@ test("a running radio of each board a card covers is recognized by Update > Conn
 	for (const b of COVERED) {
 		const radio = new FakeVersionRadio(b.name);
 		let p = await openPage("#update", { radio });
+		await p.amateur();
 		await p.press("Connect", 300);
 		await p.until(new RegExp(CARD.name));
 		assert.doesNotMatch(p.text(), /does not know/, b.name);
@@ -70,6 +73,7 @@ test("a running radio of each board a card covers is recognized by Update > Conn
 
 		p = await openPage("", { radio });
 		await p.press("Install");
+		await p.amateur();
 		await p.press("Detect Radio", 300);
 		await p.until(/Which variant is your radio/);
 		assert.deepEqual(p.find(`${b.code}: `).map((x) => x.attrs["aria-pressed"]), ["true"], `${b.name}: the variant is picked`);
@@ -81,6 +85,7 @@ test("a running radio of each board a card covers is recognized by Update > Conn
 test("practice Update of each board a card covers: the running radio names its variant, then the update mode takes the write", async () => {
 	for (const b of COVERED) {
 		const p = await openPage(`#sim=${b.id}&update`);
+		await p.amateur();
 		const { keyLabel } = await import("../static/js/flasher/radiotop.js");
 		await p.press("Connect", 300);
 		await p.until(new RegExp(CARD.name));
@@ -116,6 +121,7 @@ const OTHER = COVERED.find((b) => b.id !== CARD.flash.board);
 test("a variant picked, then Back and the same card again: the pick and its board stay, and that board is built", async () => {
 	const p = await openPage("");
 	await p.press("Install");
+	await p.amateur();
 	await p.press(CARD.name);
 	await p.press(`${OTHER.code}: `);
 	await p.press("← Back");
@@ -135,6 +141,7 @@ test("a variant picked, then Back and the same card again: the pick and its boar
 test("the variant corrected at Connect: the page builds again for its board, then installs", async () => {
 	const p = await openPage(`#sim=${OTHER.id}`);
 	await p.press("Install");
+	await p.amateur();
 	await p.press(CARD.name);
 	await p.press(`${OWN.code}: `);
 	await p.press("Next", 300);
@@ -167,6 +174,7 @@ test("a version link to an older version: the build leaves out the features that
 		: url.endsWith("/image.bin") ? { size } : undefined;
 	const p = await openPage("", { service, search: "?version=02733b341" });
 	await p.press("Install");
+	await p.amateur();
 	await p.press(r.name);
 	await p.press("Build Version", 100);
 	await p.press("Build Version", 300);
@@ -176,4 +184,35 @@ test("a version link to an older version: the build leaves out the features that
 	assert.match(p.text(), /Version 02733b3\S* doesn't include these features, so this build leaves them out:P25 Phase 2/);
 	await p.press("Next", 100);
 	assert.equal(p.step(), "Connect");
+});
+
+// W2WFP (P line): Install and Update start with the amateur-only acknowledgment, and nothing reaches the radio before it
+test("an install or update asks for the amateur-only acknowledgment first, and again after Start over", async () => {
+	for (const [hash, start] of [[`#sim=${CARD.id}`, "Install"], ["#update", null]]) {
+		const p = await openPage(hash);
+		if (start) await p.press(start);
+		await p.until(/Amateur radio use only/);
+		assert.match(p.text(), /no longer FCC Part 90 certified/);
+		assert.match(p.text(), /public safety/);
+		const go = () => p.find("I agree, continue")[0];
+		const box = p.root.all().find((e) => e.attrs.id === "amateur-ok"), word = p.root.all().find((e) => e.attrs.id === "amateur-word");
+		assert.ok(go().disabled, "nothing ticked");
+		box.checked = true;
+		await box.fire("change");
+		assert.ok(go().disabled, "ticked, no word");
+		word.value = "amateu";
+		await word.fire("input");
+		assert.ok(go().disabled, "the word wrong");
+		word.value = " Amateur ";
+		await word.fire("input");
+		assert.ok(!go().disabled, "ticked and typed");
+		assert.deepEqual(portCalls(p), []);
+		await p.press("I agree, continue");
+		assert.doesNotMatch(p.text(), /Amateur radio use only/);
+		await p.press("Start Over");
+		if (start) {
+			await p.press(start);
+			await p.until(/Amateur radio use only/);
+		}
+	}
 });

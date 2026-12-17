@@ -380,6 +380,39 @@ static void test_record_copies(void)
 	CHECK(storage_scramble_mode() == STORAGE_SCR_ON && reads_plain());
 }
 
+// An unlock lasts one programming session: host bytes renew it, CP_LOCK_SESSION_MS of silence, a wrong password or the
+// port opening or closing ends it, and one that ran out isn't renewed by the next host's bytes
+static void test_session(void)
+{
+	fresh();
+	CHECK(set("sess1234") == CP_LOCK_OK);
+	convert();					// minutes on the radio, the CPS's heartbeat holding it
+	CHECK(give("sess1234") == CP_LOCK_OK && !cp_lock_locked());
+	for (int i = 0; i < 10; i++) {
+		now_ms += CP_LOCK_SESSION_MS - 1u;	// a heartbeat just inside each window
+		cp_lock_touch(now_ms);
+		CHECK(!cp_lock_locked());
+	}
+	now_ms += CP_LOCK_SESSION_MS + 1u;		// the CPS closed
+	cp_lock_touch(now_ms);				// the next program's first byte
+	CHECK(cp_lock_locked());
+
+	CHECK(give("sess1234") == CP_LOCK_OK);
+	now_ms += 3u * CP_LOCK_SESSION_MS;		// a long command running on the radio
+	cp_lock_hold(now_ms);				// its reply
+	now_ms += 10u;
+	cp_lock_touch(now_ms - 20u);			// a caller's now from before the reply
+	CHECK(!cp_lock_locked());
+	CHECK(give("wrong123") == CP_LOCK_WRONG && cp_lock_locked());
+
+	CHECK(give("sess1234") == CP_LOCK_OK);
+	cp_lock_port(true);
+	CHECK(cp_lock_locked());
+	CHECK(give("sess1234") == CP_LOCK_OK);
+	cp_lock_port(false);
+	CHECK(cp_lock_locked());
+}
+
 // W2WFP: the guard mode. Reads only, writes only, or both (the default, and what a 2.3.0 record means); kept over a
 // restart, the codeplug scrambled in every mode, nothing open while unlocked, a bad mode refused, gone with the password
 static void test_modes(void)
@@ -432,6 +465,7 @@ int main(void)
 	test_change_leaves_no_old();
 	test_journal_read();
 	test_record_copies();
+	test_session();
 	test_modes();
 	if (failures != 0) {
 		printf("cpLockTest: %d failed\n", failures);

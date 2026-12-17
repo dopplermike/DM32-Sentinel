@@ -14,6 +14,7 @@
 
 #define CP_LOCK_PW_MIN		4
 #define CP_LOCK_PW_MAX		32
+#define CP_LOCK_SESSION_MS	4000u	// host silence that ends an unlock; a connected CPS sends a status each second
 #define CP_LOCK_TRIES		5	// wrong passwords in a row before the wait
 #define CP_LOCK_WAIT_MS		30000u	// the wait, doubled with each further miss up to CP_LOCK_WAIT_MAX_MS
 #define CP_LOCK_WAIT_MAX_MS	600000u
@@ -69,6 +70,12 @@ uint32_t cp_lock_wait_ms(uint32_t now);
 bool cp_lock_wipe(void);
 // The housekeeping task: one step of a conversion
 void cp_lock_poll(void);
+// Host traffic: an unlock lasts while bytes keep coming, CP_LOCK_SESSION_MS of silence ends it
+void cp_lock_touch(uint32_t now);
+// A host command just finished: its time on the radio (a sector erase) doesn't count as silence
+void cp_lock_hold(uint32_t now);
+// The host port opened or closed: a given password lasts one programming session, so any change locks the radio again
+void cp_lock_port(bool open);
 
 // The verifier: hash = SHA-256 chained 4096 times over the salt and the password (for the tests)
 #define CP_LOCK_ROUNDS		4096u

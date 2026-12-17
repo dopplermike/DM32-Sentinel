@@ -36,6 +36,53 @@ test("codeplug password: the link's CPLOCK requests, debuglink.md 3.35", async (
 	assert.equal(await link.lockStatus(), null);
 });
 
+test("codeplug password: the heartbeat holds the session only while the line is quiet", async (t) => {
+	t.mock.timers.enable({ apis: ["setInterval", "Date"], now: 100000 });
+	const link = Object.create(Link.prototype);
+	const order = [];
+	let release;
+	const s = { lastIo: 100000, waiting: 0, buf: new Uint8Array([9, 9]), clear() {
+		if (this.hold) this.clearLater = true;
+		else this.buf = new Uint8Array(0);
+	} };
+	link.s = s;
+	let locked = false;
+	link.lockStatus = async (own) => {
+		order.push(own ? "beat" : "other");
+		await new Promise((r) => { release = r; });
+		return { set: true, locked };
+	};
+	let asked = 0;
+	link.heartbeat(() => asked++);
+	t.mock.timers.tick(1000);				// bytes 1 s ago: quiet enough
+	assert.deepEqual(order, ["beat"]);
+	assert.ok(s.hold);					// other writes wait for it
+	s.clear();
+	assert.equal(s.buf.length, 2);				// not under its answer
+	t.mock.timers.tick(1000);				// still out: no second one
+	assert.deepEqual(order, ["beat"]);
+	release();
+	await s.hold;
+	await new Promise((r) => setImmediate(r));
+	assert.equal(s.hold, null);
+	assert.equal(s.buf.length, 0);				// cleared once it was taken
+	assert.equal(asked, 0);
+	s.lastIo = Date.now();					// an operation talking: no heartbeat
+	t.mock.timers.tick(600);
+	s.waiting = 1;						// an answer due: none either
+	t.mock.timers.tick(2000);
+	assert.deepEqual(order, ["beat"]);
+	s.waiting = 0;
+	locked = true;						// the radio locked all the same
+	t.mock.timers.tick(1000);
+	release();
+	await new Promise((r) => setImmediate(r));
+	assert.equal(asked, 1);
+	link.stopHeartbeat();
+	t.mock.timers.tick(5000);
+	assert.equal(order.length, 2);
+});
+
 test("Security tab: the password, its state and the wipe", async () => {
 	const { securityTab } = await import("../static/js/editor/security.js");
 	const words = [];

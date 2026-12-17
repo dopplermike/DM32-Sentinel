@@ -40,7 +40,7 @@ export function scanTab(ctx) {
 		if (lists.length >= LISTS_MAX) return false;
 		let n = 1;
 		while (lists.some((x) => x.name === `${t("editor.w2s.list")} ${n}`)) n++;
-		lists.push(newScanList({ name: `${t("editor.w2s.list")} ${n}`, dwell: 250 }));	// W2WFP: a little longer than the radio's 150 ms, for light traffic
+		lists.push(newScanList({ name: `${t("editor.w2s.list")} ${n}` }));	// the radio's own dwell, as a zone scan
 		sel.list = lists.length - 1;
 	});
 	const delList = () => l && edit(() => {

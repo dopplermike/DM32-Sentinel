@@ -9,6 +9,7 @@ const { app, BrowserWindow, Menu, dialog, shell, session, net } = require("elect
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
+const { sameOrigin, webLink, inside } = require("./guard.js");
 
 const ROOT = path.join(__dirname, "app");
 const APP = "W2WFP RadioWorks CPS";
@@ -65,13 +66,19 @@ async function amsatTle(res) {
 // The site on 127.0.0.1, a free port: resolves to its origin
 function serve() {
 	const server = http.createServer((req, res) => {
-		let rel = decodeURIComponent(new URL(req.url, "http://x").pathname);
+		let rel;
+		try {
+			rel = decodeURIComponent(new URL(req.url, "http://x").pathname);
+		} catch {
+			res.writeHead(400).end();
+			return;
+		}
 		if (rel === "/api/amsat-tle") {
 			amsatTle(res);
 			return;
 		}
 		let file = path.normalize(path.join(ROOT, rel));
-		if (!file.startsWith(ROOT)) {
+		if (!inside(ROOT, file)) {
 			res.writeHead(403).end();
 			return;
 		}
@@ -113,8 +120,10 @@ function devices(win) {
 	if (wired === s) return;
 	wired = s;
 	const here = () => BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0] || null;
-	s.setPermissionCheckHandler((wc, permission) => ["serial", "usb", "hid"].includes(permission));
-	s.setDevicePermissionHandler((d) => ["serial", "usb", "hid"].includes(d.deviceType));
+	// The radio's ports, for the program's own pages only. The site uses no WebHID, so HID is never granted
+	s.setPermissionCheckHandler((wc, permission, requestingOrigin) =>
+		["serial", "usb"].includes(permission) && sameOrigin(requestingOrigin, origin));
+	s.setDevicePermissionHandler((d) => ["serial", "usb"].includes(d.deviceType) && sameOrigin(d.origin, origin));
 	s.on("select-serial-port", (event, ports, wc, callback) => {
 		event.preventDefault();
 		const w = here();
@@ -126,10 +135,6 @@ function devices(win) {
 		const w = here();
 		callback(w ? choose(w, "USB device", details.deviceList.map((d) => ({ ...d, id: d.deviceId })),
 			(d) => d.productName || `USB ${d.vendorId.toString(16)}:${d.productId.toString(16)}`) : "");
-	});
-	s.on("select-hid-device", (event, details, callback) => {
-		event.preventDefault();
-		callback(details.deviceList[0]?.deviceId || "");
 	});
 }
 
@@ -147,17 +152,6 @@ function createWindow(origin) {
 		win.setTitle(`${APP} · ${title.replace(/ · RadioFoundry$/, "")}`);
 	});
 	win.webContents.on("did-finish-load", () => win.webContents.insertCSS(APP_CSS));
-	// Links off this program (GitHub, the community, radioid.net) open in the browser
-	win.webContents.setWindowOpenHandler(({ url }) => {
-		if (!url.startsWith(origin)) shell.openExternal(url);
-		return { action: url.startsWith(origin) ? "allow" : "deny" };
-	});
-	win.webContents.on("will-navigate", (event, url) => {
-		if (!url.startsWith(origin)) {
-			event.preventDefault();
-			shell.openExternal(url);
-		}
-	});
 	const go = (p) => win.loadURL(origin + p);
 	Menu.setApplicationMenu(Menu.buildFromTemplate([
 		...(MAC ? [{ role: "appMenu" }] : []),	// macOS's own menu: About, Settings, Quit
@@ -184,6 +178,25 @@ function createWindow(origin) {
 }
 
 let origin = "";
+
+// Links off this program (GitHub, the community, radioid.net) open in the browser, web pages only. On every window,
+// a window.open child (the editor's Install Firmware) included
+const away = (url) => {
+	if (webLink(url)) shell.openExternal(url);
+};
+app.on("web-contents-created", (e, wc) => {
+	wc.setWindowOpenHandler(({ url }) => {
+		if (sameOrigin(url, origin)) return { action: "allow" };
+		away(url);
+		return { action: "deny" };
+	});
+	wc.on("will-navigate", (event, url) => {
+		if (!sameOrigin(url, origin)) {
+			event.preventDefault();
+			away(url);
+		}
+	});
+});
 
 app.whenReady().then(async () => {
 	origin = await serve();
