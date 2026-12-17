@@ -292,6 +292,10 @@
 #ifndef CONFIG_VOICE_PROMPTS
 #define CONFIG_VOICE_PROMPTS	0
 #endif
+// W2WFP P line (docs/spec/w2wfp.md 53): FM only on FRS/GMRS frequencies; off unless a board turns it on
+#ifndef CONFIG_PART95_FM_ONLY
+#define CONFIG_PART95_FM_ONLY	0
+#endif
 #ifndef CONFIG_ZONE_EDIT
 #define CONFIG_ZONE_EDIT		CONFIG_CHANNEL_EDIT
 #endif

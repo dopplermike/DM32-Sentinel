@@ -54,6 +54,8 @@ CONFIG_HOTSPOT ?= n
 # W2WFP (Will, 2026-12-17): no dual watch in RadioWorks, P or E (w2wfp.md 52). SK2 scans instead, and a codeplug's
 # A/B or Dual watch key reads as Default. Upstream's code stays and builds with CONFIG_DUAL_WATCH=y
 CONFIG_DUAL_WATCH ?= n
+# W2WFP P line (Will, 2026-12-17): FRS/GMRS frequencies transmit in FM only (w2wfp.md 53). The E line leaves it off
+CONFIG_PART95_FM_ONLY ?= y
 # W2WFP audio (docs/spec/w2wfp.md 36): EQ styles and receive sensitivity
 CONFIG_W2_AUDIO ?= y
 BOARD_NOT_WRITTEN += NET_USRP	# USRP's 8 kHz PCM both ways needs more than the host link's 115200 baud

@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { CodeplugImage } from "../static/js/codeplug/image.js";
 import { decodeKeys, encodeKeys, KEY_FNS, QUICK_KEYS, KEY_ROLES } from "../static/js/codeplug/records.js";
 import { KEYS } from "../static/js/codeplug/kv.js";
-import { empty, newChannel, duplicateChannels, remove, decode, encode, validate } from "../static/js/codeplug/model.js";
+import { empty, newChannel, duplicateChannels, remove, decode, encode, validate, part95Band } from "../static/js/codeplug/model.js";
 
 test("keys: the editor's functions are keyassign.h's keyfn_t, in order", () => {
 	const h = readFileSync(new URL("../../core/input/keyassign.h", import.meta.url), "utf8");
@@ -1865,4 +1865,16 @@ test("power: L, M and H, and an older byte named as the level it gives", async (
 	assert.deepEqual([1, 3, 5, 7, 10].map(powerLevelOf), [0, 0, 1, 1, 2]);
 	assert.deepEqual(powerOptions(t, 7).at(-1), [7, "M"]);
 	assert.equal(powerOptions(t, 6).length, 4);
+});
+
+test("P line (w2wfp.md 53): FRS/GMRS transmits in FM only; a digital channel there is refused unless RX only", () => {
+	assert.deepEqual([462537500, 462550000, 462725000, 462737500, 467537500, 467550000, 467725000, 467737500].map(part95Band),
+		[false, true, true, false, false, true, true, false]);
+	const m = empty();
+	const ch = (name, rxHz, txHz, mode, rxOnly) => newChannel({ name, rxHz, txHz, mode, rxOnly });
+	m.channels.push(ch("g1", 462562500, 462562500, "fm", false), ch("g2", 462562500, 462562500, "dmr", false),
+		ch("g3", 467600000, 467600000, "nxdn", false), ch("g4", 462562500, 462562500, "dmr", true),
+		ch("g5", 462550000, 467550000, "p25", false), ch("u1", 462537500, 462537500, "dmr", false));
+	const refused = validate(m).filter((p) => p.code === "part95_fm_only").map((p) => [p.level, p.item.name]);
+	assert.deepEqual(refused, [["error", "g2"], ["error", "g3"], ["error", "g5"]]);
 });

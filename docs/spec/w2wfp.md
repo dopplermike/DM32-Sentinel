@@ -1533,3 +1533,20 @@ Dual watch is out of RadioWorks, P and E (Will, 2026-12-17). The DM-32's build s
 
 Tests: `keyassignTestNoDual` (a stored A/B or Dual watch key reads as Default), the site's keys tests (the two
 functions retired).
+
+## 53. P2.3.0: FRS/GMRS in FM only
+
+RadioWorks' public P line transmits in FM only on the FRS/GMRS frequencies of 47 CFR Part 95 (Will, 2026-12-17). The
+private E line keeps digital there. Build switch `CONFIG_PART95_FM_ONLY`, on in the P line's `boards/dm32/config.mk`.
+
+| | |
+|---|---|
+| Frequencies | 462.550-462.725 MHz (FRS/GMRS 1-7, 15-22, GMRS repeater outputs) and 467.550-467.725 MHz (FRS 8-14, GMRS repeater inputs), ends included (`radio_part95.h`) |
+| Radio | PTT on a DMR, P25 or NXDN channel or VFO whose TX frequency is there is refused: `tx_deny=part95`, "FRS/GMRS: FM only", then "Pick an FM channel" or, in the VFO, "Switch the VFO to FM". DMR text and positions there are refused the same way. Receive is unchanged. A trunked channel's frequencies are the system's and aren't checked |
+| CPS | A channel with TX there, a mode other than FM and RX only off is an error (`part95_fm_only`): the codeplug isn't written until it is FM or RX only. Imported channels are checked the same way |
+| Probe | `PART95_FM_ONLY` in the build's features |
+
+Open: whether a receive-only digital channel there stays allowed (it is now).
+
+Tests: radioListenBandsTest (`test_part95`: the band's ends, DMR refused, FM keys, a TX frequency just outside keys),
+the site's w2wfp tests (the editor's check).

@@ -323,6 +323,7 @@ clock`; ? = not known yet). No driver reads the clock yet ([radio-features.md](s
 | `W2_STYLES` | ● | ● | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ● |
 | `W2_STYLE_STANDARD` | ○ | ● | ● | ● | ● | ● | ● | ● | ● | ● | ○ |
 | `W2_AUDIO` | ● | ● | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ● |
+| `PART95_FM_ONLY` | ● | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ● |
 | `P25` | ● | ● | ● | ● | … | ● | ● | ● | ● | ● | ● |
 | `P25_TRUNK` | ● | ● | ● | ● | … | ● | ● | ● | ○ | ● | ● |
 | `P25_PHASE2` | ● | ● | ● | ● | … | ● | ● | ● | ○ | ● | ● |

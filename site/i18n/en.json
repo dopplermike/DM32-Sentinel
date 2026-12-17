@@ -2686,6 +2686,7 @@
  "editor.problem.bad_freq": "The {field} is not a valid frequency.",
  "editor.problem.listen_dmr_air": "The RX frequency is in the air band, which radios receive in AM. Set the mode to FM.",
  "editor.problem.listen_dmr_bcast": "The RX frequency is in the broadcast FM band, which only an FM channel plays. Set the mode to FM.",
+ "editor.problem.part95_fm_only": "The TX frequency is an FRS/GMRS channel, which transmits in FM only. Set the mode to FM, or make the channel RX only.",
  "editor.problem.out_of_band": "The {field} is outside the radio's bands.",
  "editor.problem.ext_rx": "The RX frequency is in the experimental 700/800 MHz receive range. The radio hears it only with Settings > Advanced > RX past bands on, after its warning, and never transmits there. Experimental: it may not work and may damage the radio; use at your own risk.",
  "editor.problem.bad_tone": "The {field} is not a valid CTCSS or DCS tone.",

@@ -2277,6 +2277,7 @@
  "editor.problem.bad_freq": "{field} 不是有效的频率。",
  "editor.problem.listen_dmr_air": "接收频率位于航空波段，电台以 AM 接收该波段。请将模式设为 FM。",
  "editor.problem.listen_dmr_bcast": "接收频率位于调频广播波段，只有 FM 信道才会播放该波段。请将模式设为 FM。",
+ "editor.problem.part95_fm_only": "发射频率是 FRS/GMRS 信道，只能以 FM 发射。请将模式设为 FM，或将信道设为仅接收。",
  "editor.problem.out_of_band": "{field} 超出电台的频段范围。",
  "editor.problem.ext_rx": "接收频率位于实验性的 700/800 MHz 接收范围。只有在电台的 设置 > 高级 > 带外接收 打开（并确认警告）后才能接收，且永不在此发射。实验功能：可能无法工作，并可能损坏电台；风险自负。",
  "editor.problem.bad_tone": "{field} 不是有效的 CTCSS 或 DCS 亚音。",

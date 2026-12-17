@@ -132,6 +132,12 @@ the **Problems** tab rather than quietly keeping the wrong group.
 Connect Plus, Linked Capacity Plus's roaming between sites, and Hytera XPT are not followed. One-step import for DMR
 Tier III systems is the next goal on [Ko-fi](https://ko-fi.com/w2wfp).
 
+## FRS and GMRS are FM only
+
+FRS and GMRS channels (462.550 to 462.725 MHz and 467.550 to 467.725 MHz) transmit in FM only. The radio refuses
+PTT on a DMR, P25 or NXDN channel or VFO there and shows **FRS/GMRS: FM only**. The CPS won't write such a channel
+until you set its mode to FM or make it RX only.
+
 ## DMR checklist when you can't hear a repeater
 
 1. Frequency, offset and **color code** match the repeater.
