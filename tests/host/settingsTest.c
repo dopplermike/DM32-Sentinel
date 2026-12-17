@@ -809,6 +809,17 @@ static void test_map_for(void)
 	CHECK(hal_flash_map_for(NULL, NULL, 0x1000000u, 4096) == NULL);
 }
 
+// New or reset settings take the build's color theme (CONFIG_THEME_DEFAULT): Dark, or Light where the board picks it
+// (W2WFP: Bright mode, w2wfp.md 55; settingsTestBright). The theme's spare bits stay clear
+static void test_theme_default(void)
+{
+	settings_t s;
+	memset(&s, 0xA5, sizeof s);
+	settings_defaults(&s);
+	CHECK(settings_theme(&s) == CONFIG_THEME_DEFAULT);
+	CHECK(settings_crash_contact(&s) == 0);
+}
+
 // The crash report's mode and target live in spare bits of accent, theme and updown_home (settings.h): each field
 // keeps its own bits whatever the other one does
 static void test_crash_bits(void)
@@ -1370,6 +1381,7 @@ int main(void)
 	test_native_and_jobs();
 	test_settings_layout();
 	test_crash_bits();
+	test_theme_default();
 	test_read_field();
 	test_sound_flags();
 	test_map_end();

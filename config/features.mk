@@ -235,6 +235,11 @@ CONFIG_W2_STYLES ?= n
 # ... and Standard among them: n leaves Tactical and Modern only (w2wfp.md 30). A codeplug or menu asking for Standard
 # gets Tactical, and the codeplug's key is written back so the CPS reads it
 CONFIG_W2_STYLE_STANDARD ?= y
+# ... and in a build without Standard, the style shown for it, which is also what a codeplug with no style gets:
+# 1 Tactical, 2 Modern (w2wfp.md 55)
+CONFIG_W2_STYLE_DEFAULT ?= 1
+# The color theme of new or reset settings: 0 Dark, 1 Light (Bright mode in the W2WFP styles, w2wfp.md 55)
+CONFIG_THEME_DEFAULT ?= 0
 # W2WFP audio (docs/spec/w2wfp.md 36): EQ styles on the speaker and the microphone of DMR, P25 and NXDN, and the
 # receive sensitivity gate: off unless a board turns it on. Mic sensitivity needs no switch
 CONFIG_W2_AUDIO ?= n
@@ -641,5 +646,5 @@ CONFIG_DMR_AIR_QUEUE_BYTES ?= 2048
 # ours ended, cause not yet known; packets to the same destination go in one transmission instead, with no gap
 CONFIG_DMR_DATA_TX_GUARD_MS ?= 250
 VALUES := DISPLAY_INSET_TOP DISPLAY_INSET_BOTTOM DISPLAY_INSET_LEFT DISPLAY_INSET_RIGHT DMR_AIR_QUEUE_BYTES \
-	  DMR_DATA_TX_GUARD_MS
+	  DMR_DATA_TX_GUARD_MS W2_STYLE_DEFAULT THEME_DEFAULT
 FEATURE_DEFS += $(foreach v,$(VALUES),-DCONFIG_$(v)=$(strip $(CONFIG_$(v))))

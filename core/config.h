@@ -533,6 +533,18 @@
 #ifndef CONFIG_DMR_DATA_TX_GUARD_MS
 #define CONFIG_DMR_DATA_TX_GUARD_MS	250
 #endif
+#ifndef CONFIG_W2_STYLE_DEFAULT
+#define CONFIG_W2_STYLE_DEFAULT		1	// W2WFP: the style a build without Standard shows for it: 1 Tactical, 2 Modern
+#endif
+#if CONFIG_W2_STYLE_DEFAULT != 1 && CONFIG_W2_STYLE_DEFAULT != 2
+#error "CONFIG_W2_STYLE_DEFAULT is 1 (Tactical) or 2 (Modern)"
+#endif
+#ifndef CONFIG_THEME_DEFAULT
+#define CONFIG_THEME_DEFAULT		0	// the color theme of new settings: 0 Dark, 1 Light (W2WFP: Bright mode)
+#endif
+#if CONFIG_THEME_DEFAULT != 0 && CONFIG_THEME_DEFAULT != 1
+#error "CONFIG_THEME_DEFAULT is 0 (Dark) or 1 (Light)"
+#endif
 #ifndef CONFIG_DISPLAY_INSET_TOP
 #define CONFIG_DISPLAY_INSET_TOP	0
 #endif

@@ -1565,3 +1565,26 @@ builds with the switch on.
 | TLEs from an older build | Unused: the radio no longer reads them |
 
 Tests: `uiFlowTest` (Tools has no Satellite row), the site's `i18n_test` (no TLE page or card).
+
+## 55. 2.3.0: Modern in Bright mode is the standard display
+
+A new RadioWorks radio shows Home in the Modern style, Bright mode (Will, 2026-12-17), P and E. Two build values,
+set in `boards/dm32/config.mk` ([build-config.md](../build-config.md)):
+
+| Value | DM-32 | What it does |
+|---|---|---|
+| `CONFIG_W2_STYLE_DEFAULT` | 2 (Modern) | in a build without Standard (section 30), the style shown for Standard and for a codeplug with no Display style. Upstream's default, 1, keeps Tactical. The radio writes the style back to the codeplug's key, so the CPS then reads Modern |
+| `CONFIG_THEME_DEFAULT` | 1 (Light) | the theme of new or reset settings: Bright mode. Upstream's default, 0, keeps Dark |
+
+| Radio | Display |
+|---|---|
+| New, or settings reset | Modern, Bright mode |
+| Updated from an older build, codeplug with no Display style | Modern, in the mode it had. A codeplug written with Mode set to Bright mode changes it |
+| Codeplug with Tactical or Modern set | That style, as before |
+| Bright / Dark mode chosen on the radio | Kept, as before (section 30) |
+
+The CPS's Display style and Mode lists say what Not set gives: Modern, and the radio's own mode (Bright mode on a new
+radio).
+
+Tests: `uiFlowTestModern` (no style or Standard gives Modern, Tactical still chosen), `settingsTestBright` and
+`settingsTest` (new settings take the build's theme).

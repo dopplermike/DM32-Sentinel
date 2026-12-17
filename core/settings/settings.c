@@ -71,6 +71,7 @@ void settings_defaults(settings_t *s)
 	s->vfo2_ts = 1;
 	s->satellite_index = SETTINGS_UNSET8;
 	s->power_levels = board.power_count;
+	s->theme = CONFIG_THEME_DEFAULT;	// Dark unless the board picks Light (W2WFP: Bright mode, w2wfp.md 55)
 }
 
 // Power levels stored against another level count (an older record, or a board whose levels changed) may name a

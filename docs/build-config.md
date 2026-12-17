@@ -232,6 +232,8 @@ carries channels of a kind and their systems (`docs/spec/zone-share.md` 4.2), on
 |---|---|---|
 | `CONFIG_DMR_AIR_QUEUE_BYTES` | 2048 | octets in the data service's TX queue: each queued packet takes its length plus a 36-octet record header, rounded up to 4 (`docs/spec/dmr-data.md` 12.6.1). At least 1296 (two longest packets) |
 | `CONFIG_DMR_DATA_TX_GUARD_MS` | 250 | the gap the data service leaves after our own transmission before it starts another that isn't a reply. A workaround for receivers that lose a packet sent right after ours ended; the cause is open (`docs/spec/dmr-data.md` 12.6.3). 0 turns it off |
+| `CONFIG_W2_STYLE_DEFAULT` | 1 | W2WFP: in a build without the Standard display style, the style shown for it, which a codeplug with no style gets too: 1 Tactical, 2 Modern (`docs/spec/w2wfp.md` 55) |
+| `CONFIG_THEME_DEFAULT` | 0 | the color theme of new or reset settings: 0 Dark, 1 Light (Bright mode in the W2WFP styles). Settings an older build saved keep their theme |
 | `CONFIG_DISPLAY_INSET` | 0 (a board sets its own) | pixels hidden by the bezel or lens at each edge; the UI draws inside them. A board may set the top and bottom to 0 when only the sides are covered |
 | `CONFIG_DISPLAY_INSET_TOP` / `_BOTTOM` / `_LEFT` / `_RIGHT` | = `CONFIG_DISPLAY_INSET` | one edge |
 

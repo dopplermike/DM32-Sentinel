@@ -2729,8 +2729,16 @@ static int check_satellite_path_endpoint_colors(void)
 // W2WFP: a build without Standard (CONFIG_W2_STYLE_STANDARD=n, w2wfp.md 30): a codeplug asking for it gets Tactical, and
 // the radio's Display style list holds Tactical and Modern only
 static const flow_t flows_nostd[] = {
+#if CONFIG_W2_STYLE_DEFAULT == 2	// Modern (an enum, which #if can't read)
+	// W2WFP (w2wfp.md 55): a build whose default is Modern: a codeplug with no style, or asking for Standard, gets it
+	{ "No Standard: a codeplug with no style gets Modern", W2_P25, "", "screen=home style=modern hides=PT", 0, false },
+	{ "No Standard: a codeplug asking for Standard gets Modern", W2_DARK "style:standard " W2_P25, "",
+	  "screen=home style=modern hides=PT", 0, false },
+	{ "No Standard: Tactical still chosen", W2_DARK "style:tactical " W2_P25, "", "style=tactical shows=PT", 0, false },
+#else
 	{ "No Standard: a codeplug asking for Standard gets Tactical", W2_DARK "style:standard " W2_P25, "",
-	  "screen=home shows=PT", 0, false },
+	  "screen=home style=tactical shows=PT", 0, false },
+#endif
 	// OK steps the value: from Modern to Tactical (with Standard it went to Standard), and on round to Modern
 	{ "No Standard: Display style steps from Modern to Tactical", "theme:light style:modern " W2_P25, "ok 7 2 up up ok",
 	  "shows=Display_style shows=Tactical hides=Standard", 6, false },
@@ -2752,7 +2760,8 @@ int main(void)
 #if CONFIG_W2_STYLES && !CONFIG_W2_STYLE_STANDARD
 	for (size_t i = 0; i < sizeof flows_nostd / sizeof flows_nostd[0]; i++)
 		run_flow(&flows_nostd[i], sim_geom_find("240x320"), SIM_MAP_K, "K 240x320");
-	printf("# %s uiFlowTest (no Standard style)\n", fails ? "FAILED" : "PASSED");
+	printf("# %s uiFlowTest (no Standard style, %s by default)\n", fails ? "FAILED" : "PASSED",
+	       CONFIG_W2_STYLE_DEFAULT == UI_W2_STYLE_MODERN ? "Modern" : "Tactical");
 	return fails != 0;
 #endif
 	static const struct { sim_map_t map; const char *name, *geom; } runs[] = {
