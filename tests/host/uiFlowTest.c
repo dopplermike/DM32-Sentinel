@@ -118,6 +118,9 @@ static const flow_t flows[] = {
 	  "screen=satellite shows=ISS", 15, false },
 	{ "Canceled satellite TLE entry reopens empty", "", "ok 6 9 ok ctx 2 back back ctx",
 	  "screen=satellite-tle-text hides=A_", 19, false },
+#else
+	// W2WFP (w2wfp.md 54): RadioWorks builds without satellite passes, and Tools shows no Satellite row
+	{ "Tools has no Satellite without the switch", "", "ok 6", "screen=tools hides=Satellite", 2, false },
 #endif
 	{ "menu entry keeps an available first row", "", "ok", "screen=hub focus=Contacts", 1, false },
 	{ "menu disabled row still explains why", "ok 7 5", "up ok", "focus=Send_position toast=No_GPS_on_this_radio", 2, false },

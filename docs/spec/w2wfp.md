@@ -1550,3 +1550,18 @@ Open: whether a receive-only digital channel there stays allowed (it is now).
 
 Tests: radioListenBandsTest (`test_part95`: the band's ends, DMR refused, FM keys, a TX frequency just outside keys),
 the site's w2wfp tests (the editor's check).
+
+## 54. 2.3.0: no satellite passes
+
+Satellite passes are out of RadioWorks, P and E (Will, 2026-12-17). The DM-32's build sets
+`CONFIG_SATELLITE_TLE ?= n` (`boards/dm32/config.mk`); the upstream code ([satellite.md](satellite.md)) stays and still
+builds with the switch on.
+
+| Where | Without satellite passes |
+|---|---|
+| Radio | No TLE storage, pass prediction or tracking. Tools has no Satellite row, so no pass list, satellite detail or TLE editor. The 12 KB of update staging the feature kept is free |
+| Debug link | The satellite command (0x26) answers as for any build without the feature |
+| CPS | No Satellite TLE Update page and no card for it on the Tools page (the site builds them only when a radio it lists has the feature). After a firmware update the CPS doesn't offer to load TLEs, since the radio doesn't report the feature |
+| TLEs from an older build | Unused: the radio no longer reads them |
+
+Tests: `uiFlowTest` (Tools has no Satellite row), the site's `i18n_test` (no TLE page or card).

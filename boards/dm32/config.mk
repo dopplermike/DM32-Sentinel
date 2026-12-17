@@ -58,6 +58,9 @@ CONFIG_DUAL_WATCH ?= n
 CONFIG_PART95_FM_ONLY ?= y
 # W2WFP audio (docs/spec/w2wfp.md 36): EQ styles and receive sensitivity
 CONFIG_W2_AUDIO ?= y
+# W2WFP (Will, 2026-12-17): no satellite passes in RadioWorks, P or E (w2wfp.md 54): no TLE storage, tracking, pass
+# list or their menu rows, and the CPS builds no TLE page. Upstream's code stays and builds with CONFIG_SATELLITE_TLE=y
+CONFIG_SATELLITE_TLE ?= n
 BOARD_NOT_WRITTEN += NET_USRP	# USRP's 8 kHz PCM both ways needs more than the host link's 115200 baud
 BOARD_UNSUPPORTED += SPEAKER_SELECT	# no speaker besides the one in the radio
 # Bench knobs, both on the classic RF section: DM32_DMR_AF_RX_GAIN (radio_dm32.c: the modem's AF receive gain, RF_MODE
