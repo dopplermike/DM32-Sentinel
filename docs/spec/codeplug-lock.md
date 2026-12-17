@@ -15,19 +15,28 @@ Code: `core/codeplug/cp_lock.c`, the scrambling in `core/storage/storage.c`, the
 
 | Way in | With the password set and not given |
 |---|---|
-| The CPS on the cable (open-firmware protocol, fast protocol) | Only the radio info answers. Reads and writes are refused |
+| The CPS on the cable (open-firmware protocol, fast protocol) | Only the radio info answers. Reads and writes are refused, apart from what the guard leaves (below) |
 | The debug link, on the cable or over the air | Only PING, VERSION, INFO_CHIP, LINK_HOLD, SUPPORT, CPLOCK, a normal REBOOT, HWOPT's list, STORAGE's INFO and the fast protocol's INFO, STATUS and ABORT. Everything else answers status 8 (`DL_ST_LOCKED`). A list of what is allowed, so a command added later stays closed until it is named |
 | The stub entry (firmware updates from the CPS) | Refused, on the debug link and on the stub's own listener |
-| TFTP (the codeplug and ID database files) | Neither reads nor writes |
+| TFTP (the codeplug and ID database files) | Neither reads nor writes, apart from what the guard leaves (below) |
 | HTTP (views, screen, controls, WebSocket), rigctld, SNMP | 403, a rejected command, no answer |
 | The radio's own menus | Open, as is over-the-air zone sharing. A factory reset with a password set is the wipe (6) |
+
+What the password guards (record flags, 2): reading the codeplug, writing it, or both (the default, and what a record
+from 2.3.0 means). The guard only opens the codeplug's own side: with writing alone guarded, the fast protocol's SUMS
+and READ and a TFTP get answer without the password; with reading alone guarded, a fast-protocol write session of whole
+blocks (LZ4 or blank, never a patch, which is checked against the stored block and so tells its contents; no SUMS
+either) and a TFTP put. The open-firmware protocol, the radio's memory, the settings region, the stub, firmware updates,
+HTTP, rigctld and SNMP need the password in every mode, and the codeplug is scrambled in every mode. A 2.3.0 build
+reads a newer record as guarding both.
 
 Not guarded:
 
 - **The bootloader.** Holding PTT and SK1 at power-on starts the vendor bootloader, which loads any firmware. Kept as the
   recovery path.
 - **A dump of the flash chip, or another firmware reading it.** The codeplug is scrambled (4), not encrypted. The key
-  comes from the flash chip's own ID, which a dump also holds, and the method is in this public source. It stops stock
+  comes from the SoC's unique ID (which INFO_CHIP gives even while locked, and any firmware the bootloader loads can
+  read) and the record's seed (on the flash chip), and the method is in this public source. It stops stock
   or other firmware and a casual look at a dump, not someone who studies RadioWorks.
 
 ## 2. The record
@@ -37,7 +46,7 @@ The lock area: three erase units above `openfw_end`, where no CPS, TFTP or ID da
 | Unit | Holds |
 |---|---|
 | 0, 1 | The record, twice. The newest valid copy counts; a write goes over the older one, so a power cut leaves the other |
-| 2 | The conversion's log (5) |
+| 2 | The conversion's log (5) from its start, the misses (3) in its last 512 bytes |
 
 Record, little endian, 84 bytes:
 
@@ -45,7 +54,7 @@ Record, little endian, 84 bytes:
 |---|---|---|
 | 0 | 4 | Magic `RWLK` (0x4B4C5752) |
 | 4 | 1 | Version, 1 |
-| 5 | 1 | Flags: bit 0 a password is set |
+| 5 | 1 | Flags: bit 0 a password is set; bit 1 the codeplug reads without it; bit 2 it is written without it (both clear: both guarded, as 2.3.0 wrote them) |
 | 6 | 1 | Scrambling: 0 off, 1 on, 2 converting on, 3 converting off |
 | 8 | 4 | Sequence |
 | 12 | 4 | A conversion's next address |
@@ -55,7 +64,11 @@ Record, little endian, 84 bytes:
 | 80 | 4 | CRC-32 of bytes 0..79 |
 
 The password: 4 to 32 octets. Never stored, never sent off the radio. After 5 wrong tries in a row the next waits 30 s,
-doubled for each further miss up to 10 minutes. The count is forgotten at power-on.
+doubled for each further miss up to 10 minutes. The count survives a restart: each try writes a byte to the last 512
+bytes of unit 2 before its answer goes out (0x00 a miss, 0x5A the right password, which forgives the misses before it).
+At power-on the radio counts the misses after the last 0x5A and starts the wait over. When those bytes are full, or the
+log is erased, they are erased and the count so far written again (up to 12). Changing or removing the password, and
+the wipe, write both copies of the record, so no older copy keeps an old verifier or seed.
 
 ## 3. Unlocking
 
@@ -99,7 +112,7 @@ in its old form, and every read and write follows that. The PC can't write while
 | A blank sector | A "done" log entry only |
 | Any other | A "begin" log entry with the sector's CRC before and after, the sector through the journal, a "done" entry |
 | Log full | The record with the next address, then the log erased |
-| The end | The record with scrambling on or off, then the log erased |
+| The end | The record with scrambling on or off, then the log erased (the misses written again) |
 
 At power-on the record's next address moves on by the log entries carrying its sequence. A sector begun and not done is
 done when its CRC is the one after, to do again when it is the one before (the journal has finished it by then).
@@ -107,15 +120,19 @@ done when its CRC is the one after, to do again when it is the one before (the j
 ## 6. The wipe
 
 For a lost password, and on purpose from the Security tab: `DL_CMD_CPLOCK` WIPE, locked or not. Every sector of the
-codeplug range that isn't blank is erased first, then the record (no password, scrambling off), then the settings reset
+codeplug range that isn't blank is erased first, then the settings ring and the sector journal (so no older settings
+record or journal copy is left), then both copies of the record (no password, scrambling off), then the settings reset
 and a restart. A power cut part way leaves the password guarding what is left. A factory reset from the radio's menu
 with a password set is this wipe.
 
 ## 7. The CPS
 
-The editor's Security tab sets, changes and removes the password on the connected radio, shows whether one is set and
-how far a conversion is, and offers the wipe (a confirmation first). Connecting to a locked radio asks for the password,
-with "Forgot the password? Wipe the radio". The update page asks for it too, and warns that firmware older than 2.3
+The editor's Security tab sets, changes and removes the password on the connected radio, with what it guards (reading
+and writing, reading only, writing only), shows whether one is set, what it guards and how far a conversion is, and
+offers the wipe (a confirmation first). Connecting to a locked radio asks for the password, with "Forgot the password?
+Wipe the radio"; when only writing is guarded, also "Read the codeplug without the password". When only reading is
+guarded it still asks: the editor's writer plans and checks a write with SUMS, which that mode refuses (not yet a
+whole-block writer). The update page asks for it too, and warns that firmware older than 2.3
 can't read a scrambled codeplug: remove the password first, or write the codeplug again after the installation.
 
 While connected the editor sends a STATUS each second the line has been quiet for 0.9 s, to hold the session (3). It

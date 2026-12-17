@@ -26,8 +26,21 @@ void cp_lock_init(void);
 bool cp_lock_available(void);
 // A password is set
 bool cp_lock_set(void);
-// A password is set and has not been given since power-on: the PC side is refused
+// A password is set and has not been given since power-on: the PC side is refused, apart from what the mode leaves
+// open (cp_lock_read_locked, cp_lock_write_locked)
 bool cp_lock_locked(void);
+// W2WFP: what the password guards, CP_LOCK_READ | CP_LOCK_WRITE (0: none set). Either way the radio's memory, settings
+// region, stub, firmware updates, network views and controls need the password: the mode only opens the codeplug's own
+// reads (CPS read, TFTP get) or writes (CPS write, TFTP put). A record from 2.3.0 guards both, and a 2.3.0 build reads a
+// newer record as guarding both
+#define CP_LOCK_READ		0x01u
+#define CP_LOCK_WRITE		0x02u
+#define CP_LOCK_BOTH		(CP_LOCK_READ | CP_LOCK_WRITE)
+uint8_t cp_lock_mode(void);
+// Locked, and the codeplug's reads are guarded: refuse them
+bool cp_lock_read_locked(void);
+// Locked, and the codeplug's writes are guarded: refuse them
+bool cp_lock_write_locked(void);
 // Scrambling or unscrambling the codeplug (after a set or a remove): codeplug writes from the PC wait
 bool cp_lock_busy(void);
 // How far the conversion is, 0..100
@@ -46,6 +59,8 @@ uint8_t cp_lock_unlock(const uint8_t *pw, uint8_t len, uint32_t now);
 // Set a new password (needs the radio unlocked, or none set). The first one starts scrambling the codeplug; whoever set
 // it may go on programming
 uint8_t cp_lock_change(const uint8_t *pw, uint8_t len);
+// The same, guarding mode (CP_LOCK_READ, CP_LOCK_WRITE or both; cp_lock_change guards both). 0 or another bit: BAD
+uint8_t cp_lock_change_mode(const uint8_t *pw, uint8_t len, uint8_t mode);
 // Remove the password (needs the radio unlocked): the codeplug is unscrambled
 uint8_t cp_lock_remove(void);
 // How long until another try is taken, ms (0: now)

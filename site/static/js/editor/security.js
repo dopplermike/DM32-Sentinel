@@ -15,20 +15,25 @@ export function securityTab(ctx) {
 	const { t, h, button, api } = ctx;
 	const a = h("input", { type: "password", autocomplete: "new-password", maxlength: 32, size: 20 });
 	const b = h("input", { type: "password", autocomplete: "new-password", maxlength: 32, size: 20 });
+	// What the password guards (codeplug-lock.md 3): reading the codeplug, writing it, or both. Either way the radio's
+	// memory, firmware updates and the network controls need it
+	const guard = h("select", {}, ...[[3, t("editor.lock.guard_both")], [1, t("editor.lock.guard_read")], [2, t("editor.lock.guard_write")]]
+		.map(([v, l]) => h("option", { value: String(v) }, l)));
+	if (status?.mode) guard.value = String(status.mode);
 	const set = () => {
 		if (a.value !== b.value) return api.say(t("editor.lock.mismatch"), "bad");
 		if (a.value.length < 4 || a.value.length > 32) return api.say(t("editor.lock.bad_len"), "bad");
-		const pw = a.value;
+		const pw = a.value, mode = Number(guard.value);
 		a.value = b.value = "";
 		api.lockLink(async (link) => {
-			const r = await link.lockSet(pw);
+			const r = await link.lockSet(pw, mode);
 			if (r !== 0) throw new Error(result(t, r));
-			status = { set: true, busy: true };
+			status = (await link.lockStatus().catch(() => null)) ?? { set: true, busy: true, mode };
 		}, t("editor.lock.set_ok"));
 	};
 	const shown = status == null ? t("editor.sec.status_unknown")
 		: status.busy ? t("editor.lock.converting", { p: status.progress ?? 0 })
-			: status.set ? t("editor.sec.status_set") : t("editor.sec.status_none");
+			: status.set ? `${t("editor.sec.status_set")} ${t(`editor.lock.guarding${status.mode ?? 3}`)}` : t("editor.sec.status_none");
 	return h("div", { class: "w2-sec" },
 		h("section", { class: "w2-enc-lock" },
 			h("h3", {}, t("editor.lock.section")),
@@ -40,6 +45,7 @@ export function securityTab(ctx) {
 			}), { quiet: true })),
 			h("div", { class: "form-row" }, h("label", {}, t("editor.lock.new")), a),
 			h("div", { class: "form-row" }, h("label", {}, t("editor.lock.again")), b),
+			h("div", { class: "form-row" }, h("label", {}, t("editor.lock.guard")), guard),
 			h("div", { class: "w2-btns" },
 				button(t("editor.lock.set"), set),
 				button(t("editor.lock.remove"), () => api.lockLink(async (link) => {

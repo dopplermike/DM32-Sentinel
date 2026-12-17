@@ -254,7 +254,7 @@ static bool stored(uint32_t *rec, uint32_t *count, uint32_t *area2)
 static bool open_read(uint32_t *size)
 {
 #if CONFIG_CP_LOCK
-	if (cp_lock_locked()) {	// W2WFP: the codeplug password set and not given (codeplug-lock.md 3)
+	if (cp_lock_read_locked()) {	// W2WFP: the codeplug password set, guarding reads, not given (codeplug-lock.md 3)
 		return false;
 	}
 #endif
@@ -297,7 +297,7 @@ static bool read_file(uint32_t off, uint8_t *buf, uint16_t len)
 static int open_write(uint32_t tsize, const char **msg)
 {
 #if CONFIG_CP_LOCK
-	if (cp_lock_locked() || cp_lock_busy()) {	// W2WFP: locked, or converting (codeplug-lock.md 3)
+	if (cp_lock_write_locked() || cp_lock_busy()) {	// W2WFP: guarding writes and locked, or converting (codeplug-lock.md 3)
 		*msg = cp_lock_busy() ? "the codeplug is being converted, try again shortly" : "the codeplug password is set";
 		return TFTP_FAIL(TFTP_ERR_ACCESS);
 	}

@@ -640,7 +640,7 @@ and the claim of a foreign region or of a foreign ID database range.
 | Op | Request | Reply after the status |
 |---|---|---|
 | 0 INFO | none | region u8 (0 none, 1 ours, 2 foreign), claim pending u8, then address u32 + size u32 for the settings ring, the journal, the calibration copy, then flags u8: bit 0 the ID database range holds foreign data (`storage.range_foreign`). Older builds end before the flags: read a missing byte as 0 |
-| 1 READ | address u32, length u16 (1-1000) | address u32, the bytes. Only inside the three ranges of INFO, else `DL_ST_REFUSED`. Taken under the storage lock |
+| 1 READ | address u32, length u16 (1-1000) | address u32, the bytes. Only inside the three ranges of INFO, else `DL_ST_REFUSED`. The journal only while it is blank, foreign, or its copy is of a settings ring or codeplug sector (never another area's, such as a key store sector), else `DL_ST_REFUSED`. Taken under the storage lock |
 | 2 CLAIM | token u32: the chip UID's low word (INFO_CHIP offset 7) | reason u8. `DL_ST_REFUSED` with reason 1 (bad token) or 4 (no chip info); `DL_ST_UNAVAILABLE` when neither the region nor an ID database range is foreign (`storage.range_foreign`). On OK the housekeeping task erases the region (10 sector erases, up to about 4 s, during which it does not watch the power knob; poll `storage.region`), or, with the region ours, the range's foreign blocks (one block erase each; `storage.claim_pending` stays 1 until the claim ends, then `storage.range_foreign`, or INFO's flags bit 0, gives the outcome) |
 
 Every op answers `DL_ST_UNAVAILABLE` on a radio with no flash map: a memory chip smaller than the board's map needs
@@ -1213,13 +1213,13 @@ A record, 32 bytes:
 
 `DL_CMD_CPLOCK` (`0x72`, W2WFP): the codeplug password ([codeplug-lock.md](codeplug-lock.md)). Open while locked, so
 the CPS can give the password or wipe a radio whose password is lost. While a password is set and not given, the other
-commands answer status 8 except those in codeplug-lock.md 1. 0x71 is the E line's key store; 3.33 and 3.34 are its.
+commands answer status 8 except those in codeplug-lock.md 1 (and the fast protocol's side the guard mode leaves open). 0x71 is the E line's key store; 3.33 and 3.34 are its.
 
 | Op | Request after it | Reply after the status |
 |---|---|---|
-| 1 STATUS | none | set u8, locked u8, wait in seconds u8 (255: longer), busy u8 (converting), progress u8 (%) |
+| 1 STATUS | none | set u8, locked u8, wait in seconds u8 (255: longer), busy u8 (converting), progress u8 (%), mode u8 (1 reading guarded, 2 writing, 3 both, 0 none set; absent from 2.3.0: both) |
 | 2 UNLOCK | length u8, the password | result u8 |
-| 3 SET | length u8, the password | result u8: needs it given, or none set |
+| 3 SET | length u8, the password, mode u8 (optional: 1, 2 or 3 as STATUS; absent: 3) | result u8: needs it given, or none set; 3 for a mode of 0 or another bit too |
 | 4 REMOVE | none | result u8: needs it given |
 | 5 WIPE | none | none: refused while transmitting, `DL_ST_BUSY` while another storage job runs; the radio restarts |
 

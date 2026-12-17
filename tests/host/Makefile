@@ -2083,6 +2083,16 @@ run-cpsfast: cpsFastTest
 	./cpsFastTest
 .PHONY: run-cpsfast
 
+# W2WFP: the same with the codeplug password's guard compiled in (codeplug-lock.md 3: what each mode leaves open)
+TESTS   += cpsFastLockTest
+cpsFastLockTest: cpsFastTest.c $(CPS) $(CPSF) $(CORE)/net/tftp_codeplug.c $(wildcard $(CORE)/cps/*.h $(CORE)/net/tftp*.h $(CORE)/storage/*.h $(CORE)/codeplug/cp_lock.h)
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -DCONFIG_TFTP_IDDB=0 -DCONFIG_CP_LOCK=1 -o $@ cpsFastTest.c $(CPS) $(CPSF) $(CORE)/net/tftp_codeplug.c
+
+run: run-cpsfastlock
+run-cpsfastlock: cpsFastLockTest
+	./cpsFastLockTest
+.PHONY: run-cpsfastlock
+
 # tools/cps_client.py against the shim on stdin / stdout (cpsSim), when python3 is there; the sim also answers the
 # debug link's VERSION, CODEPLUG and IDDB, for tools/cps_fast.py (cpsFastClientTest.py)
 PYTHON  ?= $(shell command -v python3)
