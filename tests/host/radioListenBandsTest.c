@@ -11,6 +11,7 @@
 #include "radio/radio_sm.h"
 #include "radio/radio_am.h"
 #include "radio/radio_bcast.h"
+#include "radio/radio_part95.h"
 #include "dmr/ambe/ambeVoice.h"
 #include "sim/dmr_sim_modem.h"
 #include "settings/settings.h"
@@ -178,7 +179,7 @@ const board_t board = {
 };
 
 // ---- fake codeplug ----
-#define NCH 8
+#define NCH 11
 static channel_t chans[NCH + 1];
 static zone_t zone;
 
@@ -254,7 +255,8 @@ static void add(uint16_t n, const char *name, uint32_t rx, uint32_t tx, uint8_t 
 
 // Positions: 0 Tower 118.100 (an FM channel in the standard codeplug, TX allowed by the codeplug), 1 ATIS 127.850
 // with an RX tone set, 2 Simplex 146.520, 3 AirDMR 120.000 stored as DMR, 4 Split RX 146.520 TX 136.500, 5 Edge
-// 136.975, 6 WXYZ 101.100 (broadcast, with an RX tone), 7 BcDMR 99.900 stored as DMR
+// 136.975, 6 WXYZ 101.100 (broadcast, with an RX tone), 7 BcDMR 99.900 stored as DMR; W2WFP P line (w2wfp.md 53):
+// 8 GmrsDMR 462.5625 DMR, 9 GmrsFM 462.5625 FM, 10 UhfDMR 462.5500 RX, 462.5375 TX, DMR (just outside)
 static void setup_codeplug(void)
 {
 	add(1, "Tower", 118100000, 118100000, RADIO_MODE_FM);
@@ -267,6 +269,9 @@ static void setup_codeplug(void)
 	add(7, "WXYZ", 101100000, 101100000, RADIO_MODE_FM);	// a broadcast station, TX allowed by the codeplug
 	chans[7].rx_tone = (subtone_t){ TONE_CTCSS, 1000 };
 	add(8, "BcDMR", 99900000, 99900000, RADIO_MODE_DMR);
+	add(9, "GmrsDMR", 462562500, 462562500, RADIO_MODE_DMR);
+	add(10, "GmrsFM", 462562500, 462562500, RADIO_MODE_FM);
+	add(11, "UhfDMR", 462550000, 462537500, RADIO_MODE_DMR);	// receives on FRS 15, transmits below it
 	memset(&zone, 0, sizeof(zone));
 	strcpy(zone.name, "Air");
 	zone.count = NCH;
@@ -706,6 +711,42 @@ static void test_bcast_vfo(void)
 }
 
 
+// W2WFP P line (w2wfp.md 53, CONFIG_PART95_FM_ONLY): FRS/GMRS transmits in FM only. The band's ends, a DMR channel
+// there refused at PTT with its own reason (receive goes on), FM keys, and a transmit frequency just outside keys
+static void test_part95(void)
+{
+	CHECK(radio_part95_hz(462550000) && radio_part95_hz(462725000) && radio_part95_hz(467550000) &&
+	      radio_part95_hz(467712500) && radio_part95_hz(467725000));
+	CHECK(!radio_part95_hz(462537500) && !radio_part95_hz(462737500) && !radio_part95_hz(467537500) &&
+	      !radio_part95_hz(467737500) && !radio_part95_hz(465000000) && !radio_part95_hz(146520000));
+#if CONFIG_PART95_FM_ONLY
+	start();
+	req(RREQ_ZONE_POS, 8);	// GmrsDMR: received, but no DMR transmit
+	run(100);
+	CHECK(sm.view.ch.mode == RADIO_MODE_DMR && sm.view.ch.rx_hz == 462562500);
+	int tx = hw.tx_calls;
+	ptt(true);
+	CHECK(sm.view.state == RS_TX_DENIED && sm.view.tx_deny == TXDENY_PART95 && hw.tx_calls == tx);
+	ptt(false);
+	run(100);
+	CHECK(sm.view.state != RS_TX_DENIED);
+
+	req(RREQ_ZONE_POS, 9);	// GmrsFM: FM keys as ever
+	run(100);
+	ptt(true);
+	CHECK(sm.view.state == RS_TX && hw.tx_calls == tx + 1);
+	ptt(false);
+	run(100);
+
+	req(RREQ_ZONE_POS, 10);	// UhfDMR: the transmit frequency decides, and 462.5375 is outside
+	run(100);
+	ptt(true);
+	CHECK(sm.view.tx_deny != TXDENY_PART95);
+	ptt(false);
+	run(100);
+#endif
+}
+
 int main(void)
 {
 	test_helpers();
@@ -718,6 +759,7 @@ int main(void)
 	test_bcast_dead();
 	test_bcast_step();
 	test_bcast_vfo();
+	test_part95();
 	printf("# radioListenBandsTest: %d checks, %s\n", checks, failures ? "FAILED" : "PASSED");
 	return failures != 0;
 }

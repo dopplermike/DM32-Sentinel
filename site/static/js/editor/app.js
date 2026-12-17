@@ -20,7 +20,7 @@ import { pagingTab } from "./paging.js";
 import { securityTab } from "./security.js";
 import { talkgroupsTab } from "./talkgroups.js";
 import { isTalkgroup } from "../codeplug/contactfolders.js";
-import { CpsSerial, TransportError, estimate, keepIdentity, IDENTITY, iddbRanges, idDbEnd } from "../codeplug/transport.js";
+import { CpsSerial, TransportError, estimate, keepIdentity, iddbRanges, idDbEnd } from "../codeplug/transport.js";
 import { FastError } from "../codeplug/fastlink.js";
 import { areaForWrite, KEYS, RECORD_KEYS, SIG_HZ_MAX, SIG_HZ_UNIT, SIG_MS_MAX, SIG_STEPS } from "../codeplug/kv.js";
 import { toSerial, CLICK_WAIT_MS } from "../flasher/netmode.js";
@@ -838,7 +838,7 @@ function radioTab() {
 					};
 					return [
 						h("div", { class: "form-row" }, h("label", { for: "g-displayStyle" }, t("editor.w2.style")),
-							pick("displayStyle", [[1, t("editor.w2.style1")], [2, t("editor.w2.style2")]]),	// W2WFP: Tactical and Modern only; Standard (0) reads as Not set, Tactical on the radio
+							pick("displayStyle", [[1, t("editor.w2.style1")], [2, t("editor.w2.style2")]]),	// W2WFP: Tactical and Modern only; Standard (0) reads as Not set, Modern on the radio (w2wfp.md 55)
 							h("span", { class: "small muted" }, t("editor.w2.style_help"))),
 						h("div", { class: "form-row" }, h("label", { for: "g-displayMode" }, t("editor.w2.mode")),
 							pick("displayMode", [[0, t("editor.w2.mode0")], [1, t("editor.w2.mode1")]]),
@@ -1370,9 +1370,13 @@ async function connect() {
 
 // W2WFP: the codeplug password (codeplug-lock.md 7): true when the radio has none, or it was given. The other way out
 // is the wipe: everything on the radio erased, and it restarts blank. Nothing here keeps the password
+// W2WFP: a password that guards only writing (mode 2) also offers reading without it; a write is then refused
+// (radioError: "locked"). Reading-only guard (mode 1): the radio takes whole-block writes without the password, but this
+// writer plans and checks with SUMS, which that mode refuses, so it still asks (codeplug-lock.md 7)
 async function unlockRadio(link) {
 	const st = await link?.lockStatus().catch(() => null);
 	if (!st?.locked) return true;
+	const open = st.mode === 2 ? "read" : null;
 	for (;;) {
 		const pick = await new Promise((resolve) => {
 			const pw = h("input", { type: "password", autocomplete: "off", maxlength: 32, size: 24 });
@@ -1385,6 +1389,10 @@ async function unlockRadio(link) {
 			};
 			const d = dialog(t("editor.lock.title"), [
 				h("p", {}, t("editor.lock.ask")), h("div", { class: "form-row" }, h("label", {}, t("editor.lock.password")), pw),
+				open && h("p", { class: "small" }, button(t(`editor.lock.without_${open}`), () => {
+					finish({ without: true });
+					d.close();
+				}, { quiet: true })),
 				h("p", { class: "small" }, button(t("editor.lock.forgot"), () => {
 					finish({ wipe: true });
 					d.close();
@@ -1402,6 +1410,7 @@ async function unlockRadio(link) {
 			pw.focus();
 		});
 		if (!pick) return false;
+		if (pick.without) return true;
 		if (pick.wipe) {
 			const sure = await new Promise((resolve) => confirmDialog(t("editor.lock.wipe_ask"), t("editor.lock.wipe"),
 				() => resolve(true), { onClose: () => resolve(false) }));
@@ -1766,14 +1775,14 @@ async function planWrite() {
 		// never sent: it is offered cut to fit, or removed
 		if (iddb && !older && idDbEnd(file.bytes) > c.transport.end) return offerFit(c);
 		stage = "plan write";
-		// the same codeplug with this radio's own name, ID and boot text kept, and what each would send
+		// the same codeplug with this radio's own identity kept (transport.js keepIdentity), and what each would send
 		// (compared byte for byte: two plans can send the same number of bytes. The second is planned only when there
 		// is something to keep: each plan is a pass over every block's CRC)
 		// An opened file (including a restored draft) is a replacement, not an edit of this radio's keys.
 		// Using its bytes as a merge baseline silently drops unchanged channel tags and trunking systems.
 		areaForWrite(file.bytes, c.image.bytes, S.areaSource === c ? S.model.base?.bytes : null);
 		const kept = keepIdentity(file, c.image);
-		const differs = IDENTITY.some(([a, b]) => kept.bytes.subarray(a, b).some((x, i) => x !== file.bytes[a + i]));
+		const differs = kept.bytes.some((x, i) => x !== file.bytes[i]);
 		const plans = { file: await c.transport.plan(file, c.image, { iddb, cache: c.cache }) };
 		plans.kept = differs ? await c.transport.plan(kept, c.image, { iddb, cache: c.cache }) : plans.file;
 		let keep = keepPref() && differs;

@@ -406,7 +406,8 @@ class Site:
 			self.features_page(lang)
 			self.flash_page(lang)
 			self.tools_page(lang)
-			self.satellite_tle_page(lang)
+			if self.satellite():
+				self.satellite_tle_page(lang)
 			self.support_pages(lang)
 			self.codeplug_page(lang)
 			self.docs_pages(lang)
@@ -801,8 +802,14 @@ class Site:
 				     ensure_ascii=False).replace("</", "<\\/")
 		scripts = ('<script type="application/json" id="i18n">%s</script>'
 			   '<script type="module" src="{{root}}static/js/tools.js?v=%s"></script>' % (strings, self.asset_version))
-		self.page(lang, "tools/index.html", self.t(lang, "tools.title"), self.tpl.render("tools", {}, lang),
-			  "tools", scripts=scripts, nav="tools")
+		card = self.tpl.partial("satellite_card", {}, lang) if self.satellite() else ""
+		self.page(lang, "tools/index.html", self.t(lang, "tools.title"),
+			  self.tpl.render("tools", {"satellite_card": card}, lang), "tools", scripts=scripts, nav="tools")
+
+	def satellite(self):
+		"""Whether a radio the site lists has satellite tracking (CONFIG_SATELLITE_TLE). W2WFP (docs/spec/w2wfp.md 54):
+		RadioWorks' DM-32UV builds without it, so the CPS has no TLE page and no card for it"""
+		return any("SATELLITE_TLE" in b["config"]["full"] for b in self.boards)
 
 	def satellite_tle_page(self, lang):
 		strings = json.dumps(self.i18n.subset(lang, ("tools.title", "tools.satellite.", "flash.err.no_serial")), ensure_ascii=False).replace("</", "<\\/")

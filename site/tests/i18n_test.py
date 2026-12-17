@@ -256,7 +256,12 @@ class SecondLanguage(unittest.TestCase):
 				self.assertEqual({k: sorted(v) for k, v in prefixes.items()
 						  if any(x.startswith(k) for x in known) and not any(x.startswith(k) for x in strings)}, {}, page)
 				checked += 1
-		self.assertGreaterEqual(checked, 4, "the codeplug, flash, tools and satellite pages at least")
+		self.assertGreaterEqual(checked, 3, "the codeplug, flash and tools pages at least")
+
+	def test_no_satellite_page_without_the_feature(self):
+		# W2WFP (docs/spec/w2wfp.md 54): the DM-32UV builds without CONFIG_SATELLITE_TLE, so no TLE page or card
+		self.assertFalse(os.path.exists(os.path.join(self.out, "tools", "satellite", "index.html")))
+		self.assertNotIn("tools/satellite/", self.read("tools/index.html"))
 
 	def test_english_docs_marked(self):
 		page = self.read("es/docs/user/02-installing.html")

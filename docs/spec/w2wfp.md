@@ -137,8 +137,9 @@ arm64 program is refused outright on Apple silicon as "damaged", while ad-hoc si
 chips are built rather than one universal file, to keep the download small. A Developer ID and notarization can be
 added later with `CSC_LINK`/`CSC_KEY_PASSWORD`; nothing else changes.
 
-A version tag publishes a release with the firmware (`radioworks_dm32.bin`), both Windows files and both `.dmg` files. A
-run that isn't a tag refreshes a "Test build" pre-release with the same files, for QA before a version is cut. The
+A version tag publishes a release with the firmware (`radioworks_dm32.bin`), both Windows files and both `.dmg` files.
+Nothing else is published: a run that isn't a tag keeps its files in the run's artifacts, for QA before a version is
+cut. The
 programming cable's USB-serial chip is supported by macOS 11 and later (CH340, CP2102); an FTDI cable needs its driver.
 
 ## 7. KPG-style System/Personality and Zone/Channel (editor)
@@ -1012,12 +1013,12 @@ legal notes, the Ko-fi link and RadioFoundry's credit), with screenshots in `doc
 is `README.radiofoundry.md` (`tools/registry_docs.py` keeps its radio table there). Ko-fi (`ko-fi.com/w2wfp`) is on the
 radio's About page (`W2_SUPPORT_URL`), every CPS page's header and footer (`SUPPORT_URL` in
 `site/rfoundrysite/build.py`), GitHub's Sponsor button (`.github/FUNDING.yml`) and the issue chooser. The site's links
-point at `github.com/w2wfp/radioworks` (`site/build.py` DEFAULT_REPO). The public repository's `main` branch and its
-tags also publish the site, firmware included, on GitHub Pages (the workflow's `pages` job).
+point at `github.com/w2wfp/radioworks` (`site/build.py` DEFAULT_REPO). The site is published only inside the desktop
+CPS: there is no web CPS or web flasher, and no GitHub Pages site (`tools/w2wfp/check_no_web.py`).
 
 ## 35. The web site as RadioWorks'
 
-The site (GitHub Pages, and the CPS, which wraps it) is RadioWorks':
+The site (inside the CPS, which wraps it) is RadioWorks':
 
 - **Home** (`site/templates/home.html`, `w2home.*` strings): the lockup, what RadioWorks is, Download for Windows (the
   latest release), Install in your browser, Ko-fi; the three styles' screens (`site/static/img/w2wfp`); what it does;
@@ -1517,3 +1518,73 @@ Voice prompts (off by default, `rs_flags` bit 0x80). Code `core/radio/voice_prom
 Tests: `voicePromptTest` (the digits, the phrase, the gap, a word the pack lacks, the decoder against the coder of
 `make_prompts.py`), radioCoreTest (the setting stored and applied).
 
+
+## 52. 2.3.0: no dual watch
+
+Dual watch is out of RadioWorks, P and E (Will, 2026-12-17). The DM-32's build sets `CONFIG_DUAL_WATCH ?= n`
+(`boards/dm32/config.mk`); the upstream code stays and still builds with the switch on.
+
+| Where | Without dual watch |
+|---|---|
+| Radio | No dual watch screens, menu rows or key functions. SK2 starts and stops a scan on a press, as on its long press (`board_keys.h`) |
+| A codeplug from an older build | An A/B or Dual watch key reads as Default (`keyassign_allowed`), so the key does what the board gives it |
+| Settings from an older build | A dual watch that was running at power off doesn't come back |
+| CPS | A/B and Dual watch aren't offered on the Buttons page; a codeplug that has one shows Default (`KEY_FN_RETIRED`, `records.js`). The radio ignores the value either way |
+
+Tests: `keyassignTestNoDual` (a stored A/B or Dual watch key reads as Default), the site's keys tests (the two
+functions retired).
+
+## 53. P2.3.0: FRS/GMRS in FM only
+
+RadioWorks' public P line transmits in FM only on the FRS/GMRS frequencies of 47 CFR Part 95 (Will, 2026-12-17). The
+private E line keeps digital there. Build switch `CONFIG_PART95_FM_ONLY`, on in the P line's `boards/dm32/config.mk`.
+
+| | |
+|---|---|
+| Frequencies | 462.550-462.725 MHz (FRS/GMRS 1-7, 15-22, GMRS repeater outputs) and 467.550-467.725 MHz (FRS 8-14, GMRS repeater inputs), ends included (`radio_part95.h`) |
+| Radio | PTT on a DMR, P25 or NXDN channel or VFO whose TX frequency is there is refused: `tx_deny=part95`, "FRS/GMRS: FM only", then "Pick an FM channel" or, in the VFO, "Switch the VFO to FM". DMR text and positions there are refused the same way. Receive is unchanged. A trunked channel's frequencies are the system's and aren't checked |
+| CPS | A channel with TX there, a mode other than FM and RX only off is an error (`part95_fm_only`): the codeplug isn't written until it is FM or RX only. Imported channels are checked the same way |
+| Probe | `PART95_FM_ONLY` in the build's features |
+
+Open: whether a receive-only digital channel there stays allowed (it is now).
+
+Tests: radioListenBandsTest (`test_part95`: the band's ends, DMR refused, FM keys, a TX frequency just outside keys),
+the site's w2wfp tests (the editor's check).
+
+## 54. 2.3.0: no satellite passes
+
+Satellite passes are out of RadioWorks, P and E (Will, 2026-12-17). The DM-32's build sets
+`CONFIG_SATELLITE_TLE ?= n` (`boards/dm32/config.mk`); the upstream code ([satellite.md](satellite.md)) stays and still
+builds with the switch on.
+
+| Where | Without satellite passes |
+|---|---|
+| Radio | No TLE storage, pass prediction or tracking. Tools has no Satellite row, so no pass list, satellite detail or TLE editor. The 12 KB of update staging the feature kept is free |
+| Debug link | The satellite command (0x26) answers as for any build without the feature |
+| CPS | No Satellite TLE Update page and no card for it on the Tools page (the site builds them only when a radio it lists has the feature). After a firmware update the CPS doesn't offer to load TLEs, since the radio doesn't report the feature |
+| TLEs from an older build | Unused: the radio no longer reads them |
+
+Tests: `uiFlowTest` (Tools has no Satellite row), the site's `i18n_test` (no TLE page or card).
+
+## 55. 2.3.0: Modern in Bright mode is the standard display
+
+A new RadioWorks radio shows Home in the Modern style, Bright mode (Will, 2026-12-17), P and E. Two build values,
+set in `boards/dm32/config.mk` ([build-config.md](../build-config.md)):
+
+| Value | DM-32 | What it does |
+|---|---|---|
+| `CONFIG_W2_STYLE_DEFAULT` | 2 (Modern) | in a build without Standard (section 30), the style shown for Standard and for a codeplug with no Display style. Upstream's default, 1, keeps Tactical. The radio writes the style back to the codeplug's key, so the CPS then reads Modern |
+| `CONFIG_THEME_DEFAULT` | 1 (Light) | the theme of new or reset settings: Bright mode. Upstream's default, 0, keeps Dark |
+
+| Radio | Display |
+|---|---|
+| New, or settings reset | Modern, Bright mode |
+| Updated from an older build, codeplug with no Display style | Modern, in the mode it had. A codeplug written with Mode set to Bright mode changes it |
+| Codeplug with Tactical or Modern set | That style, as before |
+| Bright / Dark mode chosen on the radio | Kept, as before (section 30) |
+
+The CPS's Display style and Mode lists say what Not set gives: Modern, and the radio's own mode (Bright mode on a new
+radio).
+
+Tests: `uiFlowTestModern` (no style or Standard gives Modern, Tactical still chosen), `settingsTestBright` and
+`settingsTest` (new settings take the build's theme).

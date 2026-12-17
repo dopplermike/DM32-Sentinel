@@ -186,6 +186,7 @@ below are for an STM32F4 radio.
 | `CONFIG_VOLUME_BAR` | y | the volume bar over the screen for 3 s when a knob the MCU reads turns (`docs/spec/radio-features.md` 4.2). About 1 KB flash. Off, turning the knob shows nothing |
 | `CONFIG_W2_STYLE_STANDARD` | y | With `CONFIG_W2_STYLES`: Standard among the display styles. Off, Tactical and Modern only; a codeplug or setting asking for Standard gets Tactical (`docs/spec/w2wfp.md` 30) |
 | `CONFIG_W2_STYLES` | n (y in the W2WFP build) | W2WFP display styles Tactical and Modern, Bright / Dark mode, the Bright / Dark mode key (`docs/spec/w2wfp.md` 29). About 5.4 KB flash, 8 B RAM. Off, Home is the standard one and the style keys are ignored |
+| `CONFIG_PART95_FM_ONLY` | n (y in the W2WFP P build) | W2WFP P line: a frequency in the FRS/GMRS channels (462.550-462.725 and 467.550-467.725 MHz, 47 CFR Part 95) transmits in FM only. PTT on a DMR, P25 or NXDN channel or VFO there is refused (`tx_deny=part95`); receive is unchanged (`docs/spec/w2wfp.md` 53). Under 200 B flash |
 | `CONFIG_W2_AUDIO` | n (y in the W2WFP build) | W2WFP audio: EQ styles on the speaker and the microphone of DMR, P25 and NXDN, and the receive sensitivity gate (`docs/spec/w2wfp.md` 36). About 1 KB flash, 30 B RAM. Off, the styles and the gate do nothing; Mic sensitivity works either way |
 | `CONFIG_ZONE_EDIT` | = `CHANNEL_EDIT` | the zone editor in a zone's list: add, move, copy here and remove channels; rename, copy and delete zones (`docs/spec/ui.md` 2.2). Needs `CONFIG_CHANNEL_EDIT`; without it a zone's list only goes to its channels |
 | `CONFIG_CONTACT_EDIT` | = `CHANNEL_EDIT` and `DMR` | the contact editor: a new contact from Find's Create contact or Save as contact in actions (`docs/spec/ui.md` 2.4). Needs `CONFIG_CHANNEL_EDIT` and `CONFIG_DMR`; without it contacts come only from a CPS |
@@ -231,6 +232,8 @@ carries channels of a kind and their systems (`docs/spec/zone-share.md` 4.2), on
 |---|---|---|
 | `CONFIG_DMR_AIR_QUEUE_BYTES` | 2048 | octets in the data service's TX queue: each queued packet takes its length plus a 36-octet record header, rounded up to 4 (`docs/spec/dmr-data.md` 12.6.1). At least 1296 (two longest packets) |
 | `CONFIG_DMR_DATA_TX_GUARD_MS` | 250 | the gap the data service leaves after our own transmission before it starts another that isn't a reply. A workaround for receivers that lose a packet sent right after ours ended; the cause is open (`docs/spec/dmr-data.md` 12.6.3). 0 turns it off |
+| `CONFIG_W2_STYLE_DEFAULT` | 1 | W2WFP: in a build without the Standard display style, the style shown for it, which a codeplug with no style gets too: 1 Tactical, 2 Modern (`docs/spec/w2wfp.md` 55) |
+| `CONFIG_THEME_DEFAULT` | 0 | the color theme of new or reset settings: 0 Dark, 1 Light (Bright mode in the W2WFP styles). Settings an older build saved keep their theme |
 | `CONFIG_DISPLAY_INSET` | 0 (a board sets its own) | pixels hidden by the bezel or lens at each edge; the UI draws inside them. A board may set the top and bottom to 0 when only the sides are covered |
 | `CONFIG_DISPLAY_INSET_TOP` / `_BOTTOM` / `_LEFT` / `_RIGHT` | = `CONFIG_DISPLAY_INSET` | one edge |
 

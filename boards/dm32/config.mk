@@ -47,12 +47,23 @@ BOARD_NOT_WRITTEN += AUDIO_PROBE	# no board.audio_tap yet
 CONFIG_W2_STYLES ?= y
 # W2WFP: Tactical and Modern only (w2wfp.md 30); spoken channel, zone and mode (w2wfp.md 51)
 CONFIG_W2_STYLE_STANDARD ?= n
+# W2WFP (Will, 2026-12-17): Modern in Bright mode is the display a new radio shows, P and E (w2wfp.md 55)
+CONFIG_W2_STYLE_DEFAULT ?= 2
+CONFIG_THEME_DEFAULT ?= 1
 CONFIG_VOICE_PROMPTS ?= y
 # W2WFP (Will, 2026-11-29): no MMDVM hotspot mode or split duplex repeater: unused here, and they cost about 34 KB of
 # flash and 12 KB of RAM that new features need
 CONFIG_HOTSPOT ?= n
+# W2WFP (Will, 2026-12-17): no dual watch in RadioWorks, P or E (w2wfp.md 52). SK2 scans instead, and a codeplug's
+# A/B or Dual watch key reads as Default. Upstream's code stays and builds with CONFIG_DUAL_WATCH=y
+CONFIG_DUAL_WATCH ?= n
+# W2WFP P line (Will, 2026-12-17): FRS/GMRS frequencies transmit in FM only (w2wfp.md 53). The E line leaves it off
+CONFIG_PART95_FM_ONLY ?= y
 # W2WFP audio (docs/spec/w2wfp.md 36): EQ styles and receive sensitivity
 CONFIG_W2_AUDIO ?= y
+# W2WFP (Will, 2026-12-17): no satellite passes in RadioWorks, P or E (w2wfp.md 54): no TLE storage, tracking, pass
+# list or their menu rows, and the CPS builds no TLE page. Upstream's code stays and builds with CONFIG_SATELLITE_TLE=y
+CONFIG_SATELLITE_TLE ?= n
 BOARD_NOT_WRITTEN += NET_USRP	# USRP's 8 kHz PCM both ways needs more than the host link's 115200 baud
 BOARD_UNSUPPORTED += SPEAKER_SELECT	# no speaker besides the one in the radio
 # Bench knobs, both on the classic RF section: DM32_DMR_AF_RX_GAIN (radio_dm32.c: the modem's AF receive gain, RF_MODE

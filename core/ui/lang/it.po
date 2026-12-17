@@ -5258,6 +5258,11 @@ msgid "No DMR ID in codeplug"
 msgstr "Nessun ID DMR nel codeplug"
 
 #: core/ui/ui_screens.c
+msgctxt "DENY_WHY_PART95_FM_ONLY"
+msgid "FRS/GMRS: FM only"
+msgstr "FRS/GMRS: solo FM"
+
+#: core/ui/ui_screens.c
 msgctxt "DENY_WHY_REPEATER_CHANNEL"
 msgid "Repeater channel: PTT off"
 msgstr "Canale ripetitore: PTT off"
@@ -5386,6 +5391,16 @@ msgstr "Imposta il tuo ID DMR in qdmr"
 msgctxt "DENY_FIX_TUNE_OUT_OF_BAND"
 msgid "Tune out of the band"
 msgstr "Sintonizza fuori banda"
+
+#: core/ui/ui_screens.c
+msgctxt "DENY_FIX_SWITCH_TO_FM"
+msgid "Switch the VFO to FM"
+msgstr "Passa il VFO in FM"
+
+#: core/ui/ui_screens.c
+msgctxt "DENY_FIX_PICK_FM_CHANNEL"
+msgid "Pick an FM channel"
+msgstr "Scegli un canale FM"
 
 #: core/ui/ui_screens.c
 msgctxt "DENY_FIX_PICK_USER_CHANNEL"

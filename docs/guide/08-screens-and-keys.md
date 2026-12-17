@@ -14,7 +14,7 @@
 | **Up / Down** | Move in lists. On Home: channel, zone or talk target (you pick, below) | Repeat |
 | **P1 / P2** (left and right) | On Home: previous / next zone, or what you set | What you set |
 | **SK1** (under PTT) | **Monitor**: opens FM squelch; DMR digital monitor on or off | What you set |
-| **SK2** | **A/B** dual watch | What you set |
+| **SK2** | **Scan** on or off | What you set |
 | **\*** | Quick settings tiles (power, slot, color code, monitor...) | Lock or unlock the keys |
 | **#** | Actions for what is on screen | Talk target picker (DMR) |
 | **0-9** | Numbers. In the menu, jump to that item | |
@@ -49,6 +49,9 @@ Set on the **Radio** tab: **Display style** and **Mode**.
 | **Modern** | A public safety portable: clean, centered, a colored banner when something happens | Easy to read at a glance |
 
 **Mode** is **Bright mode** (light background) or **Dark mode**. The menus take the same style.
+
+A new radio shows **Modern** in **Bright mode**. Leave Display style at **Not set** and the radio shows Modern; leave Mode at
+**Not set** and the radio keeps the mode it has.
 
 Modern's banners: **orange** RX with the caller, **blue** TX, **red** EMERGENCY, **gray** SCAN with the list name. Each
 banner also says its word, so you never need to tell colors apart.

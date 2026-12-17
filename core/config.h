@@ -292,6 +292,10 @@
 #ifndef CONFIG_VOICE_PROMPTS
 #define CONFIG_VOICE_PROMPTS	0
 #endif
+// W2WFP P line (docs/spec/w2wfp.md 53): FM only on FRS/GMRS frequencies; off unless a board turns it on
+#ifndef CONFIG_PART95_FM_ONLY
+#define CONFIG_PART95_FM_ONLY	0
+#endif
 #ifndef CONFIG_ZONE_EDIT
 #define CONFIG_ZONE_EDIT		CONFIG_CHANNEL_EDIT
 #endif
@@ -528,6 +532,18 @@
 #endif
 #ifndef CONFIG_DMR_DATA_TX_GUARD_MS
 #define CONFIG_DMR_DATA_TX_GUARD_MS	250
+#endif
+#ifndef CONFIG_W2_STYLE_DEFAULT
+#define CONFIG_W2_STYLE_DEFAULT		1	// W2WFP: the style a build without Standard shows for it: 1 Tactical, 2 Modern
+#endif
+#if CONFIG_W2_STYLE_DEFAULT != 1 && CONFIG_W2_STYLE_DEFAULT != 2
+#error "CONFIG_W2_STYLE_DEFAULT is 1 (Tactical) or 2 (Modern)"
+#endif
+#ifndef CONFIG_THEME_DEFAULT
+#define CONFIG_THEME_DEFAULT		0	// the color theme of new settings: 0 Dark, 1 Light (W2WFP: Bright mode)
+#endif
+#if CONFIG_THEME_DEFAULT != 0 && CONFIG_THEME_DEFAULT != 1
+#error "CONFIG_THEME_DEFAULT is 0 (Dark) or 1 (Light)"
 #endif
 #ifndef CONFIG_DISPLAY_INSET_TOP
 #define CONFIG_DISPLAY_INSET_TOP	0

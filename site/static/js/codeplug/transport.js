@@ -13,6 +13,13 @@
 import { CodeplugImage, EDITOR_REGIONS, IDDB_HEADER, CODEPLUG_SPAN } from "./image.js";
 import { readHeader, extent, AREA1, AREA1_SIZE, AREA2 } from "./iddb.js";
 import { GENERAL, BOOT_TEXT } from "./records.js";
+import { decodeArea, getValue, setValue, deleteValue, dedupe, putArea, KEY } from "./kv.js";
+import { KEY_IDENT_ZONE, KEY_DMR_ALIAS, KEY_CALLSIGN, IDENT_IDS, IDENT_ALIASES } from "./ident.js";
+import { KEY_NXDN_ALIAS } from "./nxdnalias.js";
+import { MODE_KEY } from "./channelmodes.js";
+import { nxdnKind } from "./mode_nxdn.js";
+import { p25Kind } from "./mode_p25.js";
+import { sameBytes } from "./modebytes.js";
 import { Link, probe, whyNoAnswer } from "../flasher/link.js";
 import { crc32, sleep } from "../flasher/bytes.js";
 import { FastLink, FastError, BLOCK, REASON } from "./fastlink.js";
@@ -36,13 +43,28 @@ export const VFOS = [0x7590, 0x7600];
 // What makes one radio itself (open-firmware-cps.md 7.3.2, 7.2): its name and DMR ID, and its boot text. A write that
 // keeps them programs one codeplug into many radios
 export const IDENTITY = [[GENERAL, GENERAL + 12], [BOOT_TEXT, BOOT_TEXT + 32]];
+// The settings area's identity keys (codeplug-settings.md 3, w2wfp.md 50): the callsign, the DMR and NXDN aliases, the
+// MDC ID, the identity scope and the per-zone IDs and aliases, and the NXDN and P25 unit IDs (their kinds' radio-wide
+// records, nxdn-codeplug.md 1, p25-codeplug.md 1)
+export const IDENTITY_KEYS = [KEY_CALLSIGN, KEY_DMR_ALIAS, KEY_NXDN_ALIAS, KEY.mdcId, KEY_IDENT_ZONE,
+	...IDENT_IDS.map((r) => r.key), ...IDENT_ALIASES.map((r) => r.key), MODE_KEY.setting + nxdnKind.id, MODE_KEY.setting + p25Kind.id];
 
-// want with the radio's own identity bytes (have: its bytes as read) in place of the file's
+// want with the radio's own identity (have: its bytes as read) in place of the file's: the bytes above, and the
+// identity keys as the radio has them (absent there: removed). An area of a newer version is left alone
 export function keepIdentity(want, have) {
 	const out = want.clone();
 	for (const [a, b] of IDENTITY) {
 		out.ensure(b);
 		out.bytes.set(have.bytes.subarray(a, b), a);
+	}
+	const area = decodeArea(out.bytes), radio = decodeArea(have.bytes).entries;
+	if (area.state !== "newer" && IDENTITY_KEYS.some((k) => !sameBytes(getValue(area.entries, k), getValue(radio, k)))) {
+		let entries = dedupe(area.entries);
+		for (const k of IDENTITY_KEYS) {
+			const v = getValue(radio, k);
+			entries = v == null ? deleteValue(entries, k) : setValue(entries, k, v);
+		}
+		putArea(out.bytes, entries);
 	}
 	return out;
 }

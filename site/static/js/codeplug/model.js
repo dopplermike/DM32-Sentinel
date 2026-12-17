@@ -380,6 +380,11 @@ export function listenBand(hz) {
 	return null;
 }
 
+// W2WFP P line (w2wfp.md 53): the FRS/GMRS frequencies of 47 CFR Part 95, which transmit in FM only. The radio
+// refuses a DMR, P25 or NXDN PTT there, so the editor refuses to write such a channel unless it is RX only
+export const PART95_HZ = [[462550000, 462725000], [467550000, 467725000]];
+export const part95Band = (hz) => PART95_HZ.some(([lo, hi]) => hz >= lo && hz <= hi);
+
 // The bands a channel tunes (boards/dm32/board.c): the two transmit bands and the air band. A channel outside them is
 // one the radio could never tune, so an import leaves its row out instead of adding a channel that can only sit there
 // out of band. The broadcast band (BCAST_HZ) is the radio's FM radio, never a channel (w2wfp.md 47)
@@ -439,6 +444,7 @@ export function validate(m, { bands = null, features = null } = {}) {
 		if (c.mode === "dmr" && !c.kind && !c.contact && !c.rxOnly) warn("channels", c, "contact", "no_contact");
 		const band = listenBand(c.rxHz);
 		if (band && c.mode === "dmr") warn("channels", c, "mode", `listen_dmr_${band}`);
+		if (c.mode !== "fm" && !c.kind && !c.rxOnly && part95Band(c.txHz)) err("channels", c, "mode", "part95_fm_only");
 		for (const k of REFS) if (typeof c[k] === "number") warn("channels", c, k, "dangling", { number: c[k] });
 		if (c.dmrId > 0xFFFFFF) err("channels", c, "dmrId", "id_range");
 	}

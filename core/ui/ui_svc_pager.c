@@ -12,6 +12,35 @@
 #include "radio/radio.h"
 #include "codeplug/codeplug_kv.h"
 
+// Pager i's name (0-based) from the names value: a count, then a length byte and the UTF-8 name of each. Read a piece
+// at a time with codeplug_kv_get_at, so any number of pagers and names of any length are read from the value itself
+// and never from past a buffer (codeplug_kv_get answers with the value's whole length, not what it copied)
+static void pager_name(uint8_t i, char *name, uint8_t size)
+{
+	uint8_t count, l;
+	name[0] = 0;
+	if (codeplug_kv_get_at(CODEPLUG_KEY_W2_PAGER_NAMES, 0, &count, 1) < 1 || count <= i) {
+		return;
+	}
+	uint16_t at = 1;
+	for (uint8_t k = 0; k <= i; k++) {
+		if (codeplug_kv_get_at(CODEPLUG_KEY_W2_PAGER_NAMES, at, &l, 1) < 1) {
+			return;
+		}
+		at = (uint16_t)(at + 1u);
+		if (k == i) {
+			uint8_t c = l < (uint8_t)(size - 1u) ? l : (uint8_t)(size - 1u);
+			int got = codeplug_kv_get_at(CODEPLUG_KEY_W2_PAGER_NAMES, at, name, c);
+			if (got < (int)c) {
+				c = got > 0 ? (uint8_t)got : 0;	// a name cut short by the value's end
+			}
+			name[c] = 0;
+			return;
+		}
+		at = (uint16_t)(at + l);
+	}
+}
+
 bool ui_svc_pager_active(void)
 {
 	return pager_alert_active();
@@ -37,24 +66,7 @@ bool ui_svc_pager_last(char *name, uint8_t size, uint16_t *a_hz, uint16_t *b_hz)
 	// The name comes from the code the pager decoded: the bank knows which of the channel's codes it was (paging.md 3.1)
 	uint8_t idx = (uint8_t)(code + 1u);
 	if (name != NULL && size != 0) {
-		name[0] = 0;
-	}
-	if (name != NULL) {
-		uint8_t b[64];
-		int len = codeplug_kv_get(CODEPLUG_KEY_W2_PAGER_NAMES, b, sizeof b);
-		if (len > 0 && b[0] >= idx) {
-			unsigned at = 1;
-			for (uint8_t i = 0; i < idx; i++) {
-				uint8_t l = b[at++];
-				if (i + 1u == idx) {
-					uint8_t c = l < (uint8_t)(size - 1u) ? l : (uint8_t)(size - 1u);
-					memcpy(name, &b[at], c);
-					name[c] = 0;
-					break;
-				}
-				at += l;
-			}
-		}
+		pager_name((uint8_t)(idx - 1u), name, size);
 	}
 	if (a_hz != NULL) {
 		*a_hz = cfg.a_hz10 / 10u;
@@ -85,22 +97,7 @@ bool ui_svc_pager_info(uint8_t i, char *name, uint8_t size, uint16_t *a_hz, uint
 		return false;
 	}
 	if (name != NULL && size != 0) {
-		name[0] = 0;
-		uint8_t b[64];
-		len = codeplug_kv_get(CODEPLUG_KEY_W2_PAGER_NAMES, b, sizeof b);
-		if (len > 0 && b[0] > i) {
-			unsigned at = 1;
-			for (uint8_t k = 0; k <= i && at < (unsigned)len; k++) {
-				uint8_t l = b[at++];
-				if (k == i) {
-					uint8_t c = l < (uint8_t)(size - 1u) ? l : (uint8_t)(size - 1u);
-					memcpy(name, &b[at], c);
-					name[c] = 0;
-					break;
-				}
-				at += l;
-			}
-		}
+		pager_name(i, name, size);
 	}
 	if (a_hz != NULL) {
 		*a_hz = cfg.a_hz10 / 10u;
