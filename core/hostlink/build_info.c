@@ -107,6 +107,9 @@ static const char features[] =
 #if CONFIG_SFR
 	"SFR,"
 #endif
+#if CONFIG_PART95_FM_ONLY
+	"PART95_FM_ONLY,"
+#endif
 #if CONFIG_HOTSPOT
 	"HOTSPOT,"
 #endif

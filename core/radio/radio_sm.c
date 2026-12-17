@@ -99,6 +99,7 @@ static void cw_cancel(radio_sm_t *sm);
 #include "radio/radio_bcast.h"	// broadcast FM receive (docs/spec/airband-and-broadcast.md 4)
 #endif
 #include "radio/radio_bands.h"	// the listen bands, never DMR
+#include "radio/radio_part95.h"	// W2WFP P line: FRS/GMRS in FM only (w2wfp.md 53)
 #if CONFIG_APRS_AFSK
 #include "aprs/afsk.h"			// AFSK_BAUD, the tones
 #endif
@@ -2125,6 +2126,11 @@ static uint8_t tx_check(const radio_sm_t *sm)
 #if CONFIG_BCAST_FM
 	if (sm->view.bcast || radio_bcast_tx_refused(ch->tx_hz)) {
 		return TXDENY_BCAST;	// so is the broadcast band
+	}
+#endif
+#if CONFIG_PART95_FM_ONLY
+	if (!trunk && ch->mode != RADIO_MODE_FM && radio_part95_hz(ch->tx_hz)) {
+		return TXDENY_PART95;	// FRS/GMRS: FM only, whatever the codeplug says (w2wfp.md 53)
 	}
 #endif
 	if (parked(ch)) {

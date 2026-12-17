@@ -3106,6 +3106,11 @@ static bool check(const char *kv, char *err, size_t len)
 	else if (strcmp(key, "vfo") == 0) snprintf(got, sizeof got, "%u", view.vfo);
 	else if (strcmp(key, "freq") == 0) snprintf(got, sizeof got, "%u", (unsigned)view.ch.rx_hz);
 	else if (strcmp(key, "txfreq") == 0) snprintf(got, sizeof got, "%u", (unsigned)view.ch.tx_hz);
+#if CONFIG_W2_STYLES
+	else if (strcmp(key, "style") == 0)	// W2WFP: the display style Home is drawn in (w2wfp.md 30)
+		snprintf(got, sizeof got, "%s", ui_st.w2_style == UI_W2_STYLE_MODERN ? "modern" :
+			 ui_st.w2_style == UI_W2_STYLE_TACTICAL ? "tactical" : "standard");
+#endif
 #if CONFIG_SATELLITE_TLE
 	else if (strcmp(key, "sattracking") == 0) snprintf(got, sizeof got, "%u", satellite_view.tracking.tracking);
 #endif

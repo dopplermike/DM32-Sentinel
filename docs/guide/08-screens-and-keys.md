@@ -50,6 +50,9 @@ Set on the **Radio** tab: **Display style** and **Mode**.
 
 **Mode** is **Bright mode** (light background) or **Dark mode**. The menus take the same style.
 
+A new radio shows **Modern** in **Bright mode**. Leave Display style at **Not set** and the radio shows Modern; leave Mode at
+**Not set** and the radio keeps the mode it has.
+
 Modern's banners: **orange** RX with the caller, **blue** TX, **red** EMERGENCY, **gray** SCAN with the list name. Each
 banner also says its word, so you never need to tell colors apart.
 

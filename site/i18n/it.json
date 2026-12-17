@@ -2277,6 +2277,7 @@
  "editor.problem.bad_freq": "Il campo {field} non è una frequenza valida.",
  "editor.problem.listen_dmr_air": "La frequenza RX è nella banda aerea, che le radio ricevono in AM. Imposta il modo su FM.",
  "editor.problem.listen_dmr_bcast": "La frequenza RX è nella banda FM broadcast, che solo un canale FM riproduce. Imposta il modo su FM.",
+ "editor.problem.part95_fm_only": "La frequenza TX è un canale FRS/GMRS, che trasmette solo in FM. Imposta il modo su FM o rendi il canale solo ricezione.",
  "editor.problem.out_of_band": "Il campo {field} è fuori dalle bande della radio.",
  "editor.problem.ext_rx": "La frequenza RX è nell'intervallo sperimentale di ricezione 700/800 MHz. La radio la riceve solo con Impostazioni > Avanzate > RX fuori banda attivo, dopo il suo avviso, e non vi trasmette mai. Sperimentale: può non funzionare e danneggiare la radio; usalo a tuo rischio.",
  "editor.problem.bad_tone": "Il campo {field} non è un tono CTCSS o DCS valido.",

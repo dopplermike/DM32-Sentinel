@@ -838,7 +838,7 @@ function radioTab() {
 					};
 					return [
 						h("div", { class: "form-row" }, h("label", { for: "g-displayStyle" }, t("editor.w2.style")),
-							pick("displayStyle", [[1, t("editor.w2.style1")], [2, t("editor.w2.style2")]]),	// W2WFP: Tactical and Modern only; Standard (0) reads as Not set, Tactical on the radio
+							pick("displayStyle", [[1, t("editor.w2.style1")], [2, t("editor.w2.style2")]]),	// W2WFP: Tactical and Modern only; Standard (0) reads as Not set, Modern on the radio (w2wfp.md 55)
 							h("span", { class: "small muted" }, t("editor.w2.style_help"))),
 						h("div", { class: "form-row" }, h("label", { for: "g-displayMode" }, t("editor.w2.mode")),
 							pick("displayMode", [[0, t("editor.w2.mode0")], [1, t("editor.w2.mode1")]]),

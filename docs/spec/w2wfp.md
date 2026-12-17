@@ -1533,3 +1533,58 @@ Dual watch is out of RadioWorks, P and E (Will, 2026-12-17). The DM-32's build s
 
 Tests: `keyassignTestNoDual` (a stored A/B or Dual watch key reads as Default), the site's keys tests (the two
 functions retired).
+
+## 53. P2.3.0: FRS/GMRS in FM only
+
+RadioWorks' public P line transmits in FM only on the FRS/GMRS frequencies of 47 CFR Part 95 (Will, 2026-12-17). The
+private E line keeps digital there. Build switch `CONFIG_PART95_FM_ONLY`, on in the P line's `boards/dm32/config.mk`.
+
+| | |
+|---|---|
+| Frequencies | 462.550-462.725 MHz (FRS/GMRS 1-7, 15-22, GMRS repeater outputs) and 467.550-467.725 MHz (FRS 8-14, GMRS repeater inputs), ends included (`radio_part95.h`) |
+| Radio | PTT on a DMR, P25 or NXDN channel or VFO whose TX frequency is there is refused: `tx_deny=part95`, "FRS/GMRS: FM only", then "Pick an FM channel" or, in the VFO, "Switch the VFO to FM". DMR text and positions there are refused the same way. Receive is unchanged. A trunked channel's frequencies are the system's and aren't checked |
+| CPS | A channel with TX there, a mode other than FM and RX only off is an error (`part95_fm_only`): the codeplug isn't written until it is FM or RX only. Imported channels are checked the same way |
+| Probe | `PART95_FM_ONLY` in the build's features |
+
+Open: whether a receive-only digital channel there stays allowed (it is now).
+
+Tests: radioListenBandsTest (`test_part95`: the band's ends, DMR refused, FM keys, a TX frequency just outside keys),
+the site's w2wfp tests (the editor's check).
+
+## 54. 2.3.0: no satellite passes
+
+Satellite passes are out of RadioWorks, P and E (Will, 2026-12-17). The DM-32's build sets
+`CONFIG_SATELLITE_TLE ?= n` (`boards/dm32/config.mk`); the upstream code ([satellite.md](satellite.md)) stays and still
+builds with the switch on.
+
+| Where | Without satellite passes |
+|---|---|
+| Radio | No TLE storage, pass prediction or tracking. Tools has no Satellite row, so no pass list, satellite detail or TLE editor. The 12 KB of update staging the feature kept is free |
+| Debug link | The satellite command (0x26) answers as for any build without the feature |
+| CPS | No Satellite TLE Update page and no card for it on the Tools page (the site builds them only when a radio it lists has the feature). After a firmware update the CPS doesn't offer to load TLEs, since the radio doesn't report the feature |
+| TLEs from an older build | Unused: the radio no longer reads them |
+
+Tests: `uiFlowTest` (Tools has no Satellite row), the site's `i18n_test` (no TLE page or card).
+
+## 55. 2.3.0: Modern in Bright mode is the standard display
+
+A new RadioWorks radio shows Home in the Modern style, Bright mode (Will, 2026-12-17), P and E. Two build values,
+set in `boards/dm32/config.mk` ([build-config.md](../build-config.md)):
+
+| Value | DM-32 | What it does |
+|---|---|---|
+| `CONFIG_W2_STYLE_DEFAULT` | 2 (Modern) | in a build without Standard (section 30), the style shown for Standard and for a codeplug with no Display style. Upstream's default, 1, keeps Tactical. The radio writes the style back to the codeplug's key, so the CPS then reads Modern |
+| `CONFIG_THEME_DEFAULT` | 1 (Light) | the theme of new or reset settings: Bright mode. Upstream's default, 0, keeps Dark |
+
+| Radio | Display |
+|---|---|
+| New, or settings reset | Modern, Bright mode |
+| Updated from an older build, codeplug with no Display style | Modern, in the mode it had. A codeplug written with Mode set to Bright mode changes it |
+| Codeplug with Tactical or Modern set | That style, as before |
+| Bright / Dark mode chosen on the radio | Kept, as before (section 30) |
+
+The CPS's Display style and Mode lists say what Not set gives: Modern, and the radio's own mode (Bright mode on a new
+radio).
+
+Tests: `uiFlowTestModern` (no style or Standard gives Modern, Tactical still chosen), `settingsTestBright` and
+`settingsTest` (new settings take the build's theme).

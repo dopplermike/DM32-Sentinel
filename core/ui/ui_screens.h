@@ -305,15 +305,16 @@ const char *ui_title(const radio_view_t *v);
 // W2WFP display styles (docs/spec/w2wfp.md 30): Home drawn as a one-channel radio of another kind, in the light
 // (Bright mode) or dark (Dark mode) theme. Standard is the Home above, untouched
 enum { UI_W2_STYLE_STANDARD, UI_W2_STYLE_TACTICAL, UI_W2_STYLE_MODERN, UI_W2_STYLE_COUNT };
-// A stored or chosen style as this build shows it: out of range is the first style; Standard is Tactical in a build
-// without it (CONFIG_W2_STYLE_STANDARD=n), so nothing a codeplug or menu holds brings it back
+// A stored or chosen style as this build shows it: out of range is the first style; Standard is the build's default
+// style in a build without it (CONFIG_W2_STYLE_STANDARD=n; CONFIG_W2_STYLE_DEFAULT, Tactical unless a board picks
+// Modern), so nothing a codeplug or menu holds brings it back. A codeplug with no style reads as Standard
 static inline uint8_t ui_w2_style_valid(int v)
 {
 	if (v < 0 || v >= UI_W2_STYLE_COUNT)
 		v = UI_W2_STYLE_STANDARD;
 #if !CONFIG_W2_STYLE_STANDARD
 	if (v == UI_W2_STYLE_STANDARD)
-		v = UI_W2_STYLE_TACTICAL;
+		v = CONFIG_W2_STYLE_DEFAULT;
 #endif
 	return (uint8_t)v;
 }

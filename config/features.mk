@@ -235,6 +235,11 @@ CONFIG_W2_STYLES ?= n
 # ... and Standard among them: n leaves Tactical and Modern only (w2wfp.md 30). A codeplug or menu asking for Standard
 # gets Tactical, and the codeplug's key is written back so the CPS reads it
 CONFIG_W2_STYLE_STANDARD ?= y
+# ... and in a build without Standard, the style shown for it, which is also what a codeplug with no style gets:
+# 1 Tactical, 2 Modern (w2wfp.md 55)
+CONFIG_W2_STYLE_DEFAULT ?= 1
+# The color theme of new or reset settings: 0 Dark, 1 Light (Bright mode in the W2WFP styles, w2wfp.md 55)
+CONFIG_THEME_DEFAULT ?= 0
 # W2WFP audio (docs/spec/w2wfp.md 36): EQ styles on the speaker and the microphone of DMR, P25 and NXDN, and the
 # receive sensitivity gate: off unless a board turns it on. Mic sensitivity needs no switch
 CONFIG_W2_AUDIO ?= n
@@ -242,6 +247,9 @@ CONFIG_W2_AUDIO ?= n
 # pack tools/voice/make_prompts.py writes to voice/ (never committed); without it the setting stays dimmed. Off unless
 # a board turns it on; a board with no PCM speaker path has nothing to play it
 CONFIG_VOICE_PROMPTS ?= n
+# W2WFP P line (docs/spec/w2wfp.md 53): FRS/GMRS frequencies (47 CFR Part 95) transmit in FM only. A DMR, P25 or NXDN
+# channel or VFO there is refused at PTT. Off unless a board turns it on; the private E line leaves it off
+CONFIG_PART95_FM_ONLY ?= n
 # the contact editor: a new contact from Find, a call's actions or a typed number, its name, ID, type and timeslot
 # (docs/spec/ui.md 2.4): with the channel editor (its text entry) and DMR
 CONFIG_CONTACT_EDIT ?= $(if $(and $(filter y,$(CONFIG_CHANNEL_EDIT)),$(filter y,$(CONFIG_DMR))),y,n)
@@ -398,7 +406,7 @@ CONFIG_DMR_RX_LOG ?= $(if $(filter y,$(CONFIG_DEBUGLINK)),y,n)
 
 FEATURES := VOICE_PROMPTS USB_SERIAL_REQUEST FM SUBTONE DMR DMR_PRIVACY DMR_AES DMR_TALKER_ALIAS DMR_GPS DMR_SMS DMR_TMS DMR_ARS DMR_LRRP DMR_SIGNALING DMR_EMERGENCY DMR_ROAMING DMR_TRUNK DMR_TRUNK_TX DMR_TRUNK_SUPL DMR_TRUNK_GW VOICE_CAPTURE DMR_IP_GATEWAY ZONE_SHARE DMR_UDP_COMPRESS NET_TCP NET_KISS NET_HTTP NET_HTTP_GZIP NET_WEBCTL NET_RIGCTL NET_APRSIS NET_USRP MDNS TFTP TFTP_IDDB IDDB_COMPACT DMR_CONTROL_STATION SNMP SFR SFR_DUALPATH_RX SFR_CWID TASK_STACKS \
 	USB HOSTLINK USB_NETWORK NET_PPP HOTSPOT HOTSPOT_SPLIT DEBUGLINK DEBUGLINK_DMRIP DEBUG_MEM CPS_OPENFW CPS_FAST CP_LOCK VFO VFO_FM VFO_DMR DIAG BACKLIGHT_TEST FONT_XL FONT_AA FONT_BIG LANG_ES LANG_IT LANG_FR LANG_ZH CJK_GLYPHS LANG_DEFAULT_ES LANG_DEFAULT_IT LANG_DEFAULT_FR LANG_DEFAULT_ZH UI_COLOR UI_SETTINGS SCAN DUAL_WATCH BEEP SIG_TONES PAGER MDC FM_TX_TONES DTMF \
-	RX_EXT VOX REF_TRIM SPEAKER_SELECT BATTERY_SAVE VIBRATE BT_PTT GPS AUDIO_PROBE STUB_ENTRY NAND_STORAGE CRASH_LOG CRASH_SCREEN CRASH_REPORT WATCHDOG SUPPORT_INFO FAULT_TRACE AM_RX BCAST_FM APRS APRS_AFSK APRS_DMR APRS_RX APRS_IGATE GPS_SKY SATELLITE_TLE DMR_RX_LOG KEY_ASSIGN CHANNEL_LIST CHANNEL_EDIT ZONE_EDIT CONTACT_EDIT VOLUME_BAR W2_STYLES W2_STYLE_STANDARD W2_AUDIO P25 P25_TRUNK P25_PHASE2 NXDN NXDN_SCRAMBLER AIR_RAW
+	RX_EXT VOX REF_TRIM SPEAKER_SELECT BATTERY_SAVE VIBRATE BT_PTT GPS AUDIO_PROBE STUB_ENTRY NAND_STORAGE CRASH_LOG CRASH_SCREEN CRASH_REPORT WATCHDOG SUPPORT_INFO FAULT_TRACE AM_RX BCAST_FM APRS APRS_AFSK APRS_DMR APRS_RX APRS_IGATE GPS_SKY SATELLITE_TLE DMR_RX_LOG KEY_ASSIGN CHANNEL_LIST CHANNEL_EDIT ZONE_EDIT CONTACT_EDIT VOLUME_BAR W2_STYLES W2_STYLE_STANDARD W2_AUDIO PART95_FM_ONLY P25 P25_TRUNK P25_PHASE2 NXDN NXDN_SCRAMBLER AIR_RAW
 
 # The panel's width in pixels: the display class the board's board.toml names (hardware.gallery = "160x128", the width
 # first). Empty when it names none, which counts as a narrow panel
@@ -638,5 +646,5 @@ CONFIG_DMR_AIR_QUEUE_BYTES ?= 2048
 # ours ended, cause not yet known; packets to the same destination go in one transmission instead, with no gap
 CONFIG_DMR_DATA_TX_GUARD_MS ?= 250
 VALUES := DISPLAY_INSET_TOP DISPLAY_INSET_BOTTOM DISPLAY_INSET_LEFT DISPLAY_INSET_RIGHT DMR_AIR_QUEUE_BYTES \
-	  DMR_DATA_TX_GUARD_MS
+	  DMR_DATA_TX_GUARD_MS W2_STYLE_DEFAULT THEME_DEFAULT
 FEATURE_DEFS += $(foreach v,$(VALUES),-DCONFIG_$(v)=$(strip $(CONFIG_$(v))))
