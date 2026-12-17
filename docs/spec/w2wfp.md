@@ -1518,3 +1518,18 @@ Voice prompts (off by default, `rs_flags` bit 0x80). Code `core/radio/voice_prom
 Tests: `voicePromptTest` (the digits, the phrase, the gap, a word the pack lacks, the decoder against the coder of
 `make_prompts.py`), radioCoreTest (the setting stored and applied).
 
+
+## 52. 2.3.0: no dual watch
+
+Dual watch is out of RadioWorks, P and E (Will, 2026-12-17). The DM-32's build sets `CONFIG_DUAL_WATCH ?= n`
+(`boards/dm32/config.mk`); the upstream code stays and still builds with the switch on.
+
+| Where | Without dual watch |
+|---|---|
+| Radio | No dual watch screens, menu rows or key functions. SK2 starts and stops a scan on a press, as on its long press (`board_keys.h`) |
+| A codeplug from an older build | An A/B or Dual watch key reads as Default (`keyassign_allowed`), so the key does what the board gives it |
+| Settings from an older build | A dual watch that was running at power off doesn't come back |
+| CPS | A/B and Dual watch aren't offered on the Buttons page; a codeplug that has one shows Default (`KEY_FN_RETIRED`, `records.js`). The radio ignores the value either way |
+
+Tests: `keyassignTestNoDual` (a stored A/B or Dual watch key reads as Default), the site's keys tests (the two
+functions retired).

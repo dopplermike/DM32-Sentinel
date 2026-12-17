@@ -101,6 +101,14 @@ static void test_allowed(void)
 	CHECK(KEYFN_TONE_BURST == 18);
 	CHECK(keyassign_allowed(KEYFN_TONE_BURST, false) && !keyassign_allowed(KEYFN_TONE_BURST, true));
 	CHECK(!keyassign_allowed(KEYFN_COUNT, false));
+	// Dual watch's keys only in a build that has it; without it a stored one reads as Default
+	CHECK(keyassign_allowed(KEYFN_DUAL_WATCH, false) == !!CONFIG_DUAL_WATCH);
+	CHECK(keyassign_allowed(KEYFN_AB, true) == !!CONFIG_DUAL_WATCH);
+	s[0] = KEYASSIGN_MARKER;
+	s[1] = KEYFN_AB | (KEYFN_DUAL_WATCH << 8);
+	CHECK(keyassign_get(s, 0, false) == (CONFIG_DUAL_WATCH ? KEYFN_AB : KEYFN_DEFAULT));
+	CHECK(keyassign_get(s, 0, true) == (CONFIG_DUAL_WATCH ? KEYFN_DUAL_WATCH : KEYFN_DEFAULT));
+	s[1] = 0;
 	// Emergency on a press would go off by accident; monitor on a long press can't be held
 	keyassign_set(s, 0, false, KEYFN_EMERGENCY);
 	keyassign_set(s, 0, true, KEYFN_MONITOR);
@@ -165,6 +173,9 @@ static void test_toggles(void)
 	for (unsigned i = 0; i < sizeof t / sizeof t[0]; i++) {
 		uint16_t s[KEYASSIGN_SLOTS] = { 0 };
 		CHECK(t[i].fn == t[i].value);
+		if (!CONFIG_DUAL_WATCH && (t[i].fn == KEYFN_DUAL_WATCH || t[i].fn == KEYFN_AB)) {
+			continue;	// test_allowed: not in this build
+		}
 		// Allowed in a press and in a long press (only monitor is press only, only emergency long only)
 		CHECK(keyassign_allowed(t[i].fn, false) && keyassign_allowed(t[i].fn, true));
 		for (uint8_t role = 0; role < KEYASSIGN_ROLES; role++) {
