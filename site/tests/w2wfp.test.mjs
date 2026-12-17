@@ -48,6 +48,9 @@ test("keys: layout 1 and retired functions read as keyassign.c does", () => {
 	const r = decodeKeys(b);
 	assert.deepEqual(r[0], { press: 7, hold: 8 });
 	assert.deepEqual(r[1], { press: 0, hold: 0 });
+	put(0, 0x4B02);
+	put(1, 16 | (15 << 8));	// role 0: A/B, held Dual watch: no dual watch in RadioWorks (w2wfp.md 52), Default
+	assert.deepEqual(decodeKeys(b)[0], { press: 0, hold: 0 });
 	put(0, 0x1234);	// no marker: another firmware's slots
 	assert.ok(decodeKeys(b).every((x) => x.press === 0 && x.hold === 0));
 });

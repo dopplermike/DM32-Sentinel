@@ -51,6 +51,9 @@ CONFIG_VOICE_PROMPTS ?= y
 # W2WFP (Will, 2026-11-29): no MMDVM hotspot mode or split duplex repeater: unused here, and they cost about 34 KB of
 # flash and 12 KB of RAM that new features need
 CONFIG_HOTSPOT ?= n
+# W2WFP (Will, 2026-12-17): no dual watch in RadioWorks, P or E (w2wfp.md 52). SK2 scans instead, and a codeplug's
+# A/B or Dual watch key reads as Default. Upstream's code stays and builds with CONFIG_DUAL_WATCH=y
+CONFIG_DUAL_WATCH ?= n
 # W2WFP audio (docs/spec/w2wfp.md 36): EQ styles and receive sensitivity
 CONFIG_W2_AUDIO ?= y
 BOARD_NOT_WRITTEN += NET_USRP	# USRP's 8 kHz PCM both ways needs more than the host link's 115200 baud

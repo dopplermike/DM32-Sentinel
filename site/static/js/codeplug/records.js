@@ -43,7 +43,9 @@ const KEYS_MARKER = 0x4B02, KEYS_MARKER_V1 = 0x4B01;
 export const KEY_FNS = ["default", "none", "monitor", "talkTarget", "power", "zoneUp", "zoneDown", "scan", "emergency",
 	"hearAll", "monitorLatch", "keyLock", "callBack", "homeZone", "copyVfo", "dualWatch", "ab", "vfoToggle", "toneBurst", "talkLabel",
 	"nightMode", "scanMode", "brightDark", "scanSkip", "monitorToggle", "split"];
-export const KEY_FN_RETIRED = [9, 10];		// read as Default
+// Read as Default and not offered. 15 and 16, Dual watch and A/B: RadioWorks has no dual watch (w2wfp.md 52), and the
+// radio reads either as Default too
+export const KEY_FN_RETIRED = [9, 10, 15, 16];
 export const KEY_FN_PRESS_ONLY = [2, 18];	// Monitor, Tone burst: no long press (and never on a home key)
 export const KEY_FN_HOLD_ONLY = [8];		// Emergency: hold only
 

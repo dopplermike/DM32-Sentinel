@@ -14,7 +14,7 @@
 | **Up / Down** | Channel, zone or talk target | Repeat |
 | **P1 / P2** | Previous / next zone (or your choice) | Your choice |
 | **SK1** | Monitor (FM squelch / DMR digital monitor) | Your choice |
-| **SK2** | A/B dual watch | Your choice |
+| **SK2** | Scan on or off | Your choice |
 | **\*** | Quick settings | Lock / unlock keys |
 | **#** | Actions | DMR talk target picker |
 | **PTT + SK1** at power-on | Update mode (green LED) | |

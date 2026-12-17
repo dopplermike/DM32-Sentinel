@@ -14,7 +14,7 @@
 | **Up / Down** | Move in lists. On Home: channel, zone or talk target (you pick, below) | Repeat |
 | **P1 / P2** (left and right) | On Home: previous / next zone, or what you set | What you set |
 | **SK1** (under PTT) | **Monitor**: opens FM squelch; DMR digital monitor on or off | What you set |
-| **SK2** | **A/B** dual watch | What you set |
+| **SK2** | **Scan** on or off | What you set |
 | **\*** | Quick settings tiles (power, slot, color code, monitor...) | Lock or unlock the keys |
 | **#** | Actions for what is on screen | Talk target picker (DMR) |
 | **0-9** | Numbers. In the menu, jump to that item | |
