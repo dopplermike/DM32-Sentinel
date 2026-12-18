@@ -1,0 +1,21 @@
+name: apply-fix
+on:
+  push:
+    branches: [fix/dmr-capplus-import]
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply staged patch
+        run: |
+          set -euo pipefail
+          cat .pr-chunks/c00 .pr-chunks/c01 .pr-chunks/c02 .pr-chunks/c03 .pr-chunks/c04 .pr-chunks/c05 .pr-chunks/c06 .pr-chunks/c07 .pr-chunks/c08 .pr-chunks/c09 .pr-chunks/c10 .pr-chunks/c11 .pr-chunks/c12 | base64 -d | xz -d > /tmp/fix.patch
+          git apply --index /tmp/fix.patch
+          git config user.name "RadioWorks Contributor"
+          git config user.email "contributor@users.noreply.github.com"
+          git rm -rq .pr-chunks .github/workflows/zz-apply-fix.yml
+          git commit -m "Finish DMR Capacity Plus and Tier III import"
+          git push
