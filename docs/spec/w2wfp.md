@@ -505,7 +505,7 @@ clamped onto another group. With no talkgroup left the import adds the system al
 the same named system updates its repeater pool and adds new talkgroups without doubling existing ones. The radio
 follows the rest channel and never transmits on the system (`cp_follow`).
 
-**Limits and zones (2.3.0).** Both DMR trunked imports and the P25 one use the same `makeZones` splitter: a zone holds
+**Limits and zones (2.4.0).** Both DMR trunked imports and the P25 one use the same `makeZones` splitter: a zone holds
 at most `LIMITS.zoneGroups` = 64 talk group channels and `LIMITS.zoneChannels` = 100 channels in all. A category of
 more than 64 talkgroups is split into "Name", "Name 2", ... at the 64th, and the import notes `zone_groups_split`.
 The editor's Zone List shows the N/64 and N/100 counters and refuses a 65th talkgroup in one zone; validation reports
@@ -533,7 +533,7 @@ and not encrypted unless that box is unticked). Only the ticked categories are p
 warning, if any, says to untick until it clears. Phase II (TDMA) talkgroups are counted and imported (receive
 only), with Phase 2 receive.
 
-### 17.7 Invariants and proofs for the 2.3.0 DMR import and editor changes
+### 17.7 Invariants and proofs for the 2.4.0 DMR import and editor changes
 
 For every changed section, the invariant, its bounds, and the proof that the code keeps it:
 
