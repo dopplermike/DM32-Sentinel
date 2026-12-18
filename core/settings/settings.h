@@ -135,7 +135,7 @@ typedef struct {
 	uint8_t theme;			// 0 dark, 1 light, 2 high contrast, 3 night (color displays)
 	uint8_t ui_flags;		// SETTINGS_UI_* bits
 	uint8_t updown_home;		// what Up / Down change on Home: 0 channel, 1 zone, 2 talk target
-	uint8_t low_batt_pct;		// warn at this battery percent (5-30), 0 = only the board's low voltage
+	uint8_t low_batt_pct;		// battery percentage and icon warning colour at or below this (5-30); the alerts are the radio's percent levels (radio-features.md 5.2)
 	uint16_t auto_off_min;		// switch off after this long without use, 0 = never
 	uint16_t aprsis_port;		// APRS-IS: the server's port, 0 = 14580 (was reserved5)
 	// Roaming beacons and the survey (docs/spec/dmr-roaming.md 5.1; appended for roam2). Taken with the other roam_

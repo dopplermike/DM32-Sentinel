@@ -17,9 +17,18 @@ voltage sags under transmit.
 
 ## Low and critical battery
 
-At the low battery warning level the radio shows the banner "Battery 15%: charge soon" (with the actual percentage)
-and plays the low battery beep. The warning repeats every 5 minutes while the battery stays at or below that level.
-It stops once the battery is 3 % above the level (charged).
+The radio warns as the battery percentage falls through these levels: **75 %, 50 %, 25 %, 15 %, 10 % and 5 %**. Each
+level alerts once: the banner "Battery 15%: charge soon" (with the actual percentage) and the low battery beep
+(800 Hz, then 600 Hz). The 5 % alert uses the critical beep (600 Hz three times).
+
+A level does not alert twice. The radio arms a level again only after the battery has risen 3 % above it (charging,
+or a fresh battery), so a level alerts once per discharge. When the radio is switched on with the battery already
+below a level, it does not alert for that level or the higher ones; the next alert is the next level down. If the
+percentage drops through several levels at once, the radio alerts once, at the lowest level reached, and does not
+alert the levels it skipped. Nothing else is added after 5 %: the radio keeps running until the battery gives out.
+
+The battery percentage and icon also turn the warning color at or below **Settings > Power saving > Low battery
+warning** (15 % by default).
 
 Most radios also have two voltage thresholds. Whichever warning comes first applies.
 
@@ -29,7 +38,7 @@ Most radios also have two voltage thresholds. Whichever warning comes first appl
 | Critical | Critical beep (600 Hz three times), again every 30 s. Every transmission is refused |
 
 Three readings in a row below a threshold change the level. The level goes back up when the battery is 0.2 V above
-the threshold. A radio without voltage thresholds has the percentage warning only.
+the threshold. A radio without voltage thresholds has the percentage alerts only.
 
 ## Transmit power
 

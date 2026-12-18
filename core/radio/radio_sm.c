@@ -11780,16 +11780,28 @@ static void battery_poll(radio_sm_t *sm, uint32_t now_ms)
 	uint16_t mv = board.power->battery_mv();
 	uint8_t pct = board.power->battery_pct != NULL ? board.power->battery_pct() : 0;
 	batt_event_t ev = batt_update(&sm->batt, mv, board.battery_low_mv, board.battery_critical_mv, now_ms);
+	uint8_t alert = batt_pct_alert(&sm->batt, pct);
 	sm->view.battery_mv = mv;
-	if (sm->view.battery != sm->batt.level || sm->view.battery_pct != pct) {
+	if (sm->view.battery != sm->batt.level || sm->view.battery_pct != pct || alert != 0) {
 		sm->view.battery = sm->batt.level;
 		sm->view.battery_pct = pct;
+		if (alert != 0) {
+			sm->view.battery_alert = alert;
+			sm->view.battery_alert_seq++;
+		}
 		changed(sm);
 	}
-	if (ev == BATT_EV_LOW) {
-		beep(sm, BEEP_BATTERY_LOW);
-	} else if (ev == BATT_EV_CRITICAL) {
-		beep(sm, BEEP_BATTERY_CRIT);
+	// One beep for either warning that is due: the critical tone for a critical voltage or the last percent level
+	uint8_t b = 0;
+	if (ev == BATT_EV_CRITICAL) {
+		b = BEEP_BATTERY_CRIT;
+	} else if (alert != 0) {
+		b = alert <= 5 ? BEEP_BATTERY_CRIT : BEEP_BATTERY_LOW;
+	} else if (ev == BATT_EV_LOW) {
+		b = BEEP_BATTERY_LOW;
+	}
+	if (b != 0) {
+		beep(sm, b);
 	}
 	bool off = sm->set.battery_off_s != 0 &&
 		batt_critical_for(&sm->batt, now_ms) >= (uint32_t)sm->set.battery_off_s * 1000u;
