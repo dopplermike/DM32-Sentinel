@@ -379,6 +379,18 @@ static void test_trunk_load(void)
 	put(CODEPLUG_KEY_SYSTEM + 2, hd, sizeof hd, blk, 0);
 	CHECK(p25_trunk_load(21, &c, &cfg) && cfg.sys.wacn == 0 && cfg.sys.cc_nac == P25_NAC_ANY && !cfg.listen_only);
 	CHECK(cfg.unit_id == 1234567);
+	// A downloaded system with many channel rows: a channel switch read the whole system entry list for every
+	// matching row, keeping the radio task out of the idle task for the hang check. It reads the rows once
+	uint8_t nh[4] = { 2, CODEPLUG_ENTRY_CHANNEL, 0, 0 }, nb[10] = { 0 };
+	for (unsigned n = 30; n < 130; n++) {
+		put((uint16_t)(CODEPLUG_KEY_SYS_CHAN + n), nh, 4, nb, 10);
+	}
+	CHECK(p25_trunk_load(21, &c, &cfg));	// the first check of the area, not counted
+	uint32_t at0 = sim_flash_reads();
+	CHECK(p25_trunk_load(21, &c, &cfg) && cfg.ctl_count == 3 && cfg.ctl[0].rx_hz == 851012500 &&
+	      cfg.ctl[1].rx_hz == 851025000 && cfg.ctl[2].rx_hz == 851500000 && cfg.iden_set == 0x0009);
+	uint32_t reads = sim_flash_reads() - at0;
+	CHECK(reads < 2000);
 	// No system: no set-up
 	CHECK(codeplug_kv_remove(CODEPLUG_KEY_SYSTEM + 2));
 	CHECK(!p25_trunk_load(21, &c, &cfg));

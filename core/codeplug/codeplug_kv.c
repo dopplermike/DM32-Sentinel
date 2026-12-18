@@ -227,6 +227,12 @@ void codeplug_kv_begin(codeplug_kv_cursor_t *c, uint16_t lo, uint16_t hi)
 	c->done = c->lo > c->hi;
 }
 
+void codeplug_kv_begin_all(codeplug_kv_cursor_t *c, uint16_t lo, uint16_t hi)
+{
+	codeplug_kv_begin(c, lo, hi);
+	c->all = 1;
+}
+
 // The sector's address for a walk: the area or the continuation
 static bool sec_addr(uint8_t sec, uint32_t *a)
 {
@@ -370,15 +376,17 @@ static int kv_next_at(codeplug_kv_cursor_t *c, uint16_t *key, void *buf, uint16_
 		if (k < c->lo || k > c->hi) {
 			continue;
 		}
-		if (c->first == CODEPLUG_KV_NONE) {
-			c->first = (uint16_t)at;
-		} else if (seen_flash(data, c->first, at, k)) {
-			continue;	// a later entry of a key: no reader takes it (docs/spec/codeplug-settings.md 4)
-		}
-		if (c->sec == 0) {
-			c->any0 = 1;
-		} else if (c->any0 && seen_flash(data0, 0, c->len[0], k)) {
-			continue;	// the area's entry counts
+		if (!c->all) {
+			if (c->first == CODEPLUG_KV_NONE) {
+				c->first = (uint16_t)at;
+			} else if (seen_flash(data, c->first, at, k)) {
+				continue;	// a later entry of a key: no reader takes it (docs/spec/codeplug-settings.md 4)
+			}
+			if (c->sec == 0) {
+				c->any0 = 1;
+			} else if (c->any0 && seen_flash(data0, 0, c->len[0], k)) {
+				continue;	// the area's entry counts
+			}
 		}
 		uint16_t from = skip < n ? skip : n, left = (uint16_t)(n - from);
 		if (max != 0 && left != 0 && !storage_cp_read(data + at + ENTRY_HDR + from, buf, left < max ? left : max)) {
