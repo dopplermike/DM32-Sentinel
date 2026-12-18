@@ -11,8 +11,8 @@
 // beep.c and beep.h, which is how CI makes the "before" reel.
 //
 // The sim has no real radio core, so nothing in it plays the radio core's beeps (talk permit, call end and so on).
-// The scenes below play those by hand. The UI's own beeps (key, error, message, battery low) come from the real UI
-// code through the sim's beep hook.
+// The scenes below play those by hand, the battery tones too (radio_features.md 5.2: battery_poll, not the UI). The
+// UI's own beeps (key, error, message) come from the real UI code through the sim's beep hook.
 //
 // Before any step that can beep, we wait until 1 s after the previous beep ended, so a longer beep pushes the rest of
 // the reel later.
@@ -80,7 +80,7 @@ typedef struct {
 //
 // Nothing ties these steps to the radio core. If you change when core/radio/radio_sm.c plays a beep, update the
 // matching step here. The calls are in dmr_follow() (TX_PERMIT, TX_PERMIT_SHORT, CALL_END), tx_timer() (TOT_WARN), deny() (TX_DENY),
-// battery_poll() (BATTERY_CRIT), scan_service() (SCAN_HOLD), emergency_tick() (EMERGENCY), t3_tick() (SYSTEM_BACK) and
+// battery_poll() (BATTERY_LOW, BATTERY_CRIT), scan_service() (SCAN_HOLD), emergency_tick() (EMERGENCY), t3_tick() (SYSTEM_BACK) and
 // ch_step_request() (ZONE_TOP).
 static const step_t steps[] = {
 	{ "Browse the menu", "ok down down back", NULL, true, false, 0 },
@@ -99,7 +99,7 @@ static const step_t steps[] = {
 	{ NULL, "back", NULL, false, false, 0 },
 	{ "Call alert", "alert:9991234", NULL, false, false, 0 },
 	{ NULL, "back", NULL, false, false, 0 },
-	{ "Battery runs down", "battery:14", NULL, false, false, 0 },
+	{ "Battery runs down", "battery:14", "BATTERY_LOW", false, false, 0 },
 	{ NULL, "battery:3", "BATTERY_CRIT", false, false, 0 },
 	{ NULL, "back", NULL, false, false, 0 },	// close the battery warning, or it covers the scan
 	{ "Scan", "ok 6 1", NULL, true, false, 700 },

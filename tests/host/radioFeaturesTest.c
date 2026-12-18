@@ -65,6 +65,7 @@ static struct {
 	int status_asleep;	// status() calls while the receiver sleeps (must stay 0)
 	sig_t sig[MAX_SIG];
 	uint16_t battery_mv;
+	uint8_t battery_pct;	// the board's battery_pct(): independent of battery_mv, so the voltage and percent warnings are tested apart
 	uint8_t mic;
 	bool has_tx_tone;
 	bool has_tail;		// tx_tail starts one (the board's TX tone is DCS)
@@ -206,7 +207,7 @@ static const hal_radio_t fake_radio_no_dtmf = {
 
 static void p_led(uint8_t which, bool on) { hw.led[which] = on; }
 static uint16_t p_battery_mv(void) { return hw.battery_mv; }
-static uint8_t p_battery_pct(void) { return hw.battery_mv >= 7400 ? 50 : 5; }
+static uint8_t p_battery_pct(void) { return hw.battery_pct; }
 static uint8_t p_mic(void) { return hw.mic; }
 static void p_vibrate(uint16_t ms)
 {
@@ -590,6 +591,7 @@ static void start(void)
 	sim_reset();
 	memset(&hw, 0, sizeof(hw));
 	hw.battery_mv = 8000;
+	hw.battery_pct = 50;
 	hw.has_tx_tone = true;
 	v_enc_blocks = v_enc_tone = v_enc_first = v_enc_last = 0;
 	beep_reset_stats();
@@ -794,6 +796,35 @@ static void test_battery_module(void)
 	for (int i = 0; i < 5; i++) {
 		CHECK(batt_update(&b, 5000, 0, 0, (uint32_t)i * 1000) == BATT_EV_NONE);
 	}
+
+	// Percent alerts on their own (batt_alert_levels: 75, 50, 25, 15, 10, 5): the first reading only arms, each
+	// level alerts once per fall, a jump alerts once at the lowest crossed, and a rise of 3 % arms a level again
+	batt_t p;
+	batt_init(&p);
+	CHECK(batt_pct_alert(&p, 0) == 0 && batt_pct_alert(&p, 90) == 0);	// no reading, then the first reading arms
+	CHECK(batt_pct_alert(&p, 76) == 0 && batt_pct_alert(&p, 75) == 75);	// at the level
+	CHECK(batt_pct_alert(&p, 74) == 0 && batt_pct_alert(&p, 75) == 0);	// once: not again at the level
+	CHECK(batt_pct_alert(&p, 77) == 0 && batt_pct_alert(&p, 77) == 0 && batt_pct_alert(&p, 75) == 0);	// inside the hysteresis
+	CHECK(batt_pct_alert(&p, 78) == 0);	// 3 % above 75: armed again
+	CHECK(batt_pct_alert(&p, 75) == 75);	// a new fall alerts again
+	CHECK(batt_pct_alert(&p, 50) == 50 && batt_pct_alert(&p, 25) == 25 && batt_pct_alert(&p, 15) == 15 &&
+	      batt_pct_alert(&p, 10) == 10 && batt_pct_alert(&p, 5) == 5 && batt_pct_alert(&p, 4) == 0);
+	CHECK(batt_pct_alert(&p, 60) == 0);	// a charge: no alert
+	CHECK(batt_pct_alert(&p, 50) == 50);	// 50 armed again (60 >= 50 + 3), the next fall alerts
+	// A jump through several levels alerts once, at the lowest crossed: the skipped levels stay passed
+	batt_init(&p);
+	CHECK(batt_pct_alert(&p, 84) == 0);
+	CHECK(batt_pct_alert(&p, 12) == 15);	// 75, 50 and 25 skipped
+	CHECK(batt_pct_alert(&p, 10) == 10 && batt_pct_alert(&p, 5) == 5 && batt_pct_alert(&p, 0) == 0);
+	// A radio started below a level doesn't alert for it: it arms at the next level down
+	batt_init(&p);
+	CHECK(batt_pct_alert(&p, 12) == 0);	// started at 12 %: no alert for 75, 50, 25 or the 15 it is under
+	CHECK(batt_pct_alert(&p, 10) == 10 && batt_pct_alert(&p, 9) == 0);
+	// Started below the last level: nothing until the battery is charged above a level
+	batt_init(&p);
+	CHECK(batt_pct_alert(&p, 3) == 0 && batt_pct_alert(&p, 1) == 0);
+	CHECK(batt_pct_alert(&p, 28) == 0);	// charged: 25 armed again
+	CHECK(batt_pct_alert(&p, 25) == 25 && batt_pct_alert(&p, 15) == 15);
 
 	// Backlight
 	CHECK(batt_backlight_pct(80, 30, 120, 0, BATT_OK) == 80);
@@ -4714,6 +4745,68 @@ static void test_battery(void)
 	CHECK(!sm.view.power_off && sm.view.battery == RADIO_BATT_OK);
 }
 
+// The percent alerts through the radio core: the levels 75, 50, 25, 15, 10 and 5 % each beep once (the low battery
+// tone, the critical one at 5 %), show in the view for the UI's banner, do not repeat at the same level, and come again
+// only after the battery rose above the level. Started already low: no alert for a level already passed
+static void test_battery_alerts(void)
+{
+	start();
+	run(1500);
+	// The first reading was 50 %: it armed at 25 %, no alert for 75 or 50
+	CHECK(sm.view.battery_pct == 50 && sm.view.battery_alert == 0 && sm.view.battery_alert_seq == 0);
+	hw.battery_pct = 30;
+	run(1100);
+	CHECK(sm.view.battery_alert_seq == 0);
+	hw.battery_pct = 25;
+	run(1100);
+	CHECK(sm.view.battery_alert == 25 && sm.view.battery_alert_seq == 1);
+	// Charged to 90 %: every level is armed again and the discharge starts from 75 %
+	hw.battery_pct = 90;
+	run(1100);
+	CHECK(sm.view.battery_alert_seq == 1);	// rising: no alert
+	static const uint8_t levels[BATT_ALERT_LEVELS] = { 75, 50, 25, 15, 10, 5 };
+	beep_stats_t b;
+	beep_get_stats(&b);
+	unsigned played = (unsigned)b.played, seq = 1;
+	for (unsigned i = 0; i < BATT_ALERT_LEVELS; i++) {
+		hw.battery_pct = levels[i];
+		run(1100);
+		beep_get_stats(&b);
+		CHECK(sm.view.battery_alert == levels[i] && sm.view.battery_alert_seq == seq + 1);
+		CHECK(b.played == played + 1 && b.last == (levels[i] == 5 ? BEEP_BATTERY_CRIT : BEEP_BATTERY_LOW));
+		played = (unsigned)b.played;
+		seq++;
+		// 2 % up (inside the hysteresis) and back: no alert again at the same level
+		hw.battery_pct = (uint8_t)(levels[i] + 2);
+		run(1100);
+		hw.battery_pct = levels[i];
+		run(1100);
+		beep_get_stats(&b);
+		CHECK(b.played == played && sm.view.battery_alert_seq == seq);
+	}
+	// Charged again: the levels arm again, and the next discharge alerts from 75 % anew
+	hw.battery_pct = 90;
+	run(1100);
+	CHECK(sm.view.battery_alert_seq == seq);
+	hw.battery_pct = 75;
+	run(1100);
+	beep_get_stats(&b);
+	CHECK(sm.view.battery_alert == 75 && sm.view.battery_alert_seq == seq + 1 && b.played == played + 1);
+	// A radio switched on at 12 %: the first reading arms below 15 % with no alert for the levels it starts under; the
+	// next alert is 10 %
+	start();
+	hw.battery_pct = 12;
+	radio_sm_init(&sm, now);
+	run(1500);
+	CHECK(sm.view.battery_pct == 12 && sm.view.battery_alert_seq == 0);
+	beep_get_stats(&b);
+	played = (unsigned)b.played;
+	hw.battery_pct = 10;
+	run(1100);
+	beep_get_stats(&b);
+	CHECK(sm.view.battery_alert == 10 && sm.view.battery_alert_seq == 1 && b.played == played + 1);
+}
+
 // CAP_NO_BATTERY: the monitor never reads the board, never warns, never refuses a transmission and never asks for
 // power off, whatever the (here absurdly low) reading says
 static void test_no_battery(void)
@@ -6141,6 +6234,7 @@ int main(void)
 	test_vox();
 	test_vox_burst();
 	test_battery();
+	test_battery_alerts();
 	test_no_battery();
 	test_supply_voltage();
 	test_battery_save();

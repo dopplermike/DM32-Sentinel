@@ -91,8 +91,7 @@ static uint32_t last_use_ms;		// the last key press or call (auto power off)
 static bool off_warned;			// the "switching off in 1 min" banner is up for this idle spell
 static bool ptt_held;			// the PTT key is down (its DOWN came, its UP not yet)
 static bool power_off_due;		// auto power off: the housekeeping task switches off (ui_app_power_off_due)
-static bool batt_warned;		// the low battery banner was shown at this level (cleared 3 % above it)
-static uint32_t batt_warned_ms;
+static uint8_t batt_alert_seen;		// the radio core's percent alert last shown in a banner (radio_view_t.battery_alert_seq)
 #if CONFIG_DMR
 static uint32_t hear_all_key;		// the channel hear all by default last latched on (vfo, zone, position, mode)
 #endif
@@ -2156,7 +2155,8 @@ void ui_app_init(void)
 	lock_armed = false;
 	knob_last = -1;
 	ptt_held = false;
-	off_warned = power_off_due = batt_warned = false;
+	off_warned = power_off_due = false;
+	batt_alert_seen = 0;
 #if CONFIG_DMR
 	hear_all_key = 0;
 #endif
@@ -2242,7 +2242,7 @@ void ui_apply_setting(uint8_t id, int32_t v)
 		break;
 	case UI_SET_UPDOWN_HOME: ui_st.updown = (uint8_t)(v >= 0 && v <= 2 ? v : 0); break;
 	case UI_SET_LABEL_FIRST: ui_st.label_first = v != 0; break;
-	case UI_SET_LOW_BATTERY: ui_st.low_batt_pct = (uint8_t)(v >= 0 && v <= 50 ? v : 15); batt_warned = false; break;
+	case UI_SET_LOW_BATTERY: ui_st.low_batt_pct = (uint8_t)(v >= 0 && v <= 50 ? v : 15); break;
 	case UI_SET_AUTO_OFF_MIN: ui_st.auto_off_min = clamp_u16(v); off_warned = false; break;
 	case UI_SET_PTT_LOCKED:
 		ui_st.ptt_locked = v != 0;
@@ -2628,30 +2628,25 @@ static void use_tick(const radio_view_t *v)
 		power_off_due = true;
 }
 
-// Low battery warning (Settings > Power saving): a banner when the battery falls to the level, again every 5 min while
-// it stays there, with the low battery tone unless the radio core's own voltage warning has sounded (view.battery)
+// Battery alerts from the radio core (radio-features.md 5.2): each percent level the core alerts (75, 50, 25, 15, 10,
+// 5 %) shows the banner "Battery N%: charge soon" with the battery's percentage; the core sounds the beep. One banner
+// per alert (view.battery_alert_seq). The battery icon and percentage take the warning colour at or below Settings >
+// Power saving > Low battery warning (ui_screens.c)
 static void battery_tick(const radio_view_t *v)
 {
 	static char text[UI_BANNER_TEXT];
 	uint8_t pct = ui_st.battery_pct;
-	if (ui_st.low_batt_pct == 0 || pct == 0)
+	if (ui_st.no_battery || pct == 0 || v->battery_alert_seq == batt_alert_seen)
 		return;
-	if (pct >= ui_st.low_batt_pct + 3u) {
-		batt_warned = false;	// charged again
+	batt_alert_seen = v->battery_alert_seq;
+	if (v->battery_alert == 0)
 		return;
-	}
-	if (pct > ui_st.low_batt_pct || (batt_warned && now - batt_warned_ms < 300000u))
-		return;
-	batt_warned = true;
-	batt_warned_ms = now;
 	sbuf_t b;
 	sb_init(&b, text, sizeof text);
 	sb_str(&b, TR(BATT_BANNER_BATTERY, "Battery "));
 	sb_u32(&b, pct, 1);
 	sb_str(&b, TR(BATT_PART_CHARGE_SOON, "%: charge soon"));
 	banner(UI_BANNER_INFO, true, 0, text, NULL);
-	if (v->battery == RADIO_BATT_OK)
-		ui_svc_beep(UI_BEEP_BATTERY_LOW);
 }
 
 #if CONFIG_DMR

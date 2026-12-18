@@ -18,6 +18,11 @@ typedef enum { BATT_EV_NONE, BATT_EV_LOW, BATT_EV_CRITICAL } batt_event_t;
 #define BATT_LOW_REPEAT_MS	120000	// warning again while low
 #define BATT_CRIT_REPEAT_MS	30000	// ... and while critical
 #define BATT_DIM_PCT		30	// backlight cap while the battery is low or critical
+// Percent alerts (radio-features.md 5.2): the battery percentage's levels, highest first. Each alerts once as the
+// battery falls through it on one discharge; the percentage is the board's (drivers/power/battery.h)
+#define BATT_ALERT_LEVELS	6
+#define BATT_ALERT_HYST_PCT	3	// a level is armed again only after the battery rose this far above it
+extern const uint8_t batt_alert_levels[BATT_ALERT_LEVELS];	// 75, 50, 25, 15, 10, 5
 
 typedef struct {
 	uint8_t level;		// batt_level_t
@@ -25,12 +30,18 @@ typedef struct {
 	uint16_t mv;		// last reading
 	uint32_t warned_ms;	// last warning, 0 = none at this level
 	uint32_t critical_ms;	// when the level became critical, 0 = not critical
+	int8_t pct_armed;	// index in batt_alert_levels of the next level that may alert, BATT_ALERT_LEVELS = none, -1 = no reading yet
 } batt_t;
 
 void batt_init(batt_t *b);
 // One reading (mV, 0 = none: ignored). low_mv / crit_mv from the board, 0 = that warning off. Returns a warning to
 // sound now (a new level, or the repeat interval elapsed)
 batt_event_t batt_update(batt_t *b, uint16_t mv, uint16_t low_mv, uint16_t crit_mv, uint32_t now_ms);
+// One battery percentage reading (1..100; 0 = unknown: ignored). Returns the level to alert now (a batt_alert_levels
+// entry), 0 for none. The first reading only arms (no alert for a level the radio starts below); a fall through
+// several levels alerts once, at the lowest crossed; a level alerts again only after a rise of BATT_ALERT_HYST_PCT
+// above it (charging): one alert per level per discharge
+uint8_t batt_pct_alert(batt_t *b, uint8_t pct);
 // How long the battery has been critical (0 = not)
 uint32_t batt_critical_for(const batt_t *b, uint32_t now_ms);
 
