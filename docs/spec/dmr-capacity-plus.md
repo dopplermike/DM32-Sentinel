@@ -155,7 +155,7 @@ selected:
 | A short LC arrives | `cp_ms_slc()` with its opcode |
 | A CSBK arrives | `cp_ms_csbk()` with the slot and colour code the burst carried |
 | A Voice LC Header arrives on the rest channel | `cp_ms_grant()` with its FLCO and Full LC |
-| A burst of the followed call arrives | `cp_ms_burst()`; the audio of a slot the engine follows plays as a conventional call's does |
+| A burst of the followed call arrives | `cp_ms_burst()`; on the followed slot and colour code the burst goes on to `dmr_call.c` with `cp_lc` set, so the Voice LC Header / embedded LC (FLCO 4 or 7, FID 0x10) starts and plays as a group / private call; any other burst is consumed |
 | The receiver loses the signal | `cp_ms_lost()` |
 | Every pass of the DMR work (10-30 ms) | `cp_ms_poll()`; `CP_ACT_TUNE` retunes the receiver to that repeater's receive frequency and listens to that timeslot, which is how the radio moves with the rest channel and into a call |
 | Another channel or zone is selected, or the channel stops | `cp_ms_stop()` |
@@ -169,6 +169,55 @@ The colour-code filter is the engine's: a burst or CSBK on a colour code the rep
 entry does not name is ignored, as on a conventional DMR channel. A Capacity Plus channel
 is receive only: the radio does not register or affiliate, so the site does not know it is
 there (8).
+
+**Kind 5 dispatch contract.** The editor writes Capacity Plus channels as kind 5
+(`CODEPLUG_KIND_DMR_CP`) and systems as type 5 (`CODEPLUG_SYSTYPE_DMR_CP`); PR #32's editor
+and import already did, and the radio core's dispatch now matches it:
+
+* `codeplug_kind_trunked()` and `codeplug_kind_group()` include kind 5: it is never a scan
+  stop or a dual-watch side, and it counts to the 64 talk groups per zone.
+* `parked()` lets kind 5 run on its record's DMR mode (a `C+` channel is not parked).
+* `t3_channel()` starts the follower for kind 5 (and still for a kind 1 channel whose system
+  record is type 5); a kind 5 channel whose record does not load is unavailable, receive
+  only, and retried when the codeplug changes (`t3_kv_retry`).
+* `ui_svc_t3_channel()` reports a kind 5 channel's system with `radio_cp_usable()`, and
+  `radio_t3_name()` returns type 5 system names; `ui_menus.c` shows the system name and talk
+  target instead of the bare `C+` tag.
+* `dmr_configure()` with `cp_on`: `own_id` from the record, `rmo`, both slots, `cp_lc`,
+  `hear_all`, any colour code only when an option or entry says so (or the entry is
+  `CP_CC_ANY`), zero reply windows, and `ts` fixed at 1 so a rest/call move is not a channel
+  change that could end the call.
+* `cp_tap()` feeds every burst to `cp_ms` and returns true (consume) unless the burst is
+  voice / Voice LC Header / Terminator LC, `cpm.state == CP_STATE_CALL`, its slot is
+  `cpm.call.slot`, and its colour code matches the tuned repeater (or any colour code).
+  `dmr_call.c` treats FLCO 4/7 with FID 0x10 as voice only when `cfg.cp_lc` is set, reading
+  the group address from LC octet 5, a private 24-bit address from octets 3-5 and the source
+  from octets 7-8.
+
+**Proof (dispatch and audio isolation).** Let `T` be a burst received while `cp_on`.
+1. `T` is always applied to `cp_ms` first, in the same order as before, so the engine's state
+   machine and counters are unchanged.
+2. `cp_tap` returns false only for `T.kind in {VOICE, VOICE_LC_HEADER, TERMINATOR_LC}` and
+   `cpm.state == CP_STATE_CALL` and `slot == cpm.call.slot` and `cc_ok(T.cc)`. Therefore every
+   hunt/rest CSBK, every other talkgroup's grant and every other LSN is consumed; no
+   conventional call can start from them (`rx_lc` is not reached).
+3. For a returned burst `rx_lc` accepts only `dmr_lc_is_voice(lc)` or, with `cp_lc`, FLCO
+   4/7 + FID 0x10; `cfg.cp_lc` is set only while `cp_on`. The call's raw LC bytes stay in
+   `call_lc`, so the terminator's `memcmp` and `rmo` check match. Bounds: group address is
+   8 bits (`lc[5] <= 255`), source 16 bits (`<= 65535`); out-of-range counts cannot occur.
+4. On any followed call `cfg.ts` stays 1 while `listen.both_ts == true`, so `rf_change` in
+   `dmr_call_configure()` does not fire on a rest/call slot move (`cp_slot` changes only
+   `view.ch.timeslot`); the call is not ended by the move. PTT is refused in `t3_ptt_down()`
+   whenever `cp_on`, before any DMR keying path, and `t3_ptt_down` is called before
+   `dmr_ptt_down`.
+
+**Interaction tests.** `tests/host/radioCoreTest.c` `test_t3_cp()`: registry and dual-watch
+refusal; usable and name; kind 5 selection starts the follower; non-listed talkgroup grant
+leaves `rx_calls`/`rx_voice_bursts` unchanged; listed TG 201 grant on TS2 starts the call and
+plays slot-2 voice, while slot-1 and CC-3 voice do not increment `rx_voice_bursts`; PTT leaves
+`sim.air_count` unchanged; terminator plus 4 s hang returns to rest TS1; missing record is
+unavailable, receive only, and starts after the record is written. `cpPlugTest.c` checks kind
+5 is built, trunked and a group channel.
 
 ## 8. What is not here yet
 

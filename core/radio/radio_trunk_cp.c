@@ -8,6 +8,7 @@
 #include "codeplug/codeplug_kv.h"
 #include "codeplug/codeplug_records.h"
 #include "codeplug/codeplug_tag.h"
+#include "dmr/trunk/cp_plug.h"
 
 #if CONFIG_DMR_TRUNK
 _Static_assert(RADIO_T3_SYSTEMS == CODEPLUG_SYSTEMS_RUN, "an imported system lands where the radio runs it");
@@ -41,12 +42,24 @@ static int sys_read(uint8_t n, codeplug_system_t *h, uint8_t *v, uint16_t cap)
 	return len >= 0 && h->type == CODEPLUG_SYSTYPE_DMR_TRUNK ? len : -1;
 }
 
+bool radio_cp_usable(uint8_t n)
+{
+	cp_plug_t plug;
+	return cp_plug_load(n, &plug);
+}
+
 bool radio_t3_name(uint8_t n, char *name)
 {
 	uint8_t v[CODEPLUG_SYS_HDR];
 	codeplug_system_t h;
 	name[0] = '\0';
-	if (sys_read(n, &h, v, 0) < 0) {
+	if (n >= RADIO_T3_SYSTEMS) {
+		return false;
+	}
+	if (codeplug_system(n, &h, v, 0) < 0) {
+		return false;
+	}
+	if (h.type != CODEPLUG_SYSTYPE_DMR_TRUNK && h.type != CODEPLUG_SYSTYPE_DMR_CP) {
 		return false;
 	}
 	memcpy(name, h.name, CODEPLUG_NAME_LEN + 1);

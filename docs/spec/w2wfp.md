@@ -559,6 +559,18 @@ For every changed section, the invariant, its bounds, and the proof that the cod
    error) for `capplus`. Interaction: the protocol dropdown displays `editor.w2k.proto_capplus` and help text
    `editor.w2k.trunk_help_capplus` (present in `en.json`), and the channel-mode layer reads back type 5 through
    `encode`/`decode`.
+7. **Capacity Plus kind 5 dispatch (radio core).** Invariant: every Capacity Plus channel written by the editor as kind
+   5 (`CODEPLUG_KIND_DMR_CP`) dispatches to the follower engine, never to Tier III or `parked`, and while it runs only
+   the followed call's bursts reach the DMR call stack. Proof: `codeplug_kind_trunked()` and `codeplug_kind_group()`
+   include kind 5; `parked()` lets kind 5 through on DMR; `t3_channel()` loads the type 5 record with `cp_plug_load()`
+   and calls `cp_channel()` (missing record: `unavail`, receive only, `t3_kv_retry`); `dmr_configure()` sets `cp_lc`,
+   both slots, `hear_all`, zero reply windows and `cfg.ts = 1` while `cp_on`; `cp_tap()` consumes all bursts except
+   voice/header/terminator when `cpm.state == CP_STATE_CALL`, the burst is on `cpm.call.slot`, and its colour code
+   matches; `dmr_call.c` reads FLCO 4/7 FID 0x10 as voice only with `cfg.cp_lc`. Bounds: group address 8 bits, source
+   16 bits, private target 24 bits, all from `dmr_lc_t`/LC octets; `k` dropped bursts do not change
+   `rx_calls`/`rx_voice_bursts`. Interaction tests: `radioCoreTest.c` `test_t3_cp()` (non-listed grant, followed grant,
+   followed-slot voice, other-slot and wrong-CC voice, PTT refusal, return to rest, missing-record retry, dual-watch
+   refusal, `radio_cp_usable`/`radio_t3_name`) and `cpPlugTest.c` (kind 5 built, trunked and a group channel).
 
 ## 18. Scan lists
 

@@ -234,6 +234,12 @@ static void test_load(void)
 	}
 	check(all, "every talkgroup's address");
 
+	// Kind 5 and system type 5 are both kinds the radio registry runs as trunked (codeplug_modes.h)
+	check(codeplug_kind_built(CODEPLUG_KIND_DMR_CP) && codeplug_systype_built(CODEPLUG_SYSTYPE_DMR_CP),
+	      "kind 5 and type 5 are built");
+	check(codeplug_kind_trunked(CODEPLUG_KIND_DMR_CP), "kind 5 is a trunked channel (not a scan stop or dual watch)");
+	check(codeplug_kind_group(CODEPLUG_KIND_DMR_CP), "kind 5 counts as a talk group channel (64 per zone)");
+
 	// A Tier III record in the same slot is not a Capacity Plus one
 	uint8_t t3[CODEPLUG_SYS_HDR] = { CODEPLUG_SYSTYPE_DMR_TRUNK, CODEPLUG_SYS_TX };
 	check(codeplug_kv_set(CODEPLUG_KEY_SYSTEM + 4, t3, sizeof t3), "a Tier III record is stored");

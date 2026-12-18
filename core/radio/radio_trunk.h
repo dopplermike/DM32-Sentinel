@@ -95,7 +95,9 @@ bool radio_t3_load(uint8_t n, radio_t3_setup_t *s);
 void radio_t3_talk(const channel_t *ch, radio_t3_setup_t *s);
 // Whether system n is usable
 bool radio_t3_usable(uint8_t n);
-// System n's name (CODEPLUG_NAME_LEN + 1 bytes); false when it is absent or not a Tier III one
+// Whether Capacity Plus system n has a record this build can run
+bool radio_cp_usable(uint8_t n);
+// System n's name (CODEPLUG_NAME_LEN + 1 bytes); false when it is absent or not a Tier III or Capacity Plus one
 bool radio_t3_name(uint8_t n, char *name);
 // The fallback for trunked channel `number` on system s into out: its channel number, 0 when none (none set, the
 // channel gone, renamed or not a conventional one). The channel's own (its tag's) goes before the system's
