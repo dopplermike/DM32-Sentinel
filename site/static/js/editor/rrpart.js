@@ -61,8 +61,8 @@ export function openRrImport(api, text = "", zoneName = "RadioReference") {
 	const encRow = h("div", { class: "form-row", hidden: true }, h("label", { for: skipEnc.id }, skipEnc, " ", t("editor.rr.skip_encrypted")));
 	const zoneRow = h("div", { class: "form-row" }, h("label", {}, t("editor.rr.zone")), zoneIn);
 	const hamRow = h("div", { class: "form-row" }, h("label", { for: hamTx.id }, hamTx, " ", t("editor.rr.ham_tx")));
-	// A TMR brand page (Capacity Plus, Connect Plus, XPT): no protocol the radio follows, but its sites' carriers are
-	// DMR channels it hears, so they can come in as those
+	// A TMR brand page this radio doesn't follow (Hytera XPT, unknown brand): its sites' carriers are DMR channels it
+	// hears, so they can come in as those. Capacity Plus and Connect Plus are followed now.
 	const freqCh = h("input", { type: "checkbox", id: "rr-freqs", checked: true });
 	const freqRow = h("div", { class: "form-row", hidden: true }, h("label", { for: freqCh.id }, freqCh, " ", t("editor.rr.freqs")));
 	const preview = h("p", { class: "small" });
@@ -181,7 +181,7 @@ export function openRrImport(api, text = "", zoneName = "RadioReference") {
 				return;
 			}
 			system = sp;
-			preview.textContent = t(sp.proto === "dmrt" ? (sp.capmax ? "editor.rr.sys.found_capmax" : "editor.rr.sys.found_dmr") : sp.proto === "capplus" ? "editor.rr.sys.found_capplus"
+			preview.textContent = t(sp.proto === "dmrt" ? (sp.capmax ? "editor.rr.sys.found_capmax" : "editor.rr.sys.found_dmr") : sp.proto === "capplus" ? "editor.rr.sys.found_capplus" : sp.proto === "cnplus" ? "editor.rr.sys.found_cnplus"
 				: carriers ? "editor.rr.sys.found_brand" : "editor.rr.sys.found");
 			preview.className = "small";
 			encRow.hidden = sysBox.hidden = false;

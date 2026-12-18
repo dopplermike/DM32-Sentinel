@@ -302,8 +302,9 @@ unavailable, receive only, and starts after the record is written. `cpPlugTest.c
 * **Hytera XPT** is a different one again: the same CSBKO range is not enough to follow it,
   and nothing here reads it.
 * **Connect Plus** is a different protocol (its own control channel and CSBKO values, FID
-  `0x06`); nothing here follows it. The Codeplug Editor refuses a Connect Plus page for
-  that reason rather than importing the site as a Capacity Plus one.
+  `0x06`). It has its own receive-only beta engine, record and import (dmr-connect-plus.md);
+  nothing here follows it. The Codeplug Editor keeps the two protocols apart rather than
+  importing a Connect Plus page as a Capacity Plus one.
 
 ## Sources
 

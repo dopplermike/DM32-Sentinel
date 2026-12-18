@@ -66,11 +66,12 @@ typedef struct {
 #endif
 } channel_t;
 
-// A talk group channel: a trunked kind (P25 trunk, DMR Tier III, Capacity Plus). Conventional channels are every other
-// kind. A zone holds at most CODEPLUG_ZONE_GROUPS_MAX of these, its conventional channels the rest of its capacity
+// A talk group channel: a trunked kind (P25 trunk, DMR Tier III, Capacity Plus, Connect Plus). Conventional channels are
+// every other kind. A zone holds at most CODEPLUG_ZONE_GROUPS_MAX of these, its conventional channels the rest
 static inline bool codeplug_kind_group(uint8_t kind)
 {
-	return kind == CODEPLUG_KIND_DMR_TRUNK || kind == CODEPLUG_KIND_P25_TRUNK || kind == CODEPLUG_KIND_DMR_CP;
+	return kind == CODEPLUG_KIND_DMR_TRUNK || kind == CODEPLUG_KIND_P25_TRUNK || kind == CODEPLUG_KIND_DMR_CP ||
+	       kind == CODEPLUG_KIND_DMR_CN;
 }
 
 // channel_t.alias_tx: what the channel sends as talker alias on each timeslot (text = our radio name)

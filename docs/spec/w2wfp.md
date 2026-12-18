@@ -191,8 +191,8 @@ the radio: the firmware's P25, DMR Tier III and Capacity Plus followers do the w
   system on the channel-mode layer once no channel uses it.
 - **Limits** (the firmware's, shown in the box): P25 Phase II (TDMA) voice channels are followed and heard, never
   transmitted on (upstream's Phase 2 receive, #1711), and the
-  DM-32UV tunes VHF and UHF only; DMR is ETSI Tier III, Capacity Plus or Linked Capacity Plus (not Connect Plus, Hytera
-  XPT or a non-standard Tier III). A zone holds at most 64 talk group channels (the radio's P25 scan and follower tables
+  DM-32UV tunes VHF and UHF only; DMR is ETSI Tier III, Capacity Plus or Linked Capacity Plus, plus Connect Plus beta
+  (receive only, kind 7). Hytera XPT and a non-standard Tier III are not followed. A zone holds at most 64 talk group channels (the radio's P25 scan and follower tables
   hold 64); the rest of its 100 channels are conventional.
 
 Tests: `site/tests/w2wfp.test.mjs` (a P25 trunked system, its control channel and talkgroups through a save and a read,
@@ -414,9 +414,9 @@ brings back the old rule for firmware without Phase 2: TDMA talkgroups left out 
 every talkgroup is TDMA refused (`phase2_only`). Tested against a copy shaped like RadioReference's Regional Wireless
 Cooperative page (sid 2508, WACN BEE08: listen only whatever the system says, the firmware's blocked WACN range).
 
-**DMR trunking.** A DMR Tier III page imports as 17.3, and a Capacity Plus or Linked Capacity Plus page as 17.4. The
-manufacturers' other trunking (Connect Plus, Hytera XPT, a non-standard Tier III) is recognized and refused as a
-trunked system, as is any other non-P25 system (Motorola Type II, EDACS, LTR): the System Type decides, so a Type II
+**DMR trunking.** A DMR Tier III page imports as 17.3, a Capacity Plus or Linked Capacity Plus page as 17.4, and a
+Connect Plus page (beta, receive only) as 17.5. Hytera XPT and a non-standard Tier III are still recognized and refused as
+a trunked system, as is any other non-P25 system (Motorola Type II, EDACS, LTR): the System Type decides, so a Type II
 system with P25 voice is refused too. A brand page with sites does offer its carriers as plain DMR channels instead
 (17.3). A DMR page's talkgroups use mode `T` for TDMA: on a DMR system that is the normal two-slot voice and is not
 counted as P25 Phase II, which applies only to a P25 page.
@@ -458,8 +458,8 @@ whose type or voice names **Capacity Max** is marked (`sp.capmax`, `sp.variant =
 true` in the system record, option bit 0x2000), shown as **Capacity Max (beta)**, and always imported listen only
 (`x.tx = false`, `dmr_capmax` note), because standard Tier III registration on Capacity Max is not proven on air. It
 reuses the Tier III follower: standard FID 0 control and grants are followed, Motorola FID 0x10 control messages are
-ignored (dmr-trunking.md 1.1). Capacity Plus and Linked Capacity Plus have their own import (17.4); Connect Plus,
-Hytera XPT and a non-standard Tier III are refused (`trunk_dmr`), the page's type named.
+ignored (dmr-trunking.md 1.1). Capacity Plus and Linked Capacity Plus have their own import (17.4), and Connect Plus
+has its own receive-only beta import (17.5); Hytera XPT and a non-standard Tier III are refused (`trunk_dmr`), the page's type named.
 
 RadioReference's system page doesn't publish the network's DMRLA (model, NET and site numbers), so the system is made
 **listen only** with **Learn the system from the air** (`fields.learnSystem`) on: the radio takes the first site it
@@ -479,12 +479,23 @@ kept on the next import of the same system (by name).
 site order, and the import says how many were left out (`t3_ctrl_left`); the preview shows how many it keeps
 (`keptControls`). The result says all this (`dmr_learn`).
 
-**Brand pages.** Connect Plus, Hytera XPT and a non-standard Tier III are protocols the radio doesn't follow, so they
+**Brand pages.** Hytera XPT and a non-standard Tier III are protocols the radio doesn't follow, so they
 are refused as trunked systems (`trunk_dmr`). Their sites' carriers are ordinary DMR channels the radio hears, though:
 the dialog offers **Bring the sites' frequencies in as plain DMR channels** for a brand page that has sites, which makes
 a zone per site of receive-only DMR channels (`importSystemFreqs`). A page without sites is still refused.
 
 ### 17.4 A Capacity Plus or Linked Capacity Plus system page
+
+### 17.5 Connect Plus (beta, receive only)
+
+A Connect Plus page (System Type containing "Connect Plus") makes a kind 7/type 7 system, listen only. Its multiple site
+cards become programmed sites (site number, network ID from System ID DEC, up to 4), each site's LCN/Ctrl rows become
+the 1..15 LCN table (page channel numbers above 15 are renumbered per site; Ctrl marks kept), and `T` / `T Enc`
+talkgroups become 24-bit group contacts and receive-only kind 7 channels. `T Enc` rows are skipped by default and
+counted; zones split at 64 talkgroups / 100 channels with the normal notes. The beta engine hunts control channels
+(FID 0x06), validates SLCO 0x0A net/site, reads CSBKO 0x01/0x03, maps the grant LCN to the site frequency, follows
+calls, and skips encrypted calls while showing them as encrypted. PTT is always refused. Field layouts need a real
+capture to confirm (dmr-connect-plus.md 6).
 
 A Capacity Plus or Linked Capacity Plus page (System Type containing "Capacity Plus", not "Connect Plus") whose sites
 give carriers makes a **Capacity Plus** system (`proto` "capplus", appended to `PROTOS` in 2.0): the radio's channel-mode
@@ -585,7 +596,8 @@ For every changed section, the invariant, its bounds, and the proof that the cod
    disjoint non-empty slices of the one `<= 8`-repeater pool, `nsites <= CP_SITES = 8`, each site number in `1..15`,
    each site `first >= 1`, `nrep >= 1`, `first + nrep - 1 <= repeaters`. The encoder and `cp_plug_parse` enforce the same
    limits: `encodeBlock` filters invalid/duplicate/overlapping rows and cuts at 8 (validation reports them first),
-   `cp_plug_parse` refuses the whole record on a short list, bad number/slice, duplicate number or shared repeater. The
+   `cp_plug_parse` refuses the whole record on a short list, bad number/slice, duplicate number or shared repeater. Connect
+  Plus has its own type 7 block (`cn_plug_parse`, dmr-connect-plus.md), refused whole when short or out of range. The
    engine maps a site-local LSN though the active site only, and each neighbour byte seen in a report (high nibble
    site, low nibble rest LSN) selects a listed non-active site at pool repeater `first + local - 1` with local in
    `1..nrep`; a report is looped at most `CP_NEIGHBORS = 6` times and cleared on a successful roam, so one report

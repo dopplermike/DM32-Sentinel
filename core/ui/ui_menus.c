@@ -1497,7 +1497,7 @@ static bool sb_channel_row(sbuf_t *b, uint16_t num, const channel_t *ch)
 	bool p25 = ced_is_p25(ch);
 	// Another kind (docs/spec/channel-modes.md): its short name. A trunked channel this build runs says its talkgroup
 	if (ch->kind != CODEPLUG_KIND_NONE && !p25 &&
-	    !(CONFIG_DMR_TRUNK && (ch->kind == CODEPLUG_KIND_DMR_TRUNK || ch->kind == CODEPLUG_KIND_DMR_CP))) {
+	    !(CONFIG_DMR_TRUNK && (ch->kind == CODEPLUG_KIND_DMR_TRUNK || ch->kind == CODEPLUG_KIND_DMR_CP || ch->kind == CODEPLUG_KIND_DMR_CN))) {
 		sb_str(&wb, codeplug_kind_name(ch->kind));
 	} else
 #if CONFIG_DMR

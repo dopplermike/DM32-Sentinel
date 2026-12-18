@@ -82,8 +82,12 @@ A page whose type is **DMR Tier 3 Capacity Max** makes a **Capacity Max (beta)**
 for standard control and grants, ignores Motorola FID 0x10 control messages, and is always listen only. A real
 on-air capture is still needed to prove Capacity Max registration and any vendor messages.
 
-RadioReference's DMR **Connect Plus** systems and Hytera **XPT** are a different control channel again, and are refused
-as trunked systems with the type named. The CPS can still bring their sites' frequencies in as plain DMR channels.
+RadioReference's DMR **Connect Plus** systems (beta, receive only) import as their own kind 7/type 7 system: multiple
+site cards become programmed sites, LCN/Ctrl rows become each site's LCN table, `T` talkgroups become 24-bit
+talkgroup channels and `T Enc` rows are skipped by default. The radio hunts the control channels, follows calls and
+skips encrypted calls (shown as encrypted), and never transmits. Field layouts follow public protocol notes and need a
+real capture to confirm. Hytera **XPT** is still refused as a trunked system; the CPS can bring its sites' frequencies
+in as plain DMR channels.
 
 ## A DMR Capacity Plus site
 

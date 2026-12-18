@@ -29,6 +29,7 @@ import { NAC_ANY } from "./mode_p25.js";
 import { T3_CHANS, T3_CTRL } from "./mode_t3.js";
 import { dmrDirect, fits, protoFor, SYSTEMS_MAX, TRUNK } from "./kpg.js";
 import { CP_REPS, CP_SITES, newCpSystem } from "./mode_cp.js";
+import { CN_SITES, CN_LCNS, CN_TGS, newCnSystem } from "./mode_cn.js";
 
 // The firmware receives P25 Phase 2 (TDMA) voice on trunked systems (CONFIG_P25_PHASE2): TDMA talkgroups are imported
 export const PHASE2_RX = true;	// the default; opts.phase2Rx overrides it (false: TDMA left out, as before)
@@ -597,7 +598,8 @@ const numIn = (s) => {
 // LTR, NXDN): "other". A Type II system with P25 voice is still Type II: the type decides
 function trunkProto(type, voice) {
 	const t = `${type} ${voice}`;
-	if (/capacity\s*plus/i.test(t) && !/connect\s*plus/i.test(t)) return "capplus";
+	if (/connect\s*plus/i.test(t)) return "cnplus";
+	if (/capacity\s*plus/i.test(t)) return "capplus";
 	if (/\bDMR\b|\bxpt\b|capacity\s*(max|plus)|connect\s*plus|linked\s*capacity|tier\s*(3|iii)\b|\bTRBO\b/i.test(t)) {
 		const standard = /tier\s*(3|iii)\b|capacity\s*max/i.test(t) &&
 			!/non[- ]?standard|\bxpt\b|capacity\s*plus|connect\s*plus|linked\s*capacity/i.test(t);
@@ -865,6 +867,7 @@ export function parseRrSystem(text) {
 		variant: trunkVariant(info.type),
 		wacn: own("wacn", 5, 0xFFFFF) ?? hexIn(ids, /\bWACN\s*:?\s*([0-9A-F]{5})\b/i, 0xFFFFF),
 		sysid: own("sysid", "1,3", 0xFFF) ?? hexIn(ids, /\bSysid\s*:?\s*([0-9A-F]{1,3})\b/i, 0xFFF) ?? hexIn(info.id, /^([0-9A-F]{1,3})$/i, 0xFFF),
+		sysdec: (() => { const d = /\bDEC\s*:\s*(\d{1,4})\b/i.exec(info.id ?? ""); return d ? Number(d[1]) : null; })(),
 		// one NAC for the system's control channels: the sites' when they agree, else any
 		ccNac: nacs.size === 1 ? [...nacs][0] : nacs.size ? null : nac,
 		nacs: nacs.size, sites, talkgroups,
@@ -898,6 +901,10 @@ export function previewRrSystem(sp, opts = {}) {
 		capplus: sp.proto === "capplus",
 		repeaters: sp.proto === "capplus" ? Math.min(cpRepeaters(sp).length, CP_REPS) : 0,
 		repsLeft: sp.proto === "capplus" ? Math.max(0, cpRepeaters(sp).length - CP_REPS) : 0,
+		// Connect Plus (beta): programmed sites with LCN/control rows, 24-bit talkgroups
+		cnplus: sp.proto === "cnplus",
+		cnSites: sp.proto === "cnplus" ? Math.min(live.length, CN_SITES) : 0,
+		cnSitesLeft: sp.proto === "cnplus" ? Math.max(0, live.length - CN_SITES) : 0,
 		// about whether all of it fits the radio's settings area (an empty codeplug's): else the import says what it left out
 		// (a DMR system has no site entries: its sites are their control channels)
 		// a DMR system runs from its first T3_CHANS channels, T3_CTRL of them control channels: what the radio scans
@@ -917,6 +924,7 @@ export function previewRrSystem(sp, opts = {}) {
 // (+ sites, controls, system), notes}; throws RrError("trunk_dmr" / "trunk_other") for a system whose trunking this
 // radio doesn't follow, and RrError("phase2_only") for a P25 system whose every talkgroup is TDMA
 export function importRrSystem(m, sp, opts = {}) {
+	if (sp.proto === "cnplus") return importCnSystem(m, sp, opts);
 	if (sp.proto === "dmrt") return importDmrSystem(m, sp, opts);
 	if (sp.proto === "p25") return importP25System(m, sp, opts);
 	if (sp.proto === "capplus") return importCpSystem(m, sp, opts);
@@ -1271,7 +1279,69 @@ function importCpSystem(m, sp, opts) {
 	};
 }
 
-// A TMR brand page's sites' frequencies, as plain DMR channels: the radio can't track the protocol, but it hears
+// A RadioReference Connect Plus page (beta, sid 7720 layout): multiple site cards with LCN/Ctrl rows, a 24-bit group
+// address for each T / T Enc talkgroup, encrypted rows (T Enc) skipped by default. Sites become programmed Connect
+// Plus sites (up to CN_SITES), each with up to CN_LCNS ordered LCN rows; control rows keep the Ctrl mark. The 24-bit
+// talkgroups become kind 7 channels, split at the zone limits (64 talkgroups / 100 channels). No transmit is ever set.
+function importCnSystem(m, sp, opts) {
+	const name = systemName(sp.name || "RR Con+", "RR Con+");
+	const o = { skipDeprecated: true, skipEncrypted: true, zones: true, zoneName: name, mergeZones: true, ...opts };
+	const notes = new Map();
+	const note = (code, n = 1) => notes.set(code, (notes.get(code) ?? 0) + n);
+	m.w2systems ??= [];
+	m.systems ??= [];
+	const live = sp.sites.filter((s) => s.freqs.length);
+	if (!live.length) throw new RrError("empty", { notes: [] });
+	const same = (s) => s.proto === "cnplus" && s.trunk && m.systems.includes(s.trunk) && s.name === name;
+	let k = m.w2systems.findIndex(same);
+	if (k < 0) {
+		if (m.w2systems.length >= SYSTEMS_MAX || m.systems.length >= MODE_LIMITS.systems) throw new RrError("too_many_systems");
+		const x = newSystem(m, TRUNK.cnplus.type, name);
+		x.tx = false;
+		m.systems.push(x);
+		numberAll(m);
+		m.w2systems.push({ name, proto: "cnplus", squelch: null, tot: null, bw: null, rxList: null, trunk: x });
+		k = m.w2systems.length - 1;
+	} else note("updated");
+	const x = m.w2systems[k].trunk;
+	const net = Math.max(1, Math.min(4095, sp.sysdec ?? sp.sysid ?? 1));
+	const sites = [];
+	let left = live.length > CN_SITES ? live.length - CN_SITES : 0;
+	for (let i = 0; i < live.length && sites.length < CN_SITES; i++) {
+		const s = live[i];
+		const no = Number.isInteger(s.site) && s.site >= 1 && s.site <= 250 ? s.site : i + 1;
+		const lcns = [];
+		for (const f of s.freqs.slice(0, CN_LCNS)) lcns.push({ lcn: lcns.length + 1, ctrl: !!f.ctl, hz: f.hz });
+		if (!lcns.length) { left++; continue; }
+		if (!lcns.some((r) => r.ctrl)) lcns[0].ctrl = true;
+		sites.push({ site: no, net, cc: sp.colorCode ?? null, lcns });
+		if (s.freqs.length > CN_LCNS) note("cn_lcns_left", s.freqs.length - CN_LCNS);
+	}
+	if (left) note("cn_sites_left", left);
+	x.fields = { ...newCnSystem(), ...(x.fields ?? {}), sites };
+	x.tx = false;
+	let tg = { channels: 0, zones: 0, contacts: 0, made: [], fresh: [] };
+	if (sp.talkgroups) {
+		try {
+			tg = importTalkgroups(m, sp.talkgroups, { ...o, trunk: k, deferZones: true, contactMode: "dmr", maxId: 0xFFFFFF }, note);
+		} catch (e) {
+			if (!(e instanceof RrError)) throw e;
+		}
+	}
+	if (!tg.made.length) note("cn_no_tgs");
+	if (tg.made.length > 64) note("zone_groups_split");
+	const zones = tg.made.length ? makeZones(m, tg.made, o, note) : 0;
+	syncModes(m);
+	numberAll(m);
+	note("cn_follow");
+	if (sites.length) note("cn_sites", sites.length);
+	return {
+		counts: { channels: tg.channels, zones, contacts: tg.contacts, sites: sites.length, controls: sites.reduce((n, s) => n + s.lcns.filter((r) => r.ctrl).length, 0), system: m.w2systems[k].name },
+		notes: [...notes].map(([code, n]) => ({ code, n })),
+	};
+}
+
+// A TMR brand page's sites' frequencies, as plain DMR channels: the radio can't follow the protocol, but it hears
 // the carriers. One zone per site, numbered channels where a site has several
 function importSystemFreqs(m, sp, opts = {}) {
 	const o = { zones: true, hamTx: false, skipDeprecated: false, zoneName: systemName(sp.name, "RR DMR"), ...opts };

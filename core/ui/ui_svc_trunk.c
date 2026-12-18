@@ -20,6 +20,12 @@ int ui_svc_t3_channel(uint16_t num, const channel_t *ch, bool *usable)
 		}
 		return ch->system;
 	}
+	if (ch->kind == CODEPLUG_KIND_DMR_CN) {
+		if (usable != NULL) {
+			*usable = radio_cn_usable(ch->system);
+		}
+		return ch->system;
+	}
 	if (ch->kind != CODEPLUG_KIND_DMR_TRUNK) {
 		return -1;
 	}

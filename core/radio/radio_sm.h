@@ -713,6 +713,9 @@ typedef struct {
 	bool cp_on;
 	uint8_t cp_sys;		// the system record it runs
 	uint8_t cp_slot;		// the timeslot of the last burst (0 = either)
+	bool cn_on;			// Connect Plus receive-only follower (beta)
+	uint8_t cn_sys;		// the system record it runs
+	uint8_t cn_slot;		// the timeslot of the last burst (0 = either)
 	uint32_t cp_slc_n;	// the stack's short LC count handed to the engine
 #endif
 #if CONFIG_DMR_ROAMING

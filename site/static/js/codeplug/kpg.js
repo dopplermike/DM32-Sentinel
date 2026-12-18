@@ -21,20 +21,20 @@ import { decodeArea, getValue, setValue, deleteValue, dedupe, putArea } from "./
 
 export const KEY_SYSTEMS = 0x8008, KEY_SYSMAP = 0x8009, KEY_LINKS = 0x800A, KEY_SCANLISTS = 0x800B, KEY_BW = 0x800E;
 // Stored as the index: a new protocol goes at the end
-export const PROTOS = ["fm", "dmr", "nxdn", "p25", "p25t", "dmrt", "mixed", "capplus"];
+export const PROTOS = ["fm", "dmr", "nxdn", "p25", "p25t", "dmrt", "mixed", "capplus", "cnplus"];
 // The trunked protocols: the channel kind of their talk groups and the type of the system behind them (modes.js)
-export const TRUNK = { p25t: { kind: 3, type: 3 }, dmrt: { kind: 1, type: 1 }, capplus: { kind: 5, type: 5 } };
+export const TRUNK = { p25t: { kind: 3, type: 3 }, dmrt: { kind: 1, type: 1 }, capplus: { kind: 5, type: 5 }, cnplus: { kind: 7, type: 7 } };
 // The protocols whose system may stand for a channel-mode system (s.trunk): the trunked ones, and NXDN, whose system
 // holds the radio ID its channels send (w2wfp.md 10)
-export const LINKED = { p25t: { kind: 3, type: 3 }, dmrt: { kind: 1, type: 1 }, capplus: { kind: 5, type: 5 }, nxdn: { kind: 4, type: 4 } };
+export const LINKED = { p25t: { kind: 3, type: 3 }, dmrt: { kind: 1, type: 1 }, capplus: { kind: 5, type: 5 }, cnplus: { kind: 7, type: 7 }, nxdn: { kind: 4, type: 4 } };
 // The channel modes a system of each protocol holds, as the channel form names them ("fm", "dmr", "k<kind>"): every
 // system takes analog channels too, and a mixed one every conventional mode (a county's table of DMR, NXDN and P25)
 export const ALLOWED = { fm: ["fm"], dmr: ["dmr", "fm"], nxdn: ["k4", "fm"], p25: ["k2", "fm"], p25t: ["k3", "fm"], dmrt: ["k1", "fm"],
-	capplus: ["k5", "fm"], mixed: ["fm", "dmr", "k4", "k2"] };
+	capplus: ["k5", "fm"], cnplus: ["k7", "fm"], mixed: ["fm", "dmr", "k4", "k2"] };
 export const modeKey = (c) => (c.kind ? `k${c.kind}` : c.mode);
 export const fits = (s, c) => !s || (ALLOWED[s.proto] ?? []).includes(modeKey(c));
 // The protocol a channel of this mode belongs to on its own
-export const protoFor = (c) => ({ k4: "nxdn", k2: "p25", k3: "p25t", k1: "dmrt", k5: "capplus" })[modeKey(c)] ?? (c.mode === "dmr" ? "dmr" : "fm");
+export const protoFor = (c) => ({ k4: "nxdn", k2: "p25", k3: "p25t", k1: "dmrt", k5: "capplus", k7: "cnplus" })[modeKey(c)] ?? (c.mode === "dmr" ? "dmr" : "fm");
 // DMR conventional's two tiers on the one engine (docs/spec/w2wfp.md 56): Tier I is direct mode (RX and TX are one
 // frequency, or Force Direct Mode is on); a separate TX frequency without Force Direct Mode is a Tier II repeater.
 // The rule is the firmware's dmr_configure(): cfg.rmo = tx_hz != 0 && rx_hz != tx_hz && !dmo (radio_sm.c).

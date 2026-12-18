@@ -12,6 +12,7 @@ import { p25Kind, p25TrunkKind, p25System } from "./mode_p25.js";
 import { aesKind, aesSystem } from "./mode_aes.js";
 import { nxdnKind, nxdnSystem } from "./mode_nxdn.js";
 import { cpKind, cpSystem } from "./mode_cp.js";
+import { cnKind, cnSystem } from "./mode_cn.js";
 
 // id, the C token, the short name the radio shows, the feature that runs it, its module
 export const KINDS = [
@@ -21,6 +22,7 @@ export const KINDS = [
 	{ id: 4, token: "NXDN", short: "NXDN", feature: "NXDN", module: nxdnKind },
 	{ id: 5, token: "DMR_CP", short: "C+", feature: "DMR_TRUNK", module: cpKind },
 	{ id: 6, token: "DMR_AES", short: "AES", feature: "DMR_AES", module: aesKind },
+	{ id: 7, token: "DMR_CN", short: "Con+", feature: "DMR_TRUNK", module: cnKind },
 ];
 
 export const SYSTEM_TYPES = [
@@ -29,6 +31,7 @@ export const SYSTEM_TYPES = [
 	{ id: 4, token: "NXDN", short: "NXDN", feature: "NXDN", module: nxdnSystem },
 	{ id: 5, token: "DMR_CP", short: "C+", feature: "DMR_TRUNK", module: cpSystem },
 	{ id: 6, token: "DMR_AES", short: "AES", feature: "DMR_AES", module: aesSystem },
+	{ id: 7, token: "DMR_CN", short: "Con+", feature: "DMR_TRUNK", module: cnSystem },
 ];
 
 export const kindRow = (id) => KINDS.find((k) => k.id === id) ?? null;

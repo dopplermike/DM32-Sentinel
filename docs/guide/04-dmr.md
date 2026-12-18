@@ -142,7 +142,10 @@ its rest channel is lost or weak and the neighbour report names one. Capacity Pl
 address above 255 cannot be followed; the CPS says so on the **Problems** tab rather than quietly keeping the wrong
 group.
 
-Connect Plus and Hytera XPT are not followed. One-step import for DMR Tier III systems is the next goal on
+Connect Plus has its own receive-only beta mode: paste its RadioReference page (multiple site cards, LCN/Ctrl rows,
+`T` and `T Enc` talkgroups) and the radio hunts its control channels, follows calls and skips encrypted ones (shown as
+encrypted). It never transmits. Field layouts need a real capture to confirm. Hytera XPT is not followed. One-step
+import for DMR Tier III systems is the next goal on
 [Ko-fi](https://ko-fi.com/w2wfp).
 
 ## FRS and GMRS are FM only

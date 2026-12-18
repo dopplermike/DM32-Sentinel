@@ -21,16 +21,16 @@ import { systemDialog } from "./modesview.js";
 import { powerOptions } from "./views.js";
 import { openRrImport } from "./rrpart.js";
 
-const KIND = { nxdn: 4, p25: 2, p25t: 3, dmrt: 1, capplus: 5 };
-const LETTER = { fm: "A", dmr: "D", nxdn: "N", p25: "P", p25t: "PT", dmrt: "DT", capplus: "CP", mixed: "M" };
-const SHORT = { fm: "FM", dmr: "DMR", nxdn: "NXDN", p25: "P25", p25t: "P25 TRK", dmrt: "DMR TRK", capplus: "CP", mixed: "MIXED" };
+const KIND = { nxdn: 4, p25: 2, p25t: 3, dmrt: 1, capplus: 5, cnplus: 7 };
+const LETTER = { fm: "A", dmr: "D", nxdn: "N", p25: "P", p25t: "PT", dmrt: "DT", capplus: "CP", cnplus: "CN", mixed: "M" };
+const SHORT = { fm: "FM", dmr: "DMR", nxdn: "NXDN", p25: "P25", p25t: "P25 TRK", dmrt: "DMR TRK", capplus: "CP", cnplus: "CON+", mixed: "MIXED" };
 // The highest talkgroup a trunked protocol calls
-const TG_MAX = { p25t: 0xFFFF, dmrt: 0xFFFFFF, capplus: 255 };
+const TG_MAX = { p25t: 0xFFFF, dmrt: 0xFFFFFF, capplus: 255, cnplus: 0xFFFFFF };
 const sel = { sys: 0, per: null, zone: 0, entry: 0 };
 
 const personalities = (m, i) => m.channels.filter((c) => c.w2sys === i && !c.w2link);
 const mhz = (hz) => (hz ? (hz / 1e6).toFixed(6) : "");
-const protoOf = (c) => (c.kind === 4 ? "nxdn" : c.kind === 2 ? "p25" : c.kind === 3 ? "p25t" : c.kind === 1 ? "dmrt" : c.kind === 5 ? "capplus" : c.mode);
+const protoOf = (c) => (c.kind === 4 ? "nxdn" : c.kind === 2 ? "p25" : c.kind === 3 ? "p25t" : c.kind === 1 ? "dmrt" : c.kind === 5 ? "capplus" : c.kind === 7 ? "cnplus" : c.mode);
 // Transmit allowed: a channel of a kind keeps it in its tag (its record is the receive-only stand-in)
 const txOk = (c) => (c.kind ? !!c.tagTx : !c.rxOnly);
 const powerText = (t, c) => powerOptions(t, c.power).find(([n]) => n === c.power)?.[1] ?? String(c.power);
@@ -294,7 +294,7 @@ export function personalityTab(ctx) {
 	}
 	// Simple mode's talkgroup / group ID line for every channel of the system at once (each channel keeps the setting)
 	let showTg = null;
-	if (["dmr", "nxdn", "p25", "p25t", "dmrt", "capplus", "mixed"].includes(s.proto)) {
+	if (["dmr", "nxdn", "p25", "p25t", "dmrt", "capplus", "cnplus", "mixed"].includes(s.proto)) {
 		const mine = personalities(m, sel.sys);
 		showTg = h("input", { type: "checkbox", id: "w2-showtg" });
 		showTg.checked = mine.length ? mine.some((c) => !c.hideTg) : s.proto !== "nxdn";
@@ -403,9 +403,13 @@ function trunkBox(ctx, s, edit) {
 	const rows = [];
 	const row = (label, el) => h("div", { class: "form-row" }, h("label", {}, label), el);
 	if (mod?.identity) rows.push(row(t("editor.w2k.trunk_identity"), h("input", { type: "text", value: mod.identity(tr.fields), disabled: true })));
-	if (s.proto === "capplus") {
-		// Capacity Plus has no control channel: the pool of repeaters is its whole site description
-		rows.push(row(t("editor.w2k.trunk_reps"), h("input", { type: "text", value: t("editor.w2k.trunk_rep_count", { n: tr.fields?.repeaters?.length ?? 0 }), disabled: true })));
+	if (s.proto === "capplus" || s.proto === "cnplus") {
+		// Capacity Plus has no control channel: the pool of repeaters is its whole site description.
+		// Connect Plus is beta and receive only: sites with LCN/Ctrl rows are its description.
+		if (s.proto === "cnplus") {
+			const ns = tr.fields?.sites?.length ?? 0;
+			rows.push(row(t("editor.cn.sites"), h("input", { type: "text", value: t("editor.w2k.trunk_cn_sites", { n: ns }), disabled: true })));
+		} else rows.push(row(t("editor.w2k.trunk_reps"), h("input", { type: "text", value: t("editor.w2k.trunk_rep_count", { n: tr.fields?.repeaters?.length ?? 0 }), disabled: true })));
 	} else if (s.proto === "p25t") {
 		// the control channels as one list of frequencies: the first site's, the rest as they are
 		const freqs = ctl.filter((e) => e.cls === 0).map((e) => (e.rxHz / 1e6).toFixed(5).replace(/0+$/, "").replace(/\.$/, "")).join(", ");
@@ -433,7 +437,7 @@ function trunkBox(ctx, s, edit) {
 	} else {
 		rows.push(row(t("editor.w2k.trunk_ctl"), h("input", { type: "text", value: t("editor.w2k.trunk_ctl_count", { n: ctl.length }), disabled: true })));
 	}
-	if (!ctl.length && s.proto !== "capplus") rows.push(h("p", { class: "small w2-err" }, t("editor.w2k.trunk_no_ctl")));
+	if (!ctl.length && s.proto !== "capplus" && s.proto !== "cnplus") rows.push(h("p", { class: "small w2-err" }, t("editor.w2k.trunk_no_ctl")));
 	const listen = h("input", { type: "checkbox", id: "w2-listen" });
 	const restricted = !!mod?.noTx?.(tr.fields);
 	listen.checked = !tr.tx || restricted;

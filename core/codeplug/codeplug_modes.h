@@ -38,7 +38,8 @@ bool radio_nxdn_fits(void);
 	X(3, P25_TRUNK, "P25T", CONFIG_P25_TRUNK && CODEPLUG_RUNS_P25)	/* P25 trunked, receive only (radio_p25.c) */ \
 	X(4, NXDN, "NXDN", CODEPLUG_RUNS_NXDN)	/* NXDN conventional: the radio core runs it (core/radio/radio_nxdn.c) */ \
 	X(5, DMR_CP, "C+", CONFIG_DMR_TRUNK)	/* a Capacity Plus system's channel: the follower engine (dmr-capacity-plus.md) */ \
-	X(6, DMR_AES, "AES", CONFIG_DMR_AES)	/* W2WFP: upstream numbers this 5; 5 is Capacity Plus here */
+	X(6, DMR_AES, "AES", CONFIG_DMR_AES)	/* W2WFP: upstream numbers this 5; 5 is Capacity Plus here */ \
+	X(7, DMR_CN, "Con+", CONFIG_DMR_TRUNK)	/* a Connect Plus channel: receive-only beta follower (dmr-connect-plus.md) */
 
 // System types: the first byte of a system record
 #define CODEPLUG_SYSTEM_TYPES(X) \
@@ -46,7 +47,8 @@ bool radio_nxdn_fits(void);
 	X(3, P25_TRUNK, "P25T", CONFIG_P25_TRUNK)	/* a P25 trunked system (2 is reserved for a P25 conventional one) */ \
 	X(4, NXDN, "NXDN", CODEPLUG_RUNS_NXDN) /* NXDN conventional identity and traffic keys */ \
 	X(5, DMR_CP, "C+", CONFIG_DMR_TRUNK)		/* a Capacity Plus system: no TSCC, a rest channel (dmr-capacity-plus.md) */ \
-	X(6, DMR_AES, "AES", CONFIG_DMR_AES)	/* W2WFP: upstream numbers this 5 */
+	X(6, DMR_AES, "AES", CONFIG_DMR_AES)	/* W2WFP: upstream numbers this 5 */ \
+	X(7, DMR_CN, "Con+", CONFIG_DMR_TRUNK)	/* a Connect Plus system: receive-only beta control-channel follower */
 
 // A test (or a build that adds a mode out of tree) may append rows of its own, defined before this header
 #ifndef CODEPLUG_KINDS_EXTRA
@@ -86,7 +88,8 @@ static inline bool codeplug_kind_built(uint8_t kind)
 // scan stop or a dual watch channel
 static inline bool codeplug_kind_trunked(uint8_t kind)
 {
-	return kind == CODEPLUG_KIND_DMR_TRUNK || kind == CODEPLUG_KIND_P25_TRUNK || kind == CODEPLUG_KIND_DMR_CP;
+	return kind == CODEPLUG_KIND_DMR_TRUNK || kind == CODEPLUG_KIND_P25_TRUNK || kind == CODEPLUG_KIND_DMR_CP ||
+	       kind == CODEPLUG_KIND_DMR_CN;
 }
 
 static inline bool codeplug_systype_built(uint8_t type)
