@@ -51,8 +51,7 @@ bool radio_cp_usable(uint8_t n)
 
 bool radio_cn_usable(uint8_t n)
 {
-	cn_plug_t plug;
-	return cn_plug_load(n, &plug);
+	return cn_plug_usable(n);
 }
 
 bool radio_t3_name(uint8_t n, char *name)

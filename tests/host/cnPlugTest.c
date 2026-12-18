@@ -133,6 +133,8 @@ int main(void)
 	len = record(v, CODEPLUG_SYSTYPE_DMR_CN, CODEPLUG_SYS_TX, "Harbor Con+", b, blen);
 	check(codeplug_kv_set(CODEPLUG_KEY_SYSTEM + 2, v, (uint16_t)len), "system record stored");
 	check(cn_plug_load(2, &p), "system load reads it back");
+	check(cn_plug_usable(2), "usable check reads the same record");
+	check(!cn_plug_usable(CODEPLUG_SYSTEMS_RUN), "usable check past radio limit refused");
 	check(!p.listen_only, "TX flag read");
 	eq_int(p.cfg.nsites, 2, "loaded sites");
 	check(!cn_plug_load(CODEPLUG_SYSTEMS_RUN, &p), "system past radio limit refused");

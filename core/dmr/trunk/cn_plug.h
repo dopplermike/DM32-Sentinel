@@ -36,8 +36,11 @@ typedef struct {
 } cn_plug_t;
 
 #if CONFIG_DMR_TRUNK
+bool cn_plug_check(const codeplug_system_t *h, const uint8_t *block, int len);
 bool cn_plug_parse(const codeplug_system_t *h, const uint8_t *block, int len, cn_plug_t *out);
 bool cn_plug_load(uint8_t n, cn_plug_t *out);
+// Whether system n has a valid record for this build, without a decoded copy (small stack for the UI check)
+bool cn_plug_usable(uint8_t n);
 void cn_plug_cfg(const cn_plug_t *p, uint32_t radio_id, bool monitor, int16_t leave_dbm, cn_cfg_t *out);
 #endif
 
