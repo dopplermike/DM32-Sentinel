@@ -2138,7 +2138,7 @@ run-t3pdu: t3PduTest
 TESTS   += t3MsTest
 # Tier III systems from the codeplug (core/radio/radio_trunk_cp.c) and DL_CMD_CPKV, on a simulated flash
 T3CP    := t3CodeplugTest.c $(CORE)/radio/radio_trunk.c $(CORE)/radio/radio_trunk_cp.c $(CORE)/codeplug/codeplug_records.c \
-	   $(CORE)/debuglink/debuglink_cpkv.c $(CPEDIT)
+	   $(CORE)/dmr/trunk/cp_plug.c $(CORE)/debuglink/debuglink_cpkv.c $(CPEDIT)
 TESTS   += t3CodeplugTest
 
 t3CodeplugTest: $(T3CP) $(wildcard $(CORE)/codeplug/*.h $(CORE)/radio/radio_trunk.h $(CORE)/debuglink/*.h sim/sim_flash.h)
