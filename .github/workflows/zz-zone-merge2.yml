@@ -15,13 +15,14 @@ jobs:
         run: |
           if grep -q "gfx_height() <= 64" core/ui/ui_menus.c; then echo already-merged; exit 0; fi
           python3 - <<'PY'
-          import re, base64
+          import base64
           s = open('.github/workflows/zz-zone-merge.yml').read()
-          b = re.search(r"echo '([A-Za-z0-9+/=]+)' \\| base64 -d", s).group(1)
+          p = s.split("echo '", 1)[1]
+          b = p.split("'", 1)[0]
           data = base64.b64decode(b).replace(b"|- Zone |", b"-| Zone |")
           open('/tmp/fix.patch', 'wb').write(data)
           PY
-          git apply /tmp/fix.patch || { echo "::error::apply failed"; exit 1; }
+          out=$(git apply /tmp/fix.patch 2>&1) || { echo "::error::apply failed: $out"; exit 1; }
           git config user.name "W2WFP"
           git config user.email "w2wfp@petersongrp.org"
           git add -A
