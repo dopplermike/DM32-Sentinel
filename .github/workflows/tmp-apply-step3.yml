@@ -1,6 +1,5 @@
 name: tmp-apply-step3
-on:
-  workflow_dispatch:
+on: push
 jobs:
   apply:
     runs-on: ubuntu-latest
