@@ -18,6 +18,17 @@ class Dependencies(unittest.TestCase):
 		deps = repo.dependencies('$(error CONFIG_APRS=y needs CONFIG_APRS_AFSK=y (with FM) or CONFIG_APRS_DMR=y (with DMR))')
 		self.assertEqual(deps["APRS"], {"all": [], "any": ["APRS_AFSK", "APRS_DMR"]})
 
+	def test_amateur_keeps_nxdn_scrambler_and_encryption_off(self):
+		# NXDN Scrambler is a voice privacy feature, not encryption; amateur variants still turn encryption off
+		variants = {v["id"]: v for v in repo.variants()}
+		off = {o["name"] for o in variants["amateur"]["off"]}
+		self.assertIn("DMR_PRIVACY", off)
+		self.assertIn("DMR_AES", off)
+		self.assertNotIn("NXDN_SCRAMBLER", off)
+		feats = {f["name"]: f for f in repo.features()}
+		self.assertEqual(feats["NXDN_SCRAMBLER"]["default"], "$(CONFIG_NXDN)")
+		self.assertEqual(feats["NXDN_SCRAMBLER"]["needs"]["all"], ["NXDN"])
+
 	def test_no_group_needs_itself_in_a_cycle(self):
 		# the chooser draws a feature under the one it needs; a cycle left a whole branch out of the list (#723)
 		feats = {f["name"]: f for f in repo.features()}

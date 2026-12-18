@@ -208,9 +208,9 @@ the per-zone values, so write the codeplug again from the editor after you do.
 The NXDN Scrambler is a 15-bit algorithm with 32,767 possible keys. The NXDN standard defines it for voice and
 data calls, but RadioFoundry currently supports it for conventional voice calls only. It deters casual listening,
 but does not provide dependable security, and the receiver cannot verify who sent a scrambled call. Use scrambling
-only in licensed services that permit it. Most countries prohibit using codes or ciphers that obscure the meaning of amateur
-radio messages ([Encryption on amateur frequencies](#encryption-on-amateur-frequencies)). The Amateur firmware variant
-disables the NXDN Scrambler.
+only in licensed services that permit it. The NXDN Scrambler is a voice privacy feature, not encryption. Most countries
+prohibit using codes or ciphers that obscure the meaning of amateur radio messages
+([Encryption on amateur frequencies](#encryption-on-amateur-frequencies)).
 
 To use the NXDN scrambler:
 
