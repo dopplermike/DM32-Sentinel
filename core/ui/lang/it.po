@@ -1998,6 +1998,16 @@ msgid "PTT talk  # more  Back"
 msgstr "PTT parla  # altro  Indietro"
 
 #: core/ui/ui_menus.c
+msgctxt "ZONE_SHORT_TG"
+msgid "TG "
+msgstr "TG "
+
+#: core/ui/ui_menus.c
+msgctxt "ZONE_SHORT_CH"
+msgid "Ch "
+msgstr "Ch "
+
+#: core/ui/ui_menus.c
 msgctxt "ZONE_COUNT_GROUPS"
 msgid "Talk groups "
 msgstr "Gruppi di chiamata "
@@ -2026,16 +2036,6 @@ msgstr "Qui"
 msgctxt "ZONE_COUNT_SEP"
 msgid ", "
 msgstr ", "
-
-#: core/ui/ui_menus.c
-msgctxt "ZONE_SHORT_TG"
-msgid "TG "
-msgstr "TG "
-
-#: core/ui/ui_menus.c
-msgctxt "ZONE_SHORT_CH"
-msgid "Ch "
-msgstr "Ch "
 
 #: core/ui/ui_menus.c
 msgctxt "ZONE_TOAST_VFO_TYPE_FREQUENCY"
