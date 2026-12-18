@@ -542,6 +542,41 @@ static void test_other_fid(void)
 	CHECK(ms.state == T3_CAMPED && !t3_ms_other_fid(&ms, T, &fid), "camped: not shown");
 }
 
+// Capacity Max (T3_OPT_CAPMAX): standard Tier III control and grants are reused, the radio never transmits even
+// without T3_OPT_LISTEN_ONLY, and Motorola FID 0x10 CSBKs (opcodes 25, 33, 34) are ignored without disturbing a camp
+static void test_capmax(void)
+{
+	setup();
+	cfg.opts = T3_OPT_CAPMAX;	// deliberately no T3_OPT_LISTEN_ONLY: the marker alone is enough
+	t3_ms_t ms;
+	hunt_to_ours(&ms);
+	CHECK(ms.state == T3_CAMPED && !t3_ms_can_talk(&ms), "capmax camps but never talks");
+	CHECK(!t3_ms_request(&ms, T, TG_A, true, false), "request refused in capmax");
+	CHECK(ms.st.grants == 0, "no grant counted");
+	uint32_t foreign0 = ms.st.foreign;
+	// Motorola manufacturer CSBKs: FID 0x10 with opcodes 25 (Cap Max Aloha), 33 and 34 (channel updates)
+	for (uint8_t op = 33; op <= 34; op++) {
+		uint8_t d[T3_CSBK_BYTES] = { (uint8_t)(0x81u | 0u), 0x10, 0x12, 0x13, 0x17, 0x18, 0x1b, 0x00, 0x00, 0x07 };
+		d[0] = (uint8_t)(0x81u & 0xC0u) | (op & 0x3Fu);
+		t3_crc_append(d, T3_CRC_MASK_CSBK);
+		rx(&ms, 1, T3_DT_CSBK, CC, d);
+		CHECK(ms.state == T3_CAMPED, "FID 0x10 op %u ignored: %s", op, t3_state_name(ms.state));
+	}
+	{
+		uint8_t d[T3_CSBK_BYTES] = { 0x81, 0x10, 0x12, 0x13, 0x17, 0x18, 0x1b, 0x00, 0x00, 0x07 };
+		d[0] = (uint8_t)(0x81u & 0xC0u) | (25u & 0x3Fu);
+		t3_crc_append(d, T3_CRC_MASK_CSBK);
+		rx(&ms, 1, T3_DT_CSBK, CC, d);
+		CHECK(ms.state == T3_CAMPED, "FID 0x10 op 25 ignored: %s", t3_state_name(ms.state));
+	}
+	CHECK(ms.st.grants == 0 && ms.st.foreign == foreign0 && !t3_ms_can_talk(&ms), "no side effects");
+	// A standard FID 0 grant is still followed
+	t3_csbk_t g = grant(T3_OP_TV_GRANT, 159, 2, TG_A, 1234u);
+	send(&ms, 1, CC, &g);
+	CHECK(ms.state == T3_FOLLOW && ms.call.dst == TG_A, "standard grant followed: %s", t3_state_name(ms.state));
+	CHECK(!t3_ms_can_talk(&ms), "still listen only while following");
+}
+
 static void test_slc(void)
 {
 	setup();
@@ -1004,6 +1039,7 @@ int main(void)
 	test_slc();
 	test_other();
 	test_other_fid();
+	test_capmax();
 	test_learn();
 	test_monitor_emergency();
 	test_adjacent();

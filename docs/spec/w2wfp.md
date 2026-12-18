@@ -451,11 +451,15 @@ there; one without RX Only; a contact sheet with a duplicate; RadioReference col
 
 ### 17.3 A DMR Tier III system page
 
-A DMR Tier III page (System Type "DMR Tier 3", or "DMR Tier 3 Capacity Max", which is Tier III) copied whole makes a
-**DMR Trunked** system (`proto` "dmrt", the trunked system of type 1) the same way: its sites' control channels as
-`control` entries, its talkgroups as group contacts and receive-only talkgroup channels (kind 1), a zone per category.
-Capacity Plus and Linked Capacity Plus have their own import (17.4); Connect Plus, Hytera XPT and a non-standard Tier
-III are refused (`trunk_dmr`), the page's type named.
+A DMR Tier III page (System Type "DMR Tier 3", or "DMR Tier 3 Capacity Max") copied whole makes a **DMR Trunked**
+system (`proto` "dmrt", the trunked system of type 1) the same way: its sites' control channels as `control`
+entries, its talkgroups as group contacts and receive-only talkgroup channels (kind 1), a zone per category. A page
+whose type or voice names **Capacity Max** is marked (`sp.capmax`, `sp.variant = "capmax"`, `fields.capacityMax =
+true` in the system record, option bit 0x2000), shown as **Capacity Max (beta)**, and always imported listen only
+(`x.tx = false`, `dmr_capmax` note), because standard Tier III registration on Capacity Max is not proven on air. It
+reuses the Tier III follower: standard FID 0 control and grants are followed, Motorola FID 0x10 control messages are
+ignored (dmr-trunking.md 1.1). Capacity Plus and Linked Capacity Plus have their own import (17.4); Connect Plus,
+Hytera XPT and a non-standard Tier III are refused (`trunk_dmr`), the page's type named.
 
 RadioReference's system page doesn't publish the network's DMRLA (model, NET and site numbers), so the system is made
 **listen only** with **Learn the system from the air** (`fields.learnSystem`) on: the radio takes the first site it
@@ -605,6 +609,22 @@ For every changed section, the invariant, its bounds, and the proof that the cod
    `t3_begin()`; `t3_start()` calls `cp_off()`; selecting a non-trunk channel calls `cp_off()` and `t3_off()`. Tests:
    `test_cp_scan_one_engine()` in `radioCoreTest.c` checks T3 -> CP, CP zone scan (only conventional stop visited, CP
    off, cancel back on CP), CP -> T3, and `!(cp_on && t3_on)` at each step; `test_t3_cp()` keeps the dual-watch refusal.
+
+10. **Capacity Max import, label and listen-only marker (step 4, beta).** Invariant: every imported Capacity Max
+    system has `proto = "dmrt"`, `fields.capacityMax = true`, `x.tx = false`, and option bit 0x2000 set; a standard
+    Tier III import has `capmax = false` and no marker. The CPS label contains "Capacity Max (beta)", and `systemTx`
+    writes the transmit flag off while the marker is set. Bounds are unchanged: 8 channels and 4 control channels per
+    system, 64 talk groups per zone, 100 channels per zone, 16-talkgroup/8-repeater Capacity Plus limits untouched.
+    Proof: `trunkProto` classifies the page as `dmrt` and `parseRrSystem` sets `capmax` only when `proto === "dmrt"`
+    and the type or voice matches `capacity\s*max`; `importDmrSystem` writes `capacityMax: !!sp.capmax`, forces
+    `x.tx = false` and adds `dmr_capmax` when true; `mode_t3.js` maps `capacityMax` to option bit 0x2000, `noTx`
+    returns true for it, and `channelmodes.js` `systemTx` clears the header flag; `radio_trunk_cp.c` reads only
+    `CP_OPTS | 0x1000 | 0x2000`, adds `T3_OPT_LISTEN_ONLY` for the marker, and `t3_ms.c` `may_send()` rejects both
+    bits. No Motorola decoder is added: `t3_csbk_parse` rejects FID 0x10, so opcodes 25/33/34 leave state and grants
+    unchanged. Tests: `t3CodeplugTest.c` `test_capmax` (marker kept, listen only with a transmit header flag, unknown
+    bit ignored), `t3MsTest.c` `test_capmax` (no talk/request, FID 0x10 opcodes 25/33/34 ignored, standard grant
+    followed), `w2wfp.test.mjs` (parse, preview, import marker and note, save/read round trip, update from standard to
+    Capacity Max, label and no-transmit rule). Unproven: a real on-air Capacity Max capture.
 
 ## 18. Scan lists
 

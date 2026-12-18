@@ -29,13 +29,49 @@ Everything here comes from ETSI TS 102 361-4 (the Tier III trunking protocol), T
 TS 102 361-2 (voice and generic services). Section and table numbers below are TS 102 361-4's unless marked -1 or -2.
 
 - Only the standard's PDUs and procedures, with the standard feature set ID (FID 0). A CSBK with another FID is
-  counted and ignored.
+  counted in `csbk` and ignored (the FID `0x08` absolute packet data grant of 7.7 is the one exception). A Capacity Max
+  system reuses this engine under the beta profile of 1.1.
 - Only the standard's trunking protocol, no proprietary one: FID 0 PDUs with the standard's CRC and framing. A system
   that sends its control channel with another CRC or framing fails the standard CRC checks and is never confirmed as
   a TSCC (section 9.2 checks this on recordings).
 - On a trunked system the radio transmits only the access side (section 7) and the calls it is granted.
 - Authentication only as section 7.10 gives it: with a key K, the radio answers a challenge and checks the TSCC's
   answer to its own; without one, a challenge is answered "not supported".
+
+### 1.1 Capacity Max (beta)
+
+Motorola Capacity Max is based on DMR Tier III: its control channel and talkgroup grants use the Tier III model, and
+Motorola's system planner calls it Tier III compliant. Public decoder code also names Motorola manufacturer CSBKs under
+FID `0x10`: Cap Max Aloha (opcode 25), channel update open mode (33) and channel update advantage mode (34). Public
+sources do not give a validated capture that proves their encodings, or that they are needed for receive. The radio
+therefore follows **standard FID 0 Tier III control and grants only**, and ignores FID `0x10` CSBKs safely. No
+speculative Motorola decoder is built.
+
+A Capacity Max system has the marker `T3_OPT_CAPMAX` (0x2000, [dmr-trunking-codeplug.md](dmr-trunking-codeplug.md) 1).
+It is **listen only** until a real capture proves standard Tier III registration on Capacity Max. RadioReference's
+"DMR Tier 3 Capacity Max" page imports as this system (`rr.js`): a `dmrt` system with `fields.capacityMax = true`,
+`tx = false`, standard Tier III control channel entries and talkgroup channels. The CPS labels it **Capacity Max
+(beta)** and disables transmit.
+
+**Proof (beta profile).** Let `P` be a CSBK received on a camped TSCC. `t3_csbk_parse(P)` returns true only when
+`P.fid == 0`, or for the single `fid == 0x08` PD grant case. For every `P.fid == 0x10` (opcodes 25, 33, 34 included)
+it returns false. `t3_ms_rx` then returns before `deliver`; `P` changes no grant, call, channel or state and adds no
+new counter. Standard `fid == 0` Alohas, broadcasts and grants take the unchanged Tier III path.
+
+**Proof (listen-only invariant).** Let `S` be a system record with option bit `0x2000` set.
+1. The codeplug parser copies the bit into `cfg.opts` and adds `T3_OPT_LISTEN_ONLY`; this holds whatever the
+   header's transmit flag says, so loading is idempotent (`T3_OPT_CAPMAX -> T3_OPT_CAPMAX | T3_OPT_LISTEN_ONLY`).
+2. `may_send()` requires neither `T3_OPT_LISTEN_ONLY` nor `T3_OPT_CAPMAX`, so every access transmission and
+   `t3_ms_can_talk()` are false even if a caller clears `T3_OPT_LISTEN_ONLY` in RAM.
+3. The editor's `mode_t3.js` `noTx` returns true for `capacityMax`, so `systemTx` writes the header transmit flag off;
+   a record read back has `tx = false`.
+Therefore no registration, affiliation, call request or PTT can be sent on a Capacity Max system. The option bit is one
+bit of the existing 16-bit options word; no bounds, pools, counters, talkgroup limits or channel limits change.
+
+**Needs a real capture.** A decoded off-air Capacity Max capture must confirm: (a) whether FID `0x10` Aloha/channel
+update messages are required for a standard TSCC confirm; (b) their exact field encodings; (c) the registration
+sequence on the control channel, including slot 2, before registration can be enabled; and (d) a full call setup and
+release across control and payload channels.
 
 ## 2. Modules
 
@@ -855,6 +891,8 @@ field at its widest. `radioCoreTest` runs the radio core with the engine: start,
 | Power save: the receiver off while asleep on boards without `rx_sleep_dmr` | each board's `rx_sleep` on a DMR channel |
 | The interrupted talker's side on radios that can't receive between their bursts on a split channel (6.4.15.2) | the modem's `tx_listen_split` on those boards |
 | A P_CLEAR sent while the radio is still talking on the payload channel is missed; on a slot whose carrier stays keyed (idle bursts count for TV_Inactive) the radio stays until the call ceiling | a rule for leaving a slot that carries only idle bursts after the radio's own over |
+| Capacity Max vendor FID 0x10 control messages (Cap Max Aloha, open/advantage channel updates) | a real on-air capture with valid CRC and known framing to prove their encodings and whether they are needed |
+| Capacity Max registration and transmit | a real capture proving standard Tier III registration works on Capacity Max; until then every Capacity Max system is listen only |
 
 ## 11. On the radio
 

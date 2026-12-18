@@ -132,6 +132,7 @@ export function openRrImport(api, text = "", zoneName = "RadioReference") {
 			...(!p.phase2 && sp.phase2 && p.talkgroups ? [warn("editor.rr.sys.phase2_fdma", { n: p.talkgroups })] : []),
 			...(!p.phase2 && sp.phase2 && !p.talkgroups ? [line("editor.rr.sys.phase2_label", {}, "small notice")] : []),
 			...(dmr ? [line("editor.rr.sys.dmr_learn")] : []),
+			...(p.capmax ? [line("editor.rr.sys.capmax_beta")] : []),
 			...(cp ? [line("editor.rr.sys.cp_follow", { tgs: CP_TGS })] : []),
 			...(cp && p.sites > 1 ? [line("editor.rr.sys.cp_sites", { n: Math.min(p.sites, 8), max: 8 })] : []),
 			...(cp && p.repsLeft ? [warn("editor.rr.sys.cp_reps_left", { n: p.repsLeft })] : []),
@@ -180,7 +181,7 @@ export function openRrImport(api, text = "", zoneName = "RadioReference") {
 				return;
 			}
 			system = sp;
-			preview.textContent = t(sp.proto === "dmrt" ? "editor.rr.sys.found_dmr" : sp.proto === "capplus" ? "editor.rr.sys.found_capplus"
+			preview.textContent = t(sp.proto === "dmrt" ? (sp.capmax ? "editor.rr.sys.found_capmax" : "editor.rr.sys.found_dmr") : sp.proto === "capplus" ? "editor.rr.sys.found_capplus"
 				: carriers ? "editor.rr.sys.found_brand" : "editor.rr.sys.found");
 			preview.className = "small";
 			encRow.hidden = sysBox.hidden = false;

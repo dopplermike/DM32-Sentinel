@@ -78,6 +78,10 @@ RadioReference's system page doesn't say the network's ID, the sites' color code
 system is set to **Learn the system from the air**: the radio takes the first site it hears and learns the channel
 numbers from it. That is what a scanner does; it stays listen only.
 
+A page whose type is **DMR Tier 3 Capacity Max** makes a **Capacity Max (beta)** system. It reuses the Tier III follower
+for standard control and grants, ignores Motorola FID 0x10 control messages, and is always listen only. A real
+on-air capture is still needed to prove Capacity Max registration and any vendor messages.
+
 RadioReference's DMR **Connect Plus** systems and Hytera **XPT** are a different control channel again, and are refused
 as trunked systems with the type named. The CPS can still bring their sites' frequencies in as plain DMR channels.
 

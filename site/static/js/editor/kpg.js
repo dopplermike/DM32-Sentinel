@@ -435,7 +435,9 @@ function trunkBox(ctx, s, edit) {
 	}
 	if (!ctl.length && s.proto !== "capplus") rows.push(h("p", { class: "small w2-err" }, t("editor.w2k.trunk_no_ctl")));
 	const listen = h("input", { type: "checkbox", id: "w2-listen" });
-	listen.checked = !tr.tx;
+	const restricted = !!mod?.noTx?.(tr.fields);
+	listen.checked = !tr.tx || restricted;
+	listen.disabled = restricted;
 	listen.addEventListener("change", () => edit(null, () => {
 		tr.tx = !listen.checked;
 		if (mod?.noRegField && listen.checked) tr.fields = { ...tr.fields, [mod.noRegField]: false };

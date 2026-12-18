@@ -617,7 +617,8 @@ export function trunkVariant(type) {
 	if (/capacity\s*plus/.test(t)) return "capplus";
 	if (/connect\s*plus/.test(t)) return "conplus";
 	if (/\bxpt\b/.test(t)) return "xpt";
-	if (/tier\s*(iii|3)\b|capacity\s*max/.test(t)) return "t3";
+	if (/capacity\s*max/.test(t)) return "capmax";
+	if (/tier\s*(iii|3)\b/.test(t)) return "t3";
 	if (/\bdmr\b/.test(t)) return "dmr";
 	return null;
 }
@@ -856,8 +857,10 @@ export function parseRrSystem(text) {
 		if (!(e instanceof RrError)) throw e;
 	}
 	const ccs = [...new Set(sites.flatMap((s) => s.freqs.map((f) => f.cc)).filter((v) => v != null))];
+	const proto = trunkProto(info.type, info.voice ?? "");
 	return {
-		name: info.name ?? "", location: info.location ?? "", type: info.type, proto: trunkProto(info.type, info.voice ?? ""),
+		name: info.name ?? "", location: info.location ?? "", type: info.type, proto,
+		capmax: proto === "dmrt" && /capacity\s*max/i.test(`${info.type} ${info.voice ?? ""}`),
 		phase2: /phase\s*(ii|2)\b/i.test(info.type), colorCode: ccs.length === 1 ? ccs[0] : null,
 		variant: trunkVariant(info.type),
 		wacn: own("wacn", 5, 0xFFFFF) ?? hexIn(ids, /\bWACN\s*:?\s*([0-9A-F]{5})\b/i, 0xFFFFF),
@@ -899,6 +902,7 @@ export function previewRrSystem(sp, opts = {}) {
 		// (a DMR system has no site entries: its sites are their control channels)
 		// a DMR system runs from its first T3_CHANS channels, T3_CTRL of them control channels: what the radio scans
 		t3: sp.proto === "dmrt",
+		capmax: sp.proto === "dmrt" && !!sp.capmax,
 		keptControls: sp.proto === "dmrt" ? Math.min(controls, T3_CTRL) : controls,
 		// sites whose control channels the page gives no channel number for: the radio learns them from the carrier
 		noLcn: sp.proto === "dmrt" ? live.filter((s) => s.control.length && s.freqs.filter((f) => s.control.includes(f.hz)).every((f) => f.lcn == null)).length : 0,
@@ -1064,7 +1068,11 @@ function importDmrSystem(m, sp, opts) {
 	const x = m.w2systems[k].trunk;
 	// The network is learned from the control channel; a color code the page gives is kept, else the field is only a
 	// stand-in (each channel takes any, and the TSCC's heard one is used)
-	Object.assign(x.fields, { learnSystem: true, ...(sp.colorCode != null ? { colorCode: sp.colorCode } : {}) });
+	Object.assign(x.fields, { learnSystem: true, capacityMax: !!sp.capmax, ...(sp.colorCode != null ? { colorCode: sp.colorCode } : {}) });
+	if (sp.capmax) {
+		x.tx = false;	// Capacity Max imports stay listen only until standard Tier III registration is proven on air
+		note("dmr_capmax");
+	}
 
 	// The sites' control channels, in site order, replacing those of the last import; an entry the user added that
 	// isn't a control channel stays. RadioReference gives no LCN here: the site's broadcasts teach them

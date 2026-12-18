@@ -129,7 +129,9 @@ Digital monitor calls don't teach it anything. It learns from a repeater; in dir
 
 RadioWorks can follow two kinds of trunked system, and both are made in **Mode/Channel**:
 
-* **ETSI Tier III** systems, as protocol **DMR Trunked (Tier III)**.
+* **ETSI Tier III** systems, as protocol **DMR Trunked (Tier III)**. Motorola **Capacity Max** is included as a
+  **beta** system: it uses the Tier III follower, listens only, and ignores Motorola's own FID 0x10 control messages
+  until a real capture proves them.
 * **Capacity Plus** and **Linked Capacity Plus** sites, as a system of their own kind. Paste a RadioReference page for
 the site into **Imports** and it becomes that system, with the site's repeaters and its talkgroups.
 

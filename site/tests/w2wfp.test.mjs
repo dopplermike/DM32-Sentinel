@@ -701,7 +701,7 @@ test("RadioReference system page: a single-site P25 page makes the trunked syste
 	assert.deepEqual(pv, {
 		sites: 1, controls: 2, unmarked: 0, talkgroups: 4, categories: 2, encrypted: 2, partial: 1, phase2: 0, deprecated: 0,
 		// a P25 page isn't a TMR brand's, and its control channels aren't the DMR limits'. 
-		capplus: false, repeaters: 0, repsLeft: 0, t3: false, keptControls: 2, noLcn: 0, fits: true,
+		capplus: false, repeaters: 0, repsLeft: 0, t3: false, capmax: false, keptControls: 2, noLcn: 0, fits: true,
 	});
 	assert.equal(previewRrSystem(sp, { skipEncrypted: false }).talkgroups, 6);
 
@@ -978,15 +978,18 @@ test("RadioReference system page: Phase II with Phase 2 receive: TDMA talkgroups
 test("RadioReference system page: a DMR Tier III (Capacity Max) page makes the trunked system; Connect Plus isn't followed", async () => {
 	const { parseRrSystem, previewRrSystem, importRrSystem, RrError } = await import("../static/js/codeplug/rr.js");
 	const { empty, decode, encode } = await import("../static/js/codeplug/model.js");
+	const en = JSON.parse(readFileSync(new URL("../i18n/en.json", import.meta.url), "utf8"));
 	const dmr = parseRrSystem([T("System Name:", "Harbor Net"), T("System Type:", "DMR Tier 3 Capacity Max"), T("System Voice:", "DMR"),
 		T("System ID:", "HEX: 1f DEC: 31"), T("SITE", "NAME", "COUNTY", "FREQUENCIES", ""), T("001 (1)", "Pier", "Harbor", ""),
 		"2 FREQS · 1 CONTROL", "01", "451.1125", "CTRL", "02", "452.2125",
 		"Pier talkgroups Copy", T("DEC", "MODE", "ALPHA TAG", "DESCRIPTION", "TAG"),
 		T("101", "D", "Dock", "Dock crew", "Business"), T("102", "DE", "Yard", "Yard crew", "Business")].join("\n"));
 	assert.equal(dmr.proto, "dmrt");
+	assert.equal(dmr.capmax, true, "Capacity Max is marked while reusing the Tier III engine");
+	assert.equal(dmr.variant, "capmax");
 	assert.equal(dmr.colorCode, null, "the system page gives no color code");
 	const pv = previewRrSystem(dmr, { skipEncrypted: true });
-	assert.deepEqual([pv.sites, pv.controls, pv.talkgroups, pv.phase2], [1, 1, 1, 0], "a DMR talkgroup isn't a P25 Phase II one");
+	assert.deepEqual([pv.sites, pv.controls, pv.talkgroups, pv.phase2, pv.capmax], [1, 1, 1, 0, true], "a DMR talkgroup isn't a P25 Phase II one");
 	const m = empty();
 	const r = importRrSystem(m, dmr);
 	const s = m.w2systems[0];
@@ -994,19 +997,47 @@ test("RadioReference system page: a DMR Tier III (Capacity Max) page makes the t
 	const x = s.trunk;
 	assert.ok(m.systems.includes(x) && x.type === 1);
 	assert.equal(x.tx, false, "listen only");
+	assert.equal(x.fields.capacityMax, true, "explicit Capacity Max marker in the Tier III system record");
 	assert.equal(x.fields.learnSystem, true, "the network is learned from the air: RadioReference gives no DMRLA");
 	assert.deepEqual(x.entries.map((e) => [e.cls, e.control, e.rxHz, e.chan, e.cc]), [[0, true, 451112500, 1, null]],
 		"the page's channel number is the entry's LCN; a site that gives no color code takes any");
 	assert.deepEqual(r.counts, { channels: 1, zones: 1, contacts: 1, sites: 1, controls: 1, system: "Harbor Net" });
 	assert.ok(r.notes.some((n) => n.code === "dmr_learn"));
+	assert.ok(r.notes.some((n) => n.code === "dmr_capmax"), "the import says Capacity Max is beta and listen only");
 	assert.deepEqual(m.channels.map((c) => [c.kind, c.mode, c.system === x, c.tagTx, c.contact.id]), [[1, "dmr", true, false, 101]]);
 	// a save and a read keep it
 	const d = decode(encode(m));
 	assert.equal(d.w2systems[0].proto, "dmrt");
 	assert.ok(d.w2systems[0].trunk && d.systems.includes(d.w2systems[0].trunk));
 	assert.equal(d.w2systems[0].trunk.fields.learnSystem, true);
+	assert.equal(d.w2systems[0].trunk.fields.capacityMax, true, "the Capacity Max marker round-trips");
+	assert.equal(d.w2systems[0].trunk.tx, false, "a Capacity Max record stays listen only after a read");
 	assert.deepEqual(d.w2systems[0].trunk.entries.filter((e) => e.cls === 0 && e.control).map((e) => e.rxHz), [451112500]);
 	assert.deepEqual(d.channels.map((c) => [c.kind, c.contact.id]), [[1, 101]]);
+	// Standard Tier III is not marked Capacity Max; updating it from a Capacity Max page sets the marker and listen only
+	const std = parseRrSystem([T("System Name:", "Harbor Net"), T("System Type:", "DMR Tier 3 Standard"),
+		T("System Voice:", "DMR"), T("SITE", "NAME", "COUNTY", "FREQUENCIES", ""), T("001 (1)", "Pier", "Harbor", ""),
+		"2 FREQS · 1 CONTROL", "01", "451.1125", "CTRL", "02", "452.2125"].join("\n"));
+	assert.deepEqual([std.proto, std.capmax, std.variant], ["dmrt", false, "t3"]);
+	const ms = empty();
+	const rs = importRrSystem(ms, std);
+	assert.equal(ms.w2systems[0].trunk.fields.capacityMax, false);
+	assert.ok(!rs.notes.some((n) => n.code === "dmr_capmax"));
+	const m2 = empty();
+	importRrSystem(m2, std);
+	m2.w2systems[0].trunk.tx = true;
+	importRrSystem(m2, dmr);
+	assert.equal(m2.w2systems[0].trunk.fields.capacityMax, true);
+	assert.equal(m2.w2systems[0].trunk.tx, false, "a Capacity Max update forces listen only");
+	// CPS labels and the no-transmit rule for Capacity Max; the system record writes option bit 0x2000
+	const { t3System } = await import("../static/js/codeplug/mode_t3.js");
+	const fp = t3System.newFields();
+	assert.equal(fp.capacityMax, false);
+	assert.equal(t3System.noTx({ ...fp, capacityMax: true }), true);
+	assert.equal(t3System.noTx(fp), false);
+	assert.match(t3System.identity({ ...fp, capacityMax: true }), /Capacity Max \(beta\)/);
+	assert.ok(t3System.fields().some((f) => f.key === "capacityMax" && f.label === "editor.t3.opt.capacityMax"));
+	assert.match(en["editor.t3.opt.capacityMax_help"], /FID 0x10/);
 	// the manufacturers' own trunking isn't the standard's: Connect Plus, XPT, a non-standard Tier III (Capacity Plus
 	// has its own path: mode_cp.js, the test below)
 	for (const type of ["DMR Motorola Connect Plus (TRBO)", "DMR Hytera XPT", "DMR Tier 3 Non-Standard"]) {
@@ -1998,6 +2029,38 @@ test("Capacity Plus in the System/Personality tab: protocol label, repeater coun
 	assert.equal(t("editor.w2k.talkgroup_bad", { max: 255 }), "Talkgroup ID 1 to 255");
 	const back = decode(encode(m));
 	assert.deepEqual(back.channels.map((x) => [x.kind, x.system === back.systems[0]]).at(-1), [5, true]);
+});
+
+// Capacity Max in the System/Personality tab: the beta label, listen-only box checked and locked, and help text
+test("Capacity Max in the System/Personality tab: beta label and locked listen-only box", async () => {
+	const { personalityTab } = await import("../static/js/editor/kpg.js");
+	const { parseRrSystem, importRrSystem } = await import("../static/js/codeplug/rr.js");
+	const en = JSON.parse(readFileSync(new URL("../i18n/en.json", import.meta.url), "utf8"));
+	const m = empty();
+	importRrSystem(m, parseRrSystem([T("System Name:", "Cap Max Net"), T("System Type:", "DMR Tier 3 Capacity Max"),
+		T("System Voice:", "DMR"), T("SITE", "NAME", "COUNTY", "FREQUENCIES", ""), T("001 (1)", "Pier", "Harbor", ""),
+		"1 FREQS · 1 CONTROL", "01", "451.1125", "CTRL"].join("\n")));
+	let all = [];
+	const h = (tag, attrs, ...kids) => {
+		const o = { tag, attrs: attrs ?? {}, kids: kids.flat(), style: {}, classList: { add() {}, remove() {}, toggle() {} },
+			addEventListener() {}, append() {}, appendChild() {}, setAttribute() {} };
+		all.push(o);
+		return o;
+	};
+	const t = (k, p) => {
+		let s = en[k] ?? k;
+		if (p) for (const [a, b] of Object.entries(p)) s = s.replaceAll(`{${a}}`, String(b));
+		return s;
+	};
+	const ctx = { model: m, t, h, button: (l, f, o) => h("button", { ...(o ?? {}), onclick: f }, l), change(label, fn) { fn(); },
+		openChannel() {}, refresh() { all = []; personalityTab(ctx); } };
+	personalityTab(ctx);
+	assert.ok(all.some((x) => x.tag === "input" && x.attrs.value === "tiny · NET 0 · A · Capacity Max (beta)"),
+		"the identity line labels Capacity Max beta");
+	const listen = all.find((x) => x.tag === "input" && x.attrs.id === "w2-listen");
+	assert.ok(listen && listen.attrs.type === "checkbox" && listen.disabled === true && listen.checked === true, "listen only is locked");
+	assert.ok(all.some((x) => x.kids.includes(en["editor.w2k.trunk_help_dmrt"])), "the help text names Capacity Max beta");
+	assert.equal(m.w2systems[0].trunk.tx, false, "the imported system stays listen only");
 });
 
 test("a region's system page (8 sites, 840 talkgroups, Phase 1 and 2 mixed): whole, or its categories picked", async () => {
