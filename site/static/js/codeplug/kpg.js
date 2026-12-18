@@ -35,6 +35,11 @@ export const modeKey = (c) => (c.kind ? `k${c.kind}` : c.mode);
 export const fits = (s, c) => !s || (ALLOWED[s.proto] ?? []).includes(modeKey(c));
 // The protocol a channel of this mode belongs to on its own
 export const protoFor = (c) => ({ k4: "nxdn", k2: "p25", k3: "p25t", k1: "dmrt", k5: "capplus" })[modeKey(c)] ?? (c.mode === "dmr" ? "dmr" : "fm");
+// DMR conventional's two tiers on the one engine (docs/spec/w2wfp.md 56): Tier I is direct mode (RX and TX are one
+// frequency, or Force Direct Mode is on); a separate TX frequency without Force Direct Mode is a Tier II repeater.
+// The rule is the firmware's dmr_configure(): cfg.rmo = tx_hz != 0 && rx_hz != tx_hz && !dmo (radio_sm.c).
+export const dmrDirect = (c) => !(c?.txHz && c.rxHz !== c.txHz && !c.dmo);
+export const dmrTierKey = (c) => (dmrDirect(c) ? "editor.dmr.tier1" : "editor.dmr.tier2");
 export const SYSTEMS_MAX = 64;
 const NAME_MAX = 16;
 // What a linked copy keeps of its own; the rest follows its personality

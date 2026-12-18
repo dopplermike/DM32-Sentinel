@@ -27,7 +27,7 @@ import { decodeArea, KV_ROOM } from "./kv.js";
 import { MODE_LIMITS, newSystem, setKind, syncModes } from "./channelmodes.js";
 import { NAC_ANY } from "./mode_p25.js";
 import { T3_CHANS, T3_CTRL } from "./mode_t3.js";
-import { fits, protoFor, SYSTEMS_MAX, TRUNK } from "./kpg.js";
+import { dmrDirect, fits, protoFor, SYSTEMS_MAX, TRUNK } from "./kpg.js";
 import { CP_REPS, newCpSystem } from "./mode_cp.js";
 
 // The firmware receives P25 Phase 2 (TDMA) voice on trunked systems (CONFIG_P25_PHASE2): TDMA talkgroups are imported
@@ -214,14 +214,22 @@ export function parseRrTone(s) {
 // AM is the air band's receive mode: there the channel is stored as FM and heard in AM (the frequency decides, not the
 // channel's mode), and it is receive only
 export function rrMode(s, hz = 0) {
-	const t = clean(s).toUpperCase().replace(/\s+/g, "");
-	if (t === "FM" || t === "FMW" || t === "") return { mode: "fm", kind: 0, bw: 25 };
-	if (t === "FMN" || t === "NFM") return { mode: "fm", kind: 0, bw: 12.5 };
-	if ((t === "AM" || t === "AMW") && listenBand(hz) === "air") return { mode: "fm", kind: 0, bw: 25 };
+	const raw = clean(s).toUpperCase().replace(/\s+/g, "");
+	if (raw === "FM" || raw === "FMW" || raw === "") return { mode: "fm", kind: 0, bw: 25 };
+	if (raw === "FMN" || raw === "NFM") return { mode: "fm", kind: 0, bw: 12.5 };
+	if ((raw === "AM" || raw === "AMW") && listenBand(hz) === "air") return { mode: "fm", kind: 0, bw: 25 };
+	if (raw === "P25" || raw === "P25E" || raw === "APCO25" || raw === "APCO-25") return { mode: "dmr", kind: 2 };
+	if (/^NXDN/.test(raw)) return { mode: "dmr", kind: 4, rate9600: /96/.test(raw) };
+	// DMR conventional: the pages say DMR or MOTOTRBO, and tables or CPS exports may name the tier: DMR Tier I
+	// (direct), DMR Tier II (repeater), DMR Conventional, Tier 1/2. Parentheses are ignored ("DMR Tier II (repeater)").
+	const t = clean(s).toUpperCase().replace(/[()]/g, " ").replace(/[\s_-]+/g, " ").trim();
 	if (t === "DMR" || t === "MOTOTRBO") return { mode: "dmr", kind: 0 };
-	if (t === "P25" || t === "P25E" || t === "APCO25" || t === "APCO-25") return { mode: "dmr", kind: 2 };
-	if (/^NXDN/.test(t)) return { mode: "dmr", kind: 4, rate9600: /96/.test(t) };
-	return null;
+	const m = /^(?:DMR\s+)?(?:(?:CONVENTIONAL|CONV)(?:\s+(?:TIER\s*)?(II|2|I|1))?|(?:TIER\s*)?(II|2|I|1))(?:\s+(DIRECT|REPEATER))?$/.exec(t);
+	if (!m) return null;
+	const n = m[1] ?? m[2];
+	const tier = n === "II" || n === "2" ? 2 : n === "I" || n === "1" ? 1 : 0;
+	if ((m[3] === "DIRECT" && tier === 2) || (m[3] === "REPEATER" && tier === 1)) return null;
+	return { mode: "dmr", kind: 0, ...(tier ? { tier } : {}) };
 }
 
 // A talkgroup's mode column: {tdma, enc}. Letters D (digital), T (TDMA: Phase II voice), A (analog), then E encrypted
@@ -303,7 +311,10 @@ export function importRr(m, p, opts = {}) {
 				note("bad_frequency");
 				continue;
 			}
-			const tx = mhz(r.input) || rx;
+			const md = rrMode(r.mode, rx);
+			// An explicit Tier I table row is direct mode: no repeater input, TX on RX. A Tier II/generic DMR row uses
+			// its Input as the repeater's TX frequency (no Input: simplex, direct mode).
+			const tx = md?.tier === 1 ? rx : (mhz(r.input) || rx);
 			// W2WFP (w2wfp.md 17): a frequency outside the radio's bands is no channel at all (an air band that isn't
 			// the radio's, military air, 700/800 MHz): the whole row goes, counted for the end
 			if (extRxBand(rx)) {
@@ -312,7 +323,6 @@ export function importRr(m, p, opts = {}) {
 				note("out_of_band");
 				continue;
 			}
-			const md = rrMode(r.mode, rx);
 			if (!md) {
 				note("mode_unsupported");
 				continue;
@@ -337,6 +347,14 @@ export function importRr(m, p, opts = {}) {
 				c.txTone = inp.tone ?? "";
 			} else if (md.kind === 0) {
 				c.colorCode = out.cc ?? inp.cc ?? 1;
+				if (md.mode === "dmr") {
+					if (md.tier === 1) c.dmo = true;
+					// No timeslot column on a RadioReference frequency table: a Tier II repeater channel finds its own
+					if (!dmrDirect(c)) {
+						c.tsAuto = 1;
+						note("ts_auto");
+					}
+				}
 			} else {
 				setKind(m, c, md.kind);
 				c.tagTx = !c.rxOnly;

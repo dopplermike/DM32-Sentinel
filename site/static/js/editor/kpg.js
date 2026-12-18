@@ -16,7 +16,7 @@ import { newChannel, newContact, remove, numberAll, isTalkGroupChannel, zoneTalk
 import { setKind, newSystem, syncModes } from "../codeplug/channelmodes.js";
 import { typeRow } from "../codeplug/modes.js";
 import { LIMITS } from "../codeplug/records.js";
-import { PROTOS, TRUNK, LINKED, SYSTEMS_MAX, followPersonality, fits, protoFor } from "../codeplug/kpg.js";
+import { PROTOS, TRUNK, LINKED, SYSTEMS_MAX, followPersonality, fits, protoFor, dmrTierKey } from "../codeplug/kpg.js";
 import { systemDialog } from "./modesview.js";
 import { powerOptions } from "./views.js";
 import { openRrImport } from "./rrpart.js";
@@ -311,6 +311,7 @@ export function personalityTab(ctx) {
 			frameSel ? row(t("editor.nxdn.frame_type"), frameSel) : null,
 			showTg ? h("div", { class: "form-row" }, h("label", { for: "w2-showtg" }, showTg, " ", t(s.proto === "nxdn" ? "editor.w2k.show_gid" : "editor.w2k.show_tg"))) : null),
 		nxIdIn ? h("p", { class: "small muted" }, t("editor.w2k.nxdn_id_help")) : null,
+		s.proto === "dmr" ? h("p", { class: "small muted" }, t("editor.w2k.dmr_tier_help")) : null,
 		h("p", { class: "small muted" }, t("editor.w2k.shared_help")));
 	const trunking = TRUNK[s.proto] ? trunkBox(ctx, s, edit) : null;
 
@@ -361,9 +362,10 @@ export function personalityTab(ctx) {
 		: [t("editor.w2k.no"), t("editor.w2k.personality_name"), t("editor.w2k.rx"), t("editor.w2k.tx"), t("editor.w2k.type")];
 	// a trunked system's analog channels: their frequency where a talk group shows its group
 	const isTg = (c) => trunked && c.kind === TRUNK[s.proto].kind;
+	const typeText = (c) => (protoOf(c) === "dmr" ? t(dmrTierKey(c)) : SHORT[protoOf(c)] ?? (protoOf(c) || "").toUpperCase());
 	const cells = (c, i) => trunked
 		? [String(i + 1), c.name, isTg(c) ? tgText(t, c) : mhz(c.rxHz), SHORT[protoOf(c)] ?? "?"]
-		: [String(i + 1), c.name, mhz(c.rxHz), txOk(c) ? mhz(c.txHz) : "—", (SHORT[protoOf(c)] ?? (protoOf(c) || "").toUpperCase()) + (fits(s, c) ? "" : "  ⚠")];
+		: [String(i + 1), c.name, mhz(c.rxHz), txOk(c) ? mhz(c.txHz) : "—", typeText(c) + (fits(s, c) ? "" : "  ⚠")];
 	const misfits = list.filter((c) => !fits(s, c));
 	const pers = h("div", { class: "w2-box" }, h("h4", {}, t(trunked ? "editor.w2k.tg_list" : "editor.w2k.personality_list"),
 		h("span", { class: "small muted" }, `  ${t("editor.w2k.total")} ${list.length}`)),
@@ -658,7 +660,7 @@ export function zoneChannelTab(ctx) {
 			[t("editor.w2k.trunk_ctl"), tr.entries.filter((e) => e.control && e.rxHz).map((e) => mhz(e.rxHz)).join(", ") || "—"]] : []),
 		[t("editor.w2k.power"), powerText(t, p)],
 	] : [
-		[t("editor.w2k.protocol"), t("editor.w2k.proto_" + ((TRUNK[proto] || proto === "mixed" ? protoOf(p) : proto) || "fm"))],
+		[t("editor.w2k.protocol"), protoOf(p) === "dmr" ? t(dmrTierKey(p)) : t("editor.w2k.proto_" + ((TRUNK[proto] || proto === "mixed" ? protoOf(p) : proto) || "fm"))],
 		[t("editor.w2k.rx_mhz"), mhz(p.rxHz)], [t("editor.w2k.tx_mhz"), txOk(p) ? mhz(p.txHz) : t("editor.w2k.rx_only")],
 		[t("editor.w2k.spacing"), spacingText(p)],
 		...(p.kind === 4 && p.params ? [[t("editor.w2k.ran"), `${p.params.rxRan} / ${p.params.txRan}`]] : []),

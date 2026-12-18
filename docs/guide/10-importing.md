@@ -29,7 +29,15 @@ What comes in:
 | `CC 1` | A DMR channel |
 | `RAN 5` | An NXDN channel |
 | FM, FMN, DMR, P25, NXDN48, NXDN96 | The mode and bandwidth |
+| `DMR Tier I`, `DMR Tier 1`, `DMR Tier I (direct)`, `DMR Conventional Tier I` | A **DMR Tier I (direct)** channel: TX is on RX, Force Direct Mode is on |
+| `DMR Tier II`, `DMR Tier 2`, `DMR Tier II (repeater)`, `DMR Conventional Tier II` | A **DMR Tier II (repeater)** channel when the row has an Input frequency |
+| `DMR Conventional`, `MOTOTRBO` | A conventional DMR channel: a split Input makes Tier II (repeater), no Input makes Tier I (direct) |
 | AM, and modes this radio can't use | Skipped and counted |
+
+A DMR row with no Input frequency is simplex, so it becomes **DMR Tier I (direct)**. A DMR repeater row (Input different
+from Frequency, and no Tier I label) becomes **DMR Tier II (repeater)**. RadioReference's frequency tables have no Timeslot
+column, so the importer sets a repeater channel's Timeslot to **Auto**: the radio learns the slot from the first call it
+hears. Direct channels keep their fixed slot. The import does not change contacts, RX group lists or scan settings.
 
 **Transmit:** a channel can transmit only if RadioReference tags it **Ham** and both frequencies are in a ham band (not
 420-430 MHz). Everything else comes in **receive only**.
@@ -102,7 +110,7 @@ or paste it in the **EZ Importer**.
 | Column | What goes in it |
 |---|---|
 | Name | The channel name (16 characters) |
-| Mode | FM or DMR |
+| Mode | FM or DMR (DMR Tier I and Tier II are the same conventional DMR engine) |
 | RX Frequency, TX Frequency | In MHz. TX the same as RX for simplex |
 | Color Code, Timeslot | DMR |
 | Talkgroup | The DMR talkgroup number. The contact is made if you don't have it |

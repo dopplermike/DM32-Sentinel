@@ -1683,3 +1683,83 @@ radio).
 
 Tests: `uiFlowTestModern` (no style or Standard gives Modern, Tactical still chosen), `settingsTestBright` and
 `settingsTest` (new settings take the build's theme).
+
+## 56. DMR Tier I (direct) and Tier II (repeater) conventional
+
+DMR conventional stays on the existing conventional DMR engine: a plain channel (kind 0, mode `dmr`), with no new codeplug
+kind, system type, protocol index or firmware field. The CPS names the two ways that engine runs from the same rule the
+firmware uses, and the EZ Importer accepts RadioReference conventional tables that name DMR or its Tier I/II forms.
+
+### 56.1 Names in the CPS
+
+A conventional DMR channel is **DMR Tier I (direct)** when `txHz` is absent or equals `rxHz`, or when Force Direct Mode
+(`dmo`) is on. It is **DMR Tier II (repeater)** when `txHz` is a separate frequency and Force Direct Mode is off. The
+rule is `dmrDirect(c) = !(c.txHz && c.rxHz !== c.txHz && !c.dmo)` in `site/static/js/codeplug/kpg.js`; it is the
+firmware's `cfg.rmo = ch->tx_hz != 0 && ch->rx_hz != ch->tx_hz && !ch->dmo` in `core/radio/radio_sm.c` (`dmr_configure`).
+
+| Place in the CPS | What it shows |
+|---|---|
+| System/Personality protocol list (`editor.w2k.proto_dmr`) | **DMR Tier I (direct) / Tier II (repeater)**; the General box explains the rule (`editor.w2k.dmr_tier_help`) |
+| Channel dialog (DMR group) | The channel's tier as a note, as the frequencies and Force Direct Mode change (`editor.dmr.tier1`, `editor.dmr.tier2`), with one line of help (`editor.dmr.tier1_help`, `editor.dmr.tier2_help`); Force Direct Mode has its own help (`editor.dmr.dmo_help`) |
+| Channel table Mode column | The channel's tier instead of a bare "DMR" |
+| System/Personality list Type column and Zone/Channel Personality Information Protocol row | The channel's tier |
+
+`dmrTierKey(c)` is the one function behind all four places, so the text the user reads always agrees with the engine. The
+strings live in `site/i18n/en.json`.
+
+### 56.2 RadioReference conventional and Tier I/II tables
+
+`rrMode()` in `site/static/js/codeplug/rr.js` accepts, besides `FM`/`FMN`/`P25`/`NXDN`:
+
+| Mode text (case, spaces, `_`, `-` and parentheses ignored) | Result |
+|---|---|
+| `DMR`, `MOTOTRBO`, `DMR Conventional`, `DMR Conv` | `{mode: "dmr", kind: 0}`, no fixed tier: the Input column decides (present: repeater; absent: simplex direct) |
+| `DMR Tier I`, `DMR Tier 1`, `Tier I`, `Tier 1`, optionally with `(direct)` or `Direct`, and `DMR Conventional Tier I` | `{mode: "dmr", kind: 0, tier: 1}`: direct mode, TX forced to RX, `dmo = true` |
+| `DMR Tier II`, `DMR Tier 2`, `Tier II`, `Tier 2`, optionally with `(repeater)` or `Repeater`, and `DMR Conventional Tier II` | `{mode: "dmr", kind: 0, tier: 2}`: Input is the repeater's TX frequency |
+| `DMR Tier III`, `DMR Tier 3`, or a conflicting label such as `DMR Tier I repeater` / `DMR Tier II direct` | `null`: not a conventional DMR row (Tier III stays with the trunked system reader) |
+
+For each imported DMR conventional channel, `importRr()` sets the colour code from the Tone columns as before. A table
+has no timeslot column, so a channel that runs through a repeater (`!dmrDirect(c)`) gets `tsAuto = 1` and adds the
+`ts_auto` note; a direct Tier I or simplex channel keeps `tsAuto = 0` and its fixed timeslot. One tier does not change
+how the firmware runs the channel: `dmo = true` makes the radio use RX for TX, and a split frequency without `dmo` makes it
+a repeater channel. Talkgroup tables, contacts, RX group lists, scan add/skip and the 64 talk group / 100 channel zone
+limits are unchanged.
+
+### 56.3 Invariants, bounds and proofs
+
+1. **One engine, no new stored fields.** Invariant: a DMR conventional channel remains kind 0, mode `dmr`, and the
+   protocol index stays `PROTOS[1] = "dmr"`. Proof: `dmrTierKey` and `dmrDirect` read only `rxHz`, `txHz` and `dmo`;
+   no codeplug record, key or constant is added, and `channelmodes.js` never creates a kind for DMR conventional. The
+   existing `dmo` bit, frequencies and record fields keep their ranges: TX/RX are 32-bit Hz checked by the existing band
+   rules; `dmo` is one bit; names stay within 16 characters. Thus an existing DMR channel reads back with the same bytes
+   and gets the matching name without migration.
+2. **Name agrees with the engine.** Invariant: for every conventional DMR channel `c`, the CPS displays
+   `DMR Tier I (direct)` iff the firmware will run it in direct mode, else `DMR Tier II (repeater)`. Proof:
+   `dmrDirect(c) = !(c.txHz && c.rxHz !== c.txHz && !c.dmo)` is the negation of `radio_sm.c`'s
+   `rmo = tx_hz != 0 && rx_hz != tx_hz && !dmo`; `views.js` uses `dmrTierKey` in `modeText` and in the DMR note (reading
+   the current form frequency values and `work.dmo`), and `editor/kpg.js` uses it in `typeText` and the Personality
+   Information Protocol row. The note follows the Force Direct Mode row in form order, so `sync()` has already written
+   the box's new `dmo` into `work` when it formats the note. No other display path formats a bare DMR mode.
+3. **RadioReference rows are classified within fixed bounds.** Invariant: `rrMode` returns a conventional DMR result
+   only for the finite mode spellings in 56.2, and `null` for Tier III and conflicting labels. Proof: the normalizer
+   upper-cases and collapses spaces, `_`, `-` and parentheses; the anchored regular expression accepts only
+   `DMR`/`MOTOTRBO`, `DMR Conventional`/`Conv` with optional `Tier` 1/2, or `Tier` 1/2 with optional `direct`/`repeater`,
+   and rejects a direct/repeater word that disagrees with the tier. `DMR Tier III` leaves an extra `I` and so matches no
+   branch. In `importRr`, Tier I sets `tx = rx` before the band check and `dmo = true`; every other DMR row uses
+   `mhz(Input) || rx`. The existing `m.channels.length + made.length >= LIMITS.channels` check bounds additions at 1024
+   channels; `makeZones`/`zoneRoomTake` still split zones at 100 channels and 64 talk group channels, and conventional DMR
+   channels are not talk group channels (`isTalkGroupChannel` is false for kind 0). `tsAuto` is only a value 0-3 in the
+   existing Auto timeslot key (0x8039); direct rows keep 0, repeater rows get 1.
+4. **Contacts, group lists and scan settings stay intact.** Invariant: importing DMR tables never edits existing
+   contacts, RX group lists, zones' scan membership or channel scan flags, and a channel's own contact/RX group list
+   round-trips. Proof: `importRr` only appends channels and `placeSystems` appends/finds the DMR system; it never calls
+   `remove` on contacts or lists. New channels use `newChannel` defaults (`zoneSkip=false`, `allSkip=false`,
+   `groupScan=false`, `rxList=null`, `contact=null`), and the test assigns a contact and RX group list after import;
+   `encode`/`decode` store the channel's contact and list by number and `syncKpg` leaves a channel's own list alone
+   (w2wfp.md 9). A learned `tsAuto = 3` (Auto TS2) and a fixed slot 2 survive the round trip, and Scan Add off
+   (`zoneSkip = true`) survives. No encryption path is involved: DMR privacy/AES stays off and no key is added.
+
+Tests: `site/tests/w2wfp.test.mjs` ("DMR conventional: Tier I (direct) and Tier II (repeater) names, RR Tier I/II table
+import, Auto timeslot, contacts and group lists") and `site/tests/editor.test.mjs` ("DMR conventional channels show their
+tier..."), with the existing mode, editor, i18n and w2wfp tests. Bounds checked there: 64 talk groups and 100 channels
+per zone (`LIMITS`), 16-character names, radio band filtering, 1024-channel cap and the existing key map.

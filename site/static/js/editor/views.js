@@ -11,7 +11,7 @@ import { refNumber, listenBand, followListen } from "../codeplug/model.js";
 import { keyValid } from "../codeplug/kv.js";
 import { kindRow, kindName, offeredKinds } from "../codeplug/modes.js";
 import { setKind } from "../codeplug/channelmodes.js";
-import { ALLOWED } from "../codeplug/kpg.js";
+import { ALLOWED, dmrDirect, dmrTierKey } from "../codeplug/kpg.js";
 import { specField } from "./modefields.js";
 import { pagerCodes, PAGER_CODES_PER_CHANNEL } from "../codeplug/pagers.js";
 import { combo, comboText } from "./combo.js";
@@ -65,7 +65,7 @@ const kindText = (id, t) => {
 	const key = `editor.mode_name.${kindRow(id)?.token}`, s = kindRow(id) ? t(key) : key;
 	return s === key ? kindName(id) : s;
 };
-const modeText = (r, t) => (r.kind ? kindText(r.kind, t) : r.mode === "dmr" ? "DMR" : listenBand(r.rxHz) ? t(`editor.mode.${listenBand(r.rxHz)}`) : "FM");
+const modeText = (r, t) => (r.kind ? kindText(r.kind, t) : r.mode === "dmr" ? t(dmrTierKey(r)) : listenBand(r.rxHz) ? t(`editor.mode.${listenBand(r.rxHz)}`) : "FM");
 
 // A channel's Mode, in its form and in the table: FM, DMR and the kinds offered (modes.js), the channel's own kind too.
 // The value is "fm", "dmr" or "k<kind>"
@@ -541,7 +541,14 @@ export function channelForm(m, t, { features = null } = {}) {
 		dmr({ ...txt("dmrId", "editor.col.channel_id", (r, k, v) => (r.w2useGlobal ? void (r[k] = 0) : dmrId(t)(r, k, v)), (v) => (v ? String(v) : "")),
 			label: (w) => t(w.kind === 4 ? "editor.w2.id_nxdn" : w.kind === 2 || w.kind === 3 ? "editor.w2.id_p25" : "editor.col.channel_id"),
 			disabled: (w) => !!(w.w2useGlobal ?? !w.dmrId) }),
-		dmr(chk("dmo", "editor.col.dmo")),
+		dmr({ ...chk("dmo", "editor.col.dmo"), help: t("editor.dmr.dmo_help") }),
+		// DMR Tier I (direct) or Tier II (repeater), from the frequencies and Force Direct Mode as they are in the form.
+		// It follows the dmo row above, so work.dmo is already the box's new value in sync().
+		dmr({ type: "note", key: "dmrTierNote", text: (value, w) => {
+			if (w.mode !== "dmr" || w.kind) return "";
+			const c = { rxHz: parseFreq(value("rxHz")) ?? w.rxHz, txHz: parseFreq(value("txHz")) ?? w.txHz, dmo: !!w.dmo };
+			return `${t(dmrTierKey(c))}: ${t(dmrDirect(c) ? "editor.dmr.tier1_help" : "editor.dmr.tier2_help")}`;
+		} }),
 		dmr(chk("acceptBadCrc", "editor.col.accept_bad_crc")),
 		dmr(sel("aliasTs1", "editor.col.alias_ts1", () => aliasOptions(t))),
 		dmr(sel("aliasTs2", "editor.col.alias_ts2", () => aliasOptions(t))),

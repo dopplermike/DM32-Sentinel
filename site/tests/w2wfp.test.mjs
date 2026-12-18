@@ -345,6 +345,132 @@ test("RadioReference: one table is one system, mixed when it holds more than one
 	assert.ok(m.channels.every((c) => c.w2sys === 0));
 });
 
+// Step 2 (docs/spec/w2wfp.md 56): DMR conventional stays the one kind-0 engine; the CPS names its direct and repeater
+// tiers, and RadioReference DMR/Tier I/Tier II tables import into it with Auto timeslot, scan, contacts and group lists.
+test("DMR conventional: Tier I (direct) and Tier II (repeater) names, RR Tier I/II table import, Auto timeslot, contacts and group lists", async () => {
+	const en = JSON.parse(readFileSync(new URL("../i18n/en.json", import.meta.url), "utf8"));
+	const t = (k, p) => {
+		let s = en[k] ?? k;
+		if (p) for (const [a, b] of Object.entries(p)) s = s.replaceAll(`{${a}}`, String(b));
+		return s;
+	};
+	const { empty, encode, decode, newChannel, newContact, isTalkGroupChannel } = await import("../static/js/codeplug/model.js");
+	const { dmrDirect, dmrTierKey } = await import("../static/js/codeplug/kpg.js");
+	const { columns, channelForm } = await import("../static/js/editor/views.js");
+	const { parseRr, importRr, rrMode } = await import("../static/js/codeplug/rr.js");
+	const { LIMITS } = await import("../static/js/codeplug/records.js");
+
+	// Names and the firmware's exact direct/repeater rule: TX = 0, RX = TX, or Force Direct Mode is Tier I (direct);
+	// a separate TX frequency without Force Direct Mode is Tier II (repeater).
+	const ch = (rxHz, txHz, dmo = false) => ({ mode: "dmr", rxHz, txHz, dmo });
+	const names = [ch(446100000, 446100000), ch(446100000, 446300000), ch(446100000, 446300000, true), ch(446100000, 0)];
+	assert.deepEqual(names.map((c) => t(dmrTierKey(c))), ["DMR Tier I (direct)", "DMR Tier II (repeater)", "DMR Tier I (direct)", "DMR Tier I (direct)"]);
+	assert.deepEqual(names.map(dmrDirect), [true, false, true, true]);
+	const mode = columns("channels", empty(), t).find((c) => c.key === "mode");
+	assert.deepEqual(names.map((c) => mode.format(mode.get(c), c)), ["DMR Tier I (direct)", "DMR Tier II (repeater)", "DMR Tier I (direct)", "DMR Tier I (direct)"]);
+	const note = channelForm(empty(), t).find((f) => f.key === "dmrTierNote");
+	const noteText = (rx, tx, dmo) => note.text((k) => (k === "rxHz" ? rx : k === "txHz" ? tx : ""), { mode: "dmr", kind: 0, rxHz: 446100000, txHz: 446100000, dmo });
+	assert.match(noteText("446.1", "446.1", false), /^DMR Tier I \(direct\): One frequency/);
+	assert.match(noteText("446.1", "446.3", false), /^DMR Tier II \(repeater\): Split frequencies/);
+	assert.match(noteText("446.1", "446.3", true), /^DMR Tier I \(direct\)/);
+	assert.equal(en["editor.w2k.proto_dmr"], "DMR Tier I (direct) / Tier II (repeater)");
+
+	// RadioReference labels: DMR/MOTOTRBO conventional, DMR Conventional, and Tier I/II (with or without the words
+	// direct/repeater, parentheses, 1/2). Tier III stays out of this conventional reader.
+	assert.deepEqual(["DMR", "MOTOTRBO", "DMR Conventional", "DMR Conv", "DMR Tier I", "DMR Tier 1", "DMR Tier II", "DMR Tier 2",
+		"DMR Tier I (direct)", "DMR Tier II (repeater)", "Tier I", "Tier II", "DMR Conventional Tier II"].map((s) => rrMode(s)?.tier ?? 0),
+		[0, 0, 0, 0, 1, 1, 2, 2, 1, 2, 1, 2, 2]);
+	assert.equal(rrMode("DMR Tier III"), null);
+	assert.equal(rrMode("DMR Tier 3"), null);
+	assert.equal(rrMode("DMR Tier I repeater"), null, "a conflicting label is refused");
+	assert.equal(rrMode("DMR Tier II direct"), null);
+
+	// A DMR conventional table imported into a codeplug that already has a contact and an RX group list.
+	const m = empty();
+	const g = newContact({ name: "DISPATCH", id: 3100, type: "group", mode: "dmr" });
+	const list = { number: null, name: "Club groups", contacts: [g] };
+	m.contacts.push(g);
+	m.rxLists.push(list);
+	const H = ["Frequency", "Input", "License", "Type", "Tone", "Tone In", "Alpha Tag", "Description", "Mode", "Tag"].join("\t");
+	const row = (...c) => c.join("\t");
+	const table = ["Club DMR", H,
+		row("446.100", "446.200", "", "BM", "CC 3", "", "PMR 1", "Tier I with a stray input", "DMR Tier I (direct)", "Business"),
+		row("446.300", "446.500", "", "RM", "CC 4", "", "REP 1", "Tier II repeater", "DMR Tier II (repeater)", "Business"),
+		row("452.100", "457.100", "", "RM", "CC 1", "", "DMR REP", "Generic DMR repeater", "DMR", "Business"),
+		row("462.5625", "", "", "BM", "CC 2", "", "DMR SIMP", "Generic DMR simplex", "MOTOTRBO", "Business")].join("\n");
+	const r = importRr(m, parseRr(table), { zoneName: "Club DMR" });
+	assert.equal(r.counts.channels, 4);
+	const by = (name) => m.channels.find((c) => c.name === name);
+	assert.deepEqual([by("PMR 1").rxHz, by("PMR 1").txHz, by("PMR 1").dmo, by("PMR 1").tsAuto, dmrDirect(by("PMR 1"))], [446100000, 446100000, true, 0, true], "Tier I forces direct mode and TX on RX");
+	assert.deepEqual([by("REP 1").rxHz, by("REP 1").txHz, by("REP 1").dmo, by("REP 1").tsAuto, by("REP 1").timeslot, by("REP 1").colorCode], [446300000, 446500000, false, 1, 1, 4]);
+	assert.deepEqual([by("DMR REP").tsAuto, dmrDirect(by("DMR REP"))], [1, false]);
+	assert.deepEqual([by("DMR SIMP").tsAuto, dmrDirect(by("DMR SIMP"))], [0, true]);
+	assert.ok(r.notes.some((x) => x.code === "ts_auto" && x.n === 2), "only the two repeaters got Auto timeslot");
+	assert.ok(m.channels.every((c) => c.kind === 0 && c.mode === "dmr" && !isTalkGroupChannel(c)), "the existing conventional DMR engine, no new kind");
+	assert.ok(m.channels.every((c) => c.w2sys === 0));
+	assert.deepEqual([m.w2systems[0].name, m.w2systems[0].proto], ["Club DMR", "dmr"]);
+
+	// Contact, RX group list, scan add and the learned Auto timeslot survive a save and a read; limits stay 64 / 100.
+	for (const c of m.channels) {
+		c.contact = g;
+		c.rxList = list;
+		c.zoneSkip = false;
+	}
+	by("REP 1").timeslot = 2;
+	by("REP 1").tsAuto = 3;	// the radio learned TS2
+	by("REP 1").groupScan = false;
+	by("DMR REP").zoneSkip = true;	// Scan Add off on this one
+	assert.deepEqual([LIMITS.zoneGroups, LIMITS.zoneChannels], [64, 100]);
+	assert.ok(m.zones.every((z) => z.channels.length <= LIMITS.zoneChannels));
+	const d = decode(encode(m));
+	const rep = d.channels.find((c) => c.name === "REP 1");
+	assert.deepEqual([rep.contact?.id, rep.rxList?.contacts?.[0]?.id, rep.rxList?.name], [3100, 3100, "Club groups"]);
+	assert.deepEqual([rep.timeslot, rep.tsAuto, rep.zoneSkip, rep.groupScan], [2, 3, false, false]);
+	assert.equal(t(dmrTierKey(rep)), "DMR Tier II (repeater)");
+	const repZ = d.zones.find((z) => z.channels.includes(rep));
+	assert.ok(repZ && repZ.channels.length <= 100, "still in its zone after the round trip");
+	assert.equal(d.channels.find((c) => c.name === "DMR REP").zoneSkip, true);
+});
+
+test("DMR conventional in System/Personality and Zone/Channel: protocol, list and info use Tier I (direct) / Tier II (repeater)", async () => {
+	const { personalityTab, zoneChannelTab } = await import("../static/js/editor/kpg.js");
+	const { empty, newChannel, numberAll } = await import("../static/js/codeplug/model.js");
+	const en = JSON.parse(readFileSync(new URL("../i18n/en.json", import.meta.url), "utf8"));
+	const m = empty();
+	m.w2systems = [{ name: "Club DMR", proto: "dmr", squelch: null, tot: null, bw: null, rxList: null }];
+	const direct = newChannel({ name: "DIRECT", mode: "dmr", rxHz: 446100000, txHz: 446100000, w2sys: 0 });
+	const rep = newChannel({ name: "REPEAT", mode: "dmr", rxHz: 446100000, txHz: 446300000, w2sys: 0 });
+	m.channels.push(direct, rep);
+	m.zones.push({ name: "Club", channels: [direct, rep], slot: null });
+	numberAll(m);
+	let all = [];
+	const h = (tag, attrs, ...kids) => {
+		const o = { tag, attrs: attrs ?? {}, kids: kids.flat(), style: {}, classList: { add() {}, remove() {}, toggle() {} },
+			addEventListener() {}, append() {}, appendChild() {}, setAttribute() {} };
+		all.push(o);
+		return o;
+	};
+	const t = (k, p) => {
+		let s = en[k] ?? k;
+		if (p) for (const [a, b] of Object.entries(p)) s = s.replaceAll(`{${a}}`, String(b));
+		return s;
+	};
+	const ctx = { model: m, t, h, button: (l, f, o) => h("button", { ...(o ?? {}), onclick: f }, l), change(label, fn) { fn(); },
+		openChannel() {}, refresh() { all = []; personalityTab(ctx); } };
+	personalityTab(ctx);
+	const protoSel = all.find((x) => x.tag === "select" && x.kids.some((k) => k.attrs.value === "dmr"));
+	assert.ok(protoSel.kids.some((k) => k.attrs.value === "dmr" && k.kids.includes("DMR Tier I (direct) / Tier II (repeater)")));
+	assert.ok(all.some((x) => x.kids.includes(en["editor.w2k.dmr_tier_help"])), "the DMR tier help text is shown");
+	assert.ok(all.some((x) => x.kids.includes("DMR Tier I (direct)")), "the list names the direct personality Tier I");
+	assert.ok(all.some((x) => x.kids.includes("DMR Tier II (repeater)")), "the list names the repeater personality Tier II");
+	// Zone/Channel Personality Information Protocol row
+	all = [];
+	zoneChannelTab(ctx);
+	assert.ok(all.some((x) => x.kids.includes("DMR Tier I (direct)")), "Personality Information names the direct tier");
+	assert.ok(all.some((x) => x.kids.includes("REPEAT")));
+});
+
+
 test("EZ Importer: a spreadsheet of channels and one of contacts are added, nothing replaced", async () => {
 	const { parseSheet, importSheet } = await import("../static/js/codeplug/rr.js");
 	const { empty, newChannel, encode, decode } = await import("../static/js/codeplug/model.js");

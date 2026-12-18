@@ -9,6 +9,10 @@ as an ordinary record plus keyed records in the codeplug settings area ([codeplu
 This spec is the generic layer: where each kind of data lives, how a mode claims its part, and the rules every reader
 and writer keeps. It defines no mode's fields; a mode's own layout is in its own spec, linked from the registry (4).
 
+Conventional DMR is the plain `dmr` base record (kind 0), not a kind of its own. Its two tiers share that one engine and
+record: **DMR Tier I (direct)** is RX = TX or Force Direct Mode (`dmo`), and **DMR Tier II (repeater)** is a separate TX
+frequency without Force Direct Mode (`w2wfp.md` 56). No new kind, system type, key or field is added for either tier.
+
 What a mode needs, by category, and where it lives:
 
 | Need | Home | Section |
