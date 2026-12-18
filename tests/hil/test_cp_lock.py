@@ -40,7 +40,7 @@ def wait_done(radio, limit_s=600):
 def test_set_scramble_remove(radio):
     st = status(radio)
     if st["set"]:
-        rfoundry_hil.skip("setup", "this radio already has a codeplug password: remove it first")
+        rfoundry_hil.skip("state", "this radio already has a codeplug password: remove it first")
     before = radio.link.request(STORAGE, bytes([0]))
     assert radio.link.request(CPLOCK, bytes([SET, len(PW)]) + PW)[0] == 0
     st = wait_done(radio)
@@ -56,7 +56,7 @@ def test_locked_after_restart(radio):
     pw = os.environ.get("RFOUNDRY_HIL_CPLOCK_PW")
     st = status(radio)
     if not st["locked"] or not pw:
-        rfoundry_hil.skip("setup", "needs a radio restarted with a password set and RFOUNDRY_HIL_CPLOCK_PW")
+        rfoundry_hil.skip("state", "needs a radio restarted with a password set and RFOUNDRY_HIL_CPLOCK_PW")
     with pytest.raises(DebugLinkError) as e:
         radio.link.request(STORAGE, bytes([1]) + bytes(8))
     assert e.value.status == ST_LOCKED

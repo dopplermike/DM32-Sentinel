@@ -486,17 +486,6 @@ a zone per site of receive-only DMR channels (`importSystemFreqs`). A page witho
 
 ### 17.4 A Capacity Plus or Linked Capacity Plus system page
 
-### 17.5 Connect Plus (beta, receive only)
-
-A Connect Plus page (System Type containing "Connect Plus") makes a kind 7/type 7 system, listen only. Its multiple site
-cards become programmed sites (site number, network ID from System ID DEC, up to 4), each site's LCN/Ctrl rows become
-the 1..15 LCN table (page channel numbers above 15 are renumbered per site; Ctrl marks kept), and `T` / `T Enc`
-talkgroups become 24-bit group contacts and receive-only kind 7 channels. `T Enc` rows are skipped by default and
-counted; zones split at 64 talkgroups / 100 channels with the normal notes. The beta engine hunts control channels
-(FID 0x06), validates SLCO 0x0A net/site, reads CSBKO 0x01/0x03, maps the grant LCN to the site frequency, follows
-calls, and skips encrypted calls while showing them as encrypted. PTT is always refused. Field layouts need a real
-capture to confirm (dmr-connect-plus.md 6).
-
 A Capacity Plus or Linked Capacity Plus page (System Type containing "Capacity Plus", not "Connect Plus") whose sites
 give carriers makes a **Capacity Plus** system (`proto` "capplus", appended to `PROTOS` in 2.0): the radio's channel-mode
 layer type 5 (`mode_cp.js`), listen only, holding the repeater pool and 8-bit group addresses. The page has no control
@@ -523,7 +512,18 @@ The editor's Zone List shows the N/64 and N/100 counters and refuses a 65th talk
 `too_many_groups`. Imported talkgroups are the same kind 5/1/3 channels the rest of the radio writes and reads, so the
 counters, P25/DMR trunk followers, scan and validation treat them identically.
 
-### 17.5 A big system: its categories picked (1.9.10)
+### 17.5 Connect Plus (beta, receive only)
+
+A Connect Plus page (System Type containing "Connect Plus") makes a kind 7/type 7 system, listen only. Its multiple site
+cards become programmed sites (site number, network ID from System ID DEC, up to 4), each site's LCN/Ctrl rows become
+the 1..15 LCN table (page channel numbers above 15 are renumbered per site; Ctrl marks kept), and `T` / `T Enc`
+talkgroups become 24-bit group contacts and receive-only kind 7 channels. `T Enc` rows are skipped by default and
+counted; zones split at 64 talkgroups / 100 channels with the normal notes. The beta engine hunts control channels
+(FID 0x06), validates SLCO 0x0A net/site, reads CSBKO 0x01/0x03, maps the grant LCN to the site frequency, follows
+calls, and skips encrypted calls while showing them as encrypted. PTT is always refused. Field layouts need a real
+capture to confirm (dmr-connect-plus.md 6).
+
+### 17.6 A big system: its categories picked (1.9.10)
 
 The settings area and its continuation (8 KB, codeplug-settings.md 2.4; 4 KB and about 250 talkgroup channels
 before 1.9.10) hold about 500 trunked talkgroup channels besides the system itself. A region's system page can hold
@@ -533,7 +533,7 @@ and not encrypted unless that box is unticked). Only the ticked categories are p
 warning, if any, says to untick until it clears. Phase II (TDMA) talkgroups are counted and imported (receive
 only), with Phase 2 receive.
 
-### 17.6 Invariants and proofs for the 2.3.0 DMR import and editor changes
+### 17.7 Invariants and proofs for the 2.3.0 DMR import and editor changes
 
 For every changed section, the invariant, its bounds, and the proof that the code keeps it:
 
