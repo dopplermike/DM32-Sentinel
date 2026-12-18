@@ -1878,3 +1878,48 @@ test("P line (w2wfp.md 53): FRS/GMRS transmits in FM only; a digital channel the
 	const refused = validate(m).filter((p) => p.code === "part95_fm_only").map((p) => [p.level, p.item.name]);
 	assert.deepEqual(refused, [["error", "g2"], ["error", "g3"], ["error", "g5"]]);
 });
+
+test("zone talk group limit (w2wfp.md 7): 64 per zone, 100 channels shared, RR split, CSV drop, validation", async () => {
+	const { parseRrSystem, importRrSystem } = await import("../static/js/codeplug/rr.js");
+	const { empty, newChannel, validate, zoneTalkGroups } = await import("../static/js/codeplug/model.js");
+	const { exportTable, importTable } = await import("../static/js/codeplug/csv.js");
+	const { LIMITS } = await import("../static/js/codeplug/records.js");
+	assert.equal(LIMITS.zoneGroups, 64);
+	assert.equal(LIMITS.zoneChannels, 100);
+	const page = (n) => {
+		const rows = Array.from({ length: n }, (_, i) => T(String(1101 + i), (1101 + i).toString(16), "D", `TG ${i + 1}`, "Desc", "Law Dispatch"));
+		return RR_ONE_SITE.replace(/Sheriff [\s\S]*?Rev:/, ["Sheriff ", "Copy ", TG_HEAD, ...rows, "Rev:"].join("\r\n"));
+	};
+	for (const n of [63, 64, 65]) {
+		const m = empty();
+		const r = importRrSystem(m, parseRrSystem(page(n)), { skipEncrypted: false });
+		assert.equal(r.counts.channels, n);
+		if (n <= 64) {
+			assert.deepEqual(m.zones.map((z) => [z.name, z.channels.length]), [["Sheriff", n]]);
+			assert.ok(!r.notes.some((x) => x.code === "zone_groups_split"));
+		} else {
+			assert.deepEqual(m.zones.map((z) => [z.name, z.channels.length]), [["Sheriff", 64], ["Sheriff 2", 1]]);
+			assert.ok(r.notes.some((x) => x.code === "zone_groups_split" && x.n === 1));
+		}
+		assert.equal(m.zones.reduce((a, z) => a + zoneTalkGroups(z), 0), n);
+	}
+	// A mixed zone: 64 talk groups + 36 conventional channels = 100 channels, valid; a 65th talk group is an error
+	const m = empty();
+	for (let i = 0; i < 64; i++) m.channels.push(newChannel({ name: `TG${i}`, mode: "dmr", kind: 3, rxHz: 453000000 + i * 12500 }));
+	for (let i = 0; i < 36; i++) m.channels.push(newChannel({ name: `C${i}`, mode: "fm", rxHz: 146000000 + i * 12500 }));
+	m.zones.push({ name: "Mix", channels: [...m.channels], slot: null });
+	assert.equal(zoneTalkGroups(m.zones[0]), 64);
+	assert.equal(m.zones[0].channels.length, 100);
+	assert.ok(!validate(m).some((e) => e.code === "too_many_groups" || e.code === "too_many"));
+	m.channels.push(newChannel({ name: "TG64", mode: "dmr", kind: 3, rxHz: 454000000 }));
+	m.zones[0].channels.push(m.channels.at(-1));
+	assert.ok(validate(m).some((e) => e.table === "zones" && e.code === "too_many_groups" && e.params.max === 64 && e.params.count === 65));
+	// CSV zones: the 65th talk group reference is dropped with a problem
+	const src = empty();
+	for (let i = 0; i < 65; i++) src.channels.push(newChannel({ name: `TG${i}`, mode: "dmr", kind: 3, rxHz: 453000000 + i * 12500 }));
+	src.zones.push({ name: "Big", channels: [...src.channels], slot: null });
+	const csv = exportTable(src, "zones");
+	const res = importTable(src, csv, "zones");
+	assert.equal(src.zones[0].channels.length, 64);
+	assert.ok(res.problems.some((p) => p.code === "too_many_groups" && p.params.max === 64));
+});

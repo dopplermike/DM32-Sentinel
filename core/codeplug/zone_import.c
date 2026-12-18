@@ -487,11 +487,30 @@ bool zone_import_unavailable(const zsRecord_t *r, int i)
 	return false;
 }
 
+// Whether record channel i (0-based) is a talk group channel (its tag is a trunked kind): the import's limit
+static bool group_channel_at(int i)
+{
+#if CONFIG_ZONE_SHARE_MODES
+	if (rec.flags & ZS_FLAG_MODES) {
+		zsTag_t t;
+		for (int k = 0; k < rec.tags; k++) {
+			if (zsTagAt(&rec, k, &t) && t.channel == i + 1) {
+				return codeplug_kind_group(t.kind);
+			}
+		}
+	}
+#else
+	(void)i;
+#endif
+	return false;
+}
+
 // The record's channels the radio can receive, written to free channel numbers and listed in new_zone
 static zone_import_status_t write_channels(zone_import_result_t *res)
 {
 	zsChannel_t z;
 	channel_t ch;
+	uint16_t groups = 0;	// talk group channels in new_zone: at most CODEPLUG_ZONE_GROUPS_MAX
 
 #if CONFIG_ZONE_SHARE_MODES
 	tag_next = 0;
@@ -511,6 +530,10 @@ static zone_import_status_t write_channels(zone_import_result_t *res)
 		if (new_zone.count >= codeplug_zone_capacity()) {
 			return ZI_ZONE_FULL;
 		}
+		bool group = group_channel_at(i);
+		if (group && groups >= CODEPLUG_ZONE_GROUPS_MAX) {
+			return ZI_GROUPS_FULL;
+		}
 		uint16_t n = codeplug_free_channel();
 
 		if (n == 0) {
@@ -526,6 +549,9 @@ static zone_import_status_t write_channels(zone_import_result_t *res)
 		}
 #endif
 		new_zone.channels[new_zone.count++] = n;
+		if (group) {
+			groups++;
+		}
 		res->channels++;
 	}
 	return (res->channels > 0) ? ZI_OK : ZI_NONE_IN_BAND;
@@ -680,13 +706,25 @@ static void mark_replaced(const settings_zs_import_t *earlier)
 	}
 }
 
-// The earlier copy's channels the update doesn't replace, after the new ones (as many as fit)
+// The earlier copy's channels the update doesn't replace, after the new ones (as many as fit, talk group channels up
+// to CODEPLUG_ZONE_GROUPS_MAX)
 static void keep_users(void)
 {
+	uint16_t groups = codeplug_zone_groups(&new_zone);
+	channel_t ch;
+
 	for (uint16_t k = 0; k < old_zone.count && new_zone.count < codeplug_zone_capacity(); k++) {
-		if (!replaced[k]) {
-			new_zone.channels[new_zone.count++] = old_zone.channels[k];
+		if (replaced[k]) {
+			continue;
 		}
+		bool group = codeplug_channel(old_zone.channels[k], &ch) && codeplug_kind_group(ch.kind);
+		if (group) {
+			if (groups >= CODEPLUG_ZONE_GROUPS_MAX) {
+				continue;
+			}
+			groups++;
+		}
+		new_zone.channels[new_zone.count++] = old_zone.channels[k];
 	}
 }
 
@@ -806,7 +844,8 @@ zone_import_status_t zone_import_zone(const uint8_t *record, int length, uint32_
 				codeplug_delete_zone(0);
 			}
 			undo();
-			return (er == ZONE_EDIT_ZONES_FULL) ? ZI_NO_ZONE : (er == ZONE_EDIT_FULL) ? ZI_ZONE_FULL : ZI_FLASH;
+			return (er == ZONE_EDIT_ZONES_FULL) ? ZI_NO_ZONE : (er == ZONE_EDIT_FULL) ? ZI_ZONE_FULL :
+			       (er == ZONE_EDIT_GROUPS_FULL) ? ZI_GROUPS_FULL : ZI_FLASH;
 		}
 	}
 	res->zone = index;
@@ -838,6 +877,9 @@ zone_import_status_t zone_import_channel(const uint8_t *record, int length, uint
 	if (stored && old_zone.count >= codeplug_zone_capacity()) {
 		return ZI_ZONE_FULL;
 	}
+	if (group_channel_at(0) && codeplug_zone_groups(&old_zone) >= CODEPLUG_ZONE_GROUPS_MAX) {
+		return ZI_GROUPS_FULL;
+	}
 	zone_import_status_t st = map_contacts(res);
 
 	if (st == ZI_OK) {
@@ -853,7 +895,8 @@ zone_import_status_t zone_import_channel(const uint8_t *record, int length, uint
 
 		if (er != ZONE_EDIT_OK) {
 			undo();
-			return (er == ZONE_EDIT_FULL) ? ZI_ZONE_FULL : (er == ZONE_EDIT_NO_ZONE) ? ZI_NO_ZONE : ZI_FLASH;
+			return (er == ZONE_EDIT_FULL) ? ZI_ZONE_FULL : (er == ZONE_EDIT_NO_ZONE) ? ZI_NO_ZONE :
+			       (er == ZONE_EDIT_GROUPS_FULL) ? ZI_GROUPS_FULL : ZI_FLASH;
 		}
 	}
 	res->zone = zone;

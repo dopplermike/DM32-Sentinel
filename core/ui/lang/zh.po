@@ -2000,6 +2000,26 @@ msgid "PTT talk  # more  Back"
 msgstr "PTT 通话  # 更多  返回"
 
 #: core/ui/ui_menus.c
+msgctxt "ZONE_SHORT_TG"
+msgid "TG "
+msgstr "TG "
+
+#: core/ui/ui_menus.c
+msgctxt "ZONE_SHORT_CH"
+msgid "Ch "
+msgstr "Ch "
+
+#: core/ui/ui_menus.c
+msgctxt "ZONE_COUNT_GROUPS"
+msgid "Talk groups "
+msgstr "呼叫组 "
+
+#: core/ui/ui_menus.c
+msgctxt "ZONE_COUNT_CHANNELS"
+msgid "Channels "
+msgstr "信道 "
+
+#: core/ui/ui_menus.c
 msgctxt "ZONE_ROW_CREATE"
 msgid "Create New Zone"
 msgstr "新建区域"
@@ -2014,20 +2034,10 @@ msgctxt "ZONE_VALUE_HERE"
 msgid "Here"
 msgstr "此处"
 
-#: core/ui/ui_menus.c core/ui/ui_svc_zone.c
-msgctxt "UNIT_CHANNEL"
-msgid " channel"
-msgstr " 个信道"
-
-#: core/ui/ui_menus.c core/ui/ui_svc_zone.c
-msgctxt "UNIT_CHANNELS"
-msgid " channels"
-msgstr " 个信道"
-
 #: core/ui/ui_menus.c
-msgctxt "UNIT_CH"
-msgid " ch"
-msgstr " 信道"
+msgctxt "ZONE_COUNT_SEP"
+msgid ", "
+msgstr ", "
 
 #: core/ui/ui_menus.c
 msgctxt "ZONE_TOAST_VFO_TYPE_FREQUENCY"
@@ -2114,6 +2124,11 @@ msgctxt "SHARE_TOAST_SENDING_COUNT"
 msgid "Sending "
 msgstr "正在发送 "
 
+#: core/ui/ui_menus.c core/ui/ui_svc_zone.c
+msgctxt "UNIT_CHANNELS"
+msgid " channels"
+msgstr " 个信道"
+
 #: core/ui/ui_menus.c
 msgctxt "SHARE_TOAST_SENDING"
 msgid "Sending"
@@ -2179,6 +2194,11 @@ msgctxt "SHARE_BODY_ZONE"
 msgid "Zone "
 msgstr "区域 "
 
+#: core/ui/ui_menus.c core/ui/ui_svc_zone.c
+msgctxt "UNIT_CHANNEL"
+msgid " channel"
+msgstr " 个信道"
+
 #: core/ui/ui_menus.c
 msgctxt "SHARE_BODY_FROM"
 msgid ", from "
@@ -2233,11 +2253,6 @@ msgstr "OK 或 返回 退出"
 msgctxt "SHARE_EMPTY_NO_ZONE_OFFER"
 msgid "No zone offer waiting"
 msgstr "无待处理区域"
-
-#: core/ui/ui_menus.c
-msgctxt "SHARE_UNIT_CHANNELS"
-msgid "{ channels| ch}"
-msgstr "{ 个信道| 信道}"
 
 #: core/ui/ui_menus.c
 msgctxt "SHARE_TITLE_ADD_TO_ZONE"
@@ -2778,6 +2793,11 @@ msgstr "已是最后"
 msgctxt "ZONE_TOAST_POSITION"
 msgid "Position "
 msgstr "位置 "
+
+#: core/ui/ui_menus.c
+msgctxt "ZONE_TOAST_GROUPS_FULL"
+msgid "Zone full: 64 talk groups max"
+msgstr "区域已满：最多 64 个呼叫组"
 
 #: core/ui/ui_menus.c
 msgctxt "ZONE_TOAST_FULL"
@@ -6070,6 +6090,11 @@ msgid "Zone full: not saved"
 msgstr "区域已满：未保存"
 
 #: core/ui/ui_svc_storage.c
+msgctxt "STORE_ERR_ZONE_GROUPS_FULL"
+msgid "Zone full: 64 talk groups max"
+msgstr "区域已满：最多 64 个呼叫组"
+
+#: core/ui/ui_svc_storage.c
 msgctxt "STORE_ERR_ALREADY_IN_ZONE"
 msgid "Already in this zone"
 msgstr "已在本区域"
@@ -6133,6 +6158,11 @@ msgstr "风格未保存：仅本次有效"
 msgctxt "SHARE_ERR_ZONE_FULL"
 msgid "That zone is full"
 msgstr "该区域已满"
+
+#: core/ui/ui_svc_zone.c
+msgctxt "SHARE_ERR_ZONE_GROUPS_FULL"
+msgid "Zone full: 64 talk groups max"
+msgstr "区域已满：最多 64 个呼叫组"
 
 #: core/ui/ui_svc_zone.c
 msgctxt "SHARE_ERR_FREE_CHANNELS"

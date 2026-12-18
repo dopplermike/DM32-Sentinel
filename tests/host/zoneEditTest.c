@@ -549,6 +549,88 @@ static void test_add_copy_tag(void)
 	CHECK(codeplug_channel(op.channel, &back) && back.kind == CODEPLUG_KIND_NONE && back.rx_only);
 }
 
+// W2WFP (w2wfp.md 7): talk group channels per zone: at most CODEPLUG_ZONE_GROUPS_MAX (64). The codeplug set path, a
+// new zone, insert and add_new refuse the 65th with ZONE_EDIT_GROUPS_FULL, no zone changed and no channel left behind;
+// a mixed zone holds 64 talk groups and 36 conventional channels (100 channels)
+static void put_group(uint16_t n)
+{
+	channel_t c = make("TG", 440000000u + (uint32_t)n * 12500u);
+	c.mode = RADIO_MODE_DMR;
+	c.rx_only = true;
+	CHECK(codeplug_set_channel(n, &c));
+	codeplug_tag_t t = { .kind = CODEPLUG_KIND_P25_TRUNK, .system = CODEPLUG_SYSTEM_NONE, .flags = CODEPLUG_TAG_TX };
+	static const uint8_t blk[3] = { 0x7B, 1, 0 };
+	CHECK(codeplug_tag_write(n, c.name, &t, blk, sizeof blk));
+}
+
+static void test_groups(void)
+{
+	zone_t z, got;
+	memset(&z, 0, sizeof z);
+	strcpy(z.name, "Groups");
+	for (uint16_t n = 1; n <= 63; n++) {
+		put_group(n);
+		z.channels[z.count++] = n;
+	}
+	uint16_t at = 0;
+	CHECK(zone_edit_create(&z, &at) == ZONE_EDIT_OK && codeplug_zone_groups(&z) == 63);
+	put_group(64);
+	CHECK(zone_edit_insert(at, 63, 64) == ZONE_EDIT_OK);
+	CHECK(codeplug_zone(at, &got) && got.count == 64 && codeplug_zone_groups(&got) == 64);
+	// 65th by insert: refused, the zone stays at 64
+	put_group(65);
+	CHECK(zone_edit_insert(at, 64, 65) == ZONE_EDIT_GROUPS_FULL);
+	CHECK(codeplug_zone(at, &got) && got.count == 64 && got.channels[63] == 64);
+	// 65th by add_new: refused before its channel is written, so none is left behind
+	uint16_t free_n = codeplug_free_channel();
+	channel_t g = make("AddG", 446000000);
+	g.mode = RADIO_MODE_DMR;
+	g.rx_only = true;
+	g.kind = CODEPLUG_KIND_P25_TRUNK;
+	CHECK(zone_edit_add_new(at, 64, free_n, &g) == ZONE_EDIT_GROUPS_FULL && !codeplug_channel(free_n, &g));
+	// The codeplug write path itself refuses 65 talk groups, with the stored zone unchanged
+	zone_t big = got;
+	big.channels[big.count++] = 65;
+	big.count = 65;
+	CHECK(!codeplug_set_zone(at, &big));
+	CHECK(codeplug_zone(at, &got) && got.count == 64 && got.channels[63] == 64);
+	// A new zone with 65 talk groups
+	zone_t z65;
+	memset(&z65, 0, sizeof z65);
+	strcpy(z65.name, "Many");
+	for (uint16_t n = 1; n <= 65; n++) {
+		z65.channels[z65.count++] = n;
+	}
+	CHECK(zone_edit_create(&z65, NULL) == ZONE_EDIT_GROUPS_FULL);
+
+	// Mixed zone: 64 talk groups then 36 conventional channels = 100 channels, the zone's capacity
+	fresh();
+	zone_t mix;
+	memset(&mix, 0, sizeof mix);
+	strcpy(mix.name, "Mix");
+	for (uint16_t n = 1; n <= 64; n++) {
+		put_group(n);
+		mix.channels[mix.count++] = n;
+	}
+	for (uint16_t n = 65; n <= 100; n++) {
+		channel_t c = make("Conv", 146000000u + (uint32_t)n * 12500u);
+		CHECK(codeplug_set_channel(n, &c));
+		mix.channels[mix.count++] = n;
+	}
+	CHECK(zone_edit_create(&mix, &at) == ZONE_EDIT_OK);
+	CHECK(codeplug_zone(at, &got) && got.count == 100 && codeplug_zone_groups(&got) == 64);
+	// 101st channel: the zone holds its most
+	channel_t c101 = make("C101", 147000000);
+	CHECK(codeplug_set_channel(101, &c101));
+	CHECK(zone_edit_insert(at, 100, 101) == ZONE_EDIT_FULL);
+	// Making room for one more channel (the last conventional goes): a talk group still can't come in
+	CHECK(zone_edit_remove(at, 99) == ZONE_EDIT_OK);
+	put_group(102);
+	CHECK(zone_edit_insert(at, 0, 102) == ZONE_EDIT_GROUPS_FULL);
+	CHECK(codeplug_zone(at, &got) && got.count == 99 && codeplug_zone_groups(&got) == 64);
+	CHECK(sim_flash_violations() == 0);
+}
+
 int main(void)
 {
 	test_list();
@@ -560,6 +642,7 @@ int main(void)
 	test_refusals();
 	test_power_cut();
 	test_add_copy_tag();
+	test_groups();
 	if (failures) {
 		printf("zoneEditTest: %d failures\n", failures);
 		return 1;

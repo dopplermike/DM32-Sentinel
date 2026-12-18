@@ -2747,5 +2747,16 @@
  "flash.amateur.experimental": "RadioWorks è un firmware sperimentale, esclusivamente per radioamatori con licenza sulle frequenze radioamatoriali. Sei responsabile di ogni trasmissione.",
  "flash.amateur.tick": "Capisco che questa radio non sarà più conforme alla Parte 90 e che la userò solo per attività radioamatoriale.",
  "flash.amateur.type": "Digita {word} per continuare:",
- "flash.amateur.continue": "Accetto, continua"
+ "flash.amateur.continue": "Accetto, continua",
+ "editor.problem.too_many_groups": "{count} gruppi di chiamata; una zona ne contiene {max}.",
+ "editor.allch.zone_groups_full": "{name} contiene fino a {max} gruppi di chiamata: non c'è posto.",
+ "editor.w2k.tg_cols": "Gruppi di chiamata",
+ "editor.w2k.ch_cols": "Canali",
+ "editor.w2k.tg_count": "Gruppi di chiamata {n}/{max}",
+ "editor.w2k.ch_count": "Canali {n}/{max}",
+ "editor.w2k.zone_groups_full": "Zona piena: massimo {max} gruppi di chiamata.",
+ "editor.w2k.zone_full": "Zona piena: massimo {max} canali.",
+ "editor.rr.note.zone_groups_split": "Più di 64 gruppi di chiamata in una zona: gli altri vanno nella zona successiva.",
+ "editor.csv.err.too_many_groups": "Una zona contiene fino a {max} gruppi di chiamata. Gli altri sono stati scartati.",
+ "editor.members.group_full": "Una zona contiene al massimo {max} gruppi di chiamata. Gli altri sono stati lasciati fuori."
 }

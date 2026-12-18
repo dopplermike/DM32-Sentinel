@@ -29,6 +29,16 @@ import { decodeModes, encodeModes, syncModes, removeModes, validateModes, modeAr
 
 const REFS = ["contact", "rxList", "aprs"];
 
+// W2WFP (w2wfp.md 7): a talk group channel is a trunked kind (P25 trunk 3, DMR Tier III 1, Capacity Plus 5); every other
+// kind is conventional. A zone holds at most LIMITS.zoneGroups (64) talk group channels, the rest of its LIMITS.zoneChannels
+// (100) conventional ones; a stored zone over the limit still loads, and its scan follows the first 64
+export const TALK_GROUP_KINDS = [1, 3, 5];
+export const isTalkGroupChannel = (c) => {
+	const k = c?.kind || c?.w2link?.kind || 0;
+	return TALK_GROUP_KINDS.includes(k);
+};
+export const zoneTalkGroups = (z) => (z?.channels ?? []).filter(isTalkGroupChannel).length;
+
 export function decode(image) {
 	const b = image.bytes;
 	const m = {
@@ -465,6 +475,8 @@ export function validate(m, { bands = null, features = null } = {}) {
 		// LIMITS.zoneChannels (records.js zoneLayout, ZONE_EXT)
 		const zoneMax = m.base ? Math.min(zoneLayout(m.base.bytes) + ZONE_EXT_CH, LIMITS.zoneChannels) : LIMITS.zoneChannels;
 		if (z.channels.length > zoneMax) err("zones", z, "channels", "too_many", { max: zoneMax, count: z.channels.length });
+		const groups = zoneTalkGroups(z);
+		if (groups > LIMITS.zoneGroups) err("zones", z, "channels", "too_many_groups", { max: LIMITS.zoneGroups, count: groups });
 		if (!z.channels.length) warn("zones", z, "channels", "empty");
 	}
 	for (const c of m.contacts) {

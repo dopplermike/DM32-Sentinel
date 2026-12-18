@@ -2747,5 +2747,16 @@
  "flash.amateur.experimental": "RadioWorks 是实验性固件，仅供持照业余无线电操作员在业余频率上使用。每一次发射均由您本人负责。",
  "flash.amateur.tick": "我了解此电台将不再符合 Part 90，并且只会将其用于业余无线电。",
  "flash.amateur.type": "输入 {word} 以继续：",
- "flash.amateur.continue": "我同意，继续"
+ "flash.amateur.continue": "我同意，继续",
+ "editor.problem.too_many_groups": "呼叫组 {count} 个；一个区域最多容纳 {max} 个。",
+ "editor.allch.zone_groups_full": "{name} 最多容纳 {max} 个呼叫组：空间不足。",
+ "editor.w2k.tg_cols": "呼叫组",
+ "editor.w2k.ch_cols": "信道",
+ "editor.w2k.tg_count": "呼叫组 {n}/{max}",
+ "editor.w2k.ch_count": "信道 {n}/{max}",
+ "editor.w2k.zone_groups_full": "区域已满：最多 {max} 个呼叫组。",
+ "editor.w2k.zone_full": "区域已满：最多 {max} 个信道。",
+ "editor.rr.note.zone_groups_split": "一个区域超过 64 个呼叫组：其余放在下一个区域。",
+ "editor.csv.err.too_many_groups": "一个区域最多容纳 {max} 个呼叫组。其余已丢弃。",
+ "editor.members.group_full": "一个区域最多容纳 {max} 个呼叫组。其余未加入。"
 }

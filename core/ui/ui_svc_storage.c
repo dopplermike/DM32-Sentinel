@@ -1521,6 +1521,7 @@ static tr_id_t zone_edit_text(zone_edit_result_t r)
 {
 	switch (r) {
 	case ZONE_EDIT_FULL: return TRN(STORE_ERR_ZONE_FULL, "Zone full: not saved");
+	case ZONE_EDIT_GROUPS_FULL: return TRN(STORE_ERR_ZONE_GROUPS_FULL, "Zone full: 64 talk groups max");
 	case ZONE_EDIT_ZONES_FULL: return TRN(ZONE_ERR_NO_ROOM, "No room for another zone");
 	case ZONE_EDIT_IN_ZONE: return TRN(STORE_ERR_ALREADY_IN_ZONE, "Already in this zone");
 	case ZONE_EDIT_NO_FREE: return TRN(TOAST_NO_FREE_CHANNEL, "No free channel");

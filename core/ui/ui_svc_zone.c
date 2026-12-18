@@ -171,6 +171,7 @@ static tr_id_t import_failure(zone_import_status_t st)
 	case ZI_NONE_IN_BAND: return TRN(SHARE_ERR_NO_CHANNEL_IN_BANDS, "No channel in this radio's bands");
 	case ZI_NO_ZONE: return TRN(ZONE_ERR_NO_ROOM, "No room for another zone");
 	case ZI_ZONE_FULL: return TRN(SHARE_ERR_ZONE_FULL, "That zone is full");
+	case ZI_GROUPS_FULL: return TRN(SHARE_ERR_ZONE_GROUPS_FULL, "Zone full: 64 talk groups max");
 	case ZI_NO_CHANNELS: return TRN(SHARE_ERR_FREE_CHANNELS, "Not enough free channels");
 	case ZI_NO_CONTACTS: return TRN(SHARE_ERR_FREE_CONTACTS, "Not enough free contacts");
 	case ZI_FLASH: return TRN(TOAST_SAVE_FAILED, "Couldn't save: try again");

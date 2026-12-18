@@ -1003,6 +1003,17 @@ bool codeplug_zone(uint16_t index, zone_t *out)
 	return sim_zone_builtin(index, out);
 }
 
+uint16_t codeplug_zone_groups(const zone_t *z)
+{
+	uint16_t n = 0;
+	channel_t ch;
+	for (uint16_t i = 0; i < z->count; i++) {
+		if (codeplug_channel(z->channels[i], &ch) && codeplug_kind_group(ch.kind))
+			n++;
+	}
+	return n;
+}
+
 static bool sim_zone_builtin(uint16_t index, zone_t *out)
 {
 	if (index >= 3)

@@ -669,6 +669,56 @@ static void test_export(void)
 	CHECK(zone_import_channel(copy, len, 0, &r) == ZI_BAD_RECORD);
 }
 
+#if CONFIG_ZONE_SHARE_MODES
+static void put_kind(uint16_t number, const char *name, uint32_t rx, uint8_t kind, uint8_t system, uint8_t flags);
+
+// W2WFP (w2wfp.md 7): the zone share import path stops at 64 talk group channels: the 64th comes in, the 65th is
+// refused with ZI_GROUPS_FULL and nothing is left behind
+static void test_groups(void)
+{
+	uint8_t included = 0;
+	zone_t z, got;
+	channel_t ch;
+	zone_import_result_t res;
+	static uint8_t rec[ZS_RECORD_MAX];
+
+	fresh();
+	put_kind(1, "TG", 453012500, 3, 0, CODEPLUG_TAG_TX);
+	memset(&z, 0, sizeof z);
+	strcpy(z.name, "G");
+	z.count = 1;
+	z.channels[0] = 1;
+	CHECK(codeplug_set_zone(0, &z));
+	int len = zone_export_channel(1, recbuf, sizeof(recbuf));
+	CHECK(len > 0 && included == 0 && zsParse(recbuf, len, &(zsRecord_t){ 0 }));
+	memcpy(rec, recbuf, (size_t)len);
+
+	// A zone with 63 talk groups (and the plain Home channel): the import makes 64
+	fresh();
+	with_zones();
+	memset(&z, 0, sizeof z);
+	strcpy(z.name, "Home");
+	z.count = 1;
+	z.channels[0] = 1;
+	for (uint16_t n = 2; n <= 64; n++) {
+		put_kind(n, "TG", 453012500u + n * 12500u, 3, 0, CODEPLUG_TAG_TX);
+		z.channels[z.count++] = n;
+	}
+	CHECK(codeplug_set_zone(0, &z));
+	CHECK(codeplug_zone_groups(&z) == 63 && z.count == 64);
+	CHECK(zone_import_channel(rec, len, 0, &res) == ZI_OK && res.channels == 1);
+	CHECK(codeplug_zone(0, &got) && got.count == 65 && codeplug_zone_groups(&got) == 64);
+	// The 65th talk group: refused, no channel added
+	int used = used_channels();
+	CHECK(zone_import_channel(rec, len, 0, &res) == ZI_GROUPS_FULL);
+	CHECK(codeplug_zone(0, &got) && got.count == 65 && used_channels() == used);
+	// An export still carries all 64 talk groups
+	uint8_t included2 = 0;
+	CHECK(zone_export_zone(0, recbuf, sizeof(recbuf), &included2) > 0 && included2 > 0);
+	(void)ch;
+}
+#endif
+
 // --- Channels of a kind (zone-share.md 4.2, 5.5) ---
 
 // System n: type, flags, sharing level, the identity's length, then the type's block
@@ -960,6 +1010,9 @@ int main(void)
 	test_virtual_zone();
 	test_lands_ahead();
 	test_export();
+#if CONFIG_ZONE_SHARE_MODES
+	test_groups();
+#endif
 	test_modes();
 #if CONFIG_ZONE_SHARE_MODES
 	test_modes_p25_conv();

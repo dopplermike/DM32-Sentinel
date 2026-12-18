@@ -22,7 +22,7 @@
 import { parse as parseCsv, stringify as toCsv, detect as detectTable, importTable } from "./csv.js";
 import { parseTone } from "./fields.js";
 import { LIMITS, ZONE_EXT_CH, zoneLayout } from "./records.js";
-import { encode, extRxBand, listenBand, newChannel, newContact, numberAll, radioBandOk } from "./model.js";
+import { encode, extRxBand, listenBand, newChannel, newContact, numberAll, radioBandOk, isTalkGroupChannel } from "./model.js";
 import { decodeArea, KV_ROOM } from "./kv.js";
 import { MODE_LIMITS, newSystem, setKind, syncModes } from "./channelmodes.js";
 import { NAC_ANY } from "./mode_p25.js";
@@ -362,8 +362,23 @@ export function importRr(m, p, opts = {}) {
 // one: a codeplug that came from a radio with the older zone records holds 36
 const zoneMax = (m) => (m.base ? Math.min(zoneLayout(m.base.bytes) + ZONE_EXT_CH, LIMITS.zoneChannels) : LIMITS.zoneChannels);
 
-// Zones for new channels ([{section, c}]): one per section (split at the zone's capacity), or one. With o.mergeZones a zone of
-// the section's name takes them first (a system imported again adds to its zones). Returns how many were made
+// How many of list fit a zone with room for `per` channels and `groups` talk group channels already: a zone holds at
+// most LIMITS.zoneGroups (64) talk group channels, the rest of its capacity conventional channels (w2wfp.md 7, 17)
+function zoneRoomTake(list, per, groups) {
+	let n = 0, g = groups;
+	while (n < list.length && n < per) {
+		if (isTalkGroupChannel(list[n])) {
+			if (g >= LIMITS.zoneGroups) return { take: n, byGroups: true };
+			g++;
+		}
+		n++;
+	}
+	return { take: n, byGroups: false };
+}
+
+// Zones for new channels ([{section, c}]): one per section (split at the zone's capacity and at 64 talk groups per zone), or
+// one. With o.mergeZones a zone of the section's name takes them first (a system imported again adds to its zones), up
+// to both limits; the rest go to the next zone. Returns how many were made
 function makeZones(m, made, o, note) {
 	const groups = new Map();
 	for (const { section, c } of made) {
@@ -371,25 +386,38 @@ function makeZones(m, made, o, note) {
 		if (!groups.has(k)) groups.set(k, []);
 		groups.get(k).push(c);
 	}
-	let zones = 0;
+	let zones = 0, groupsNoted = false;
 	const per = zoneMax(m);
+	const noteGroups = () => {
+		if (!groupsNoted) {
+			note("zone_groups_split");
+			groupsNoted = true;
+		}
+	};
 	for (const [name, all] of groups) {
-		let list = all, first = 1;
+		let list = all, part = 1;
 		const have = o.mergeZones ? m.zones.find((z) => z.name === shorten(name || o.zoneName, LIMITS.name)) : null;
 		if (have) {
-			const n = Math.max(0, per - have.channels.length);
-			have.channels.push(...list.slice(0, n));
-			list = list.slice(n);
-			first = 2;
+			const g = have.channels.filter(isTalkGroupChannel).length;
+			const fit = zoneRoomTake(list, Math.max(0, per - have.channels.length), g);
+			have.channels.push(...list.slice(0, fit.take));
+			list = list.slice(fit.take);
+			if (fit.byGroups) noteGroups();
+			part = 2;
 		}
-		for (let i = 0; i < list.length; i += per) {
+		while (list.length) {
 			if (m.zones.length >= LIMITS.zones) {
 				note("too_many_zones");
 				return zones;
 			}
-			const n = i / per + first, suffix = n > 1 ? ` ${n}` : "";
-			m.zones.push({ name: shorten(name || o.zoneName, LIMITS.name - suffix.length) + suffix, channels: list.slice(i, i + per), slot: null });
+			const fit = zoneRoomTake(list, per, 0);
+			if (!fit.take) break;
+			if (fit.byGroups) noteGroups();
+			const suffix = part > 1 ? ` ${part}` : "";
+			m.zones.push({ name: shorten(name || o.zoneName, LIMITS.name - suffix.length) + suffix, channels: list.slice(0, fit.take), slot: null });
 			zones++;
+			list = list.slice(fit.take);
+			part++;
 		}
 	}
 	return zones;
