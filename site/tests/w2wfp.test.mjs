@@ -1734,6 +1734,146 @@ test("Capacity Plus: an address above 255 can't be followed, and Connect Plus is
 	assert.throws(() => importRrSystem(empty(), conplus), (e) => e instanceof RrError && e.code === "trunk_dmr");
 });
 
+// A RadioReference DMR page in the sid 7720 layout: site rows with the LCN before each frequency and Ctrl after it,
+// and a talkgroup table without a HEX column. Talkgroup mode T means TDMA; on DMR it is not P25 Phase II.
+const RR_SID7720_STYLE_SITES = [
+	T("SITE", "NAME", "COUNTY", "FREQUENCIES", ""),
+	T("001 (1)", "Seneca One Tower", "Erie", "4 freqs · 3 control 1023 424.875 Ctrl 1024 424.425 Ctrl 1025 424.625 Ctrl 1026 424.7125"),
+	T("002 (2)", "Grand Island", "Erie", "4 freqs · 2 control 1027 463.6875 Ctrl 1028 464.225 Ctrl 1029 464.6125 1030 454.4625"),
+];
+const RR_SID7720_DMR_TGS = [
+	"Erie County Copy", T("DEC", "MODE", "ALPHA TAG", "DESCRIPTION", "TAG"),
+	T("500109", "T", "Erie County", "Erie County Police Dispatch", "Law Dispatch"),
+	T("500110", "T Enc", "Erie County Tac", "Erie County Police Tactical", "Law Tac"),
+	T("500111", "T", "Buffalo Fire", "Buffalo Fire Dispatch", "Fire Dispatch"),
+];
+
+// What RadioReference sid 7720 (DMR Motorola Connect Plus) looks like: its sites parse with LCNs and control channels,
+// its T talkgroups are not Phase II, and its carriers import as plain DMR channels because the radio cannot track Connect
+// Plus (it is a different protocol, FID 0x06, not Capacity Plus or Tier III).
+test("RadioReference sid 7720 layout: Connect Plus sites and T talkgroups parse; its carriers import as DMR channels", async () => {
+	const { parseRrSystem, previewRrSystem, importRrSystem, RrError, parseRr } = await import("../static/js/codeplug/rr.js");
+	const { empty } = await import("../static/js/codeplug/model.js");
+	const sp = parseRrSystem([T("System Name:", "SaiaNet"), T("System Type:", "DMR Motorola Connect Plus (TRBO)"),
+		T("System Voice:", "DMR"), T("System ID:", "HEX: ab DEC: 171"), ...RR_SID7720_STYLE_SITES, ...RR_SID7720_DMR_TGS].join("\n"));
+	assert.deepEqual([sp.name, sp.proto, sp.variant], ["SaiaNet", "dmr", "conplus"]);
+	assert.deepEqual(sp.sites.map((s) => s.control.length), [3, 2]);
+	assert.deepEqual(sp.sites[0].freqs.map((f) => f.lcn), [1023, 1024, 1025, 1026], "LCNs read, including 4-digit ones");
+	assert.deepEqual(sp.talkgroups.sections.map((s) => [s.name, s.rows.length]), [["Erie County", 3]]);
+	const pv = previewRrSystem(sp, { skipEncrypted: true });
+	assert.deepEqual([pv.phase2, pv.talkgroups, pv.encrypted, pv.keptControls], [0, 2, 1, 5], "DMR T is not Phase II");
+	assert.throws(() => importRrSystem(empty(), sp), (e) => e instanceof RrError && e.code === "trunk_dmr");
+	const m = empty();
+	const r = importRrSystem(m, sp, { frequencies: true });
+	assert.equal(r.counts.freqs, 8, "every carrier of both sites came in");
+	assert.ok(m.channels.every((c) => c.mode === "dmr" && c.rxOnly === true));
+	// A DMR page's 5-column talkgroup table copies without a header row too
+	const bare = parseRr(["Erie County Copy", ...RR_SID7720_DMR_TGS.slice(2)].join("\n"));
+	assert.deepEqual(bare.sections[0].rows.map((r) => [r.dec, r.mode, r.alpha]), [["500109", "T", "Erie County"], ["500110", "T Enc", "Erie County Tac"], ["500111", "T", "Buffalo Fire"]]);
+});
+
+// A Capacity Plus page in the sid 7720 layout: T talkgroups import, no Phase II count, repeaters never pair across sites,
+// and more than 64 talkgroups split at 64 with zone_groups_split.
+test("RadioReference sid 7720 layout: Capacity Plus imports T talkgroups, pairs repeaters per site, and splits at 64", async () => {
+	const { parseRrSystem, previewRrSystem, importRrSystem, cpRepeaters } = await import("../static/js/codeplug/rr.js");
+	const { empty, decode, encode, zoneTalkGroups } = await import("../static/js/codeplug/model.js");
+	const page = (rows) => parseRrSystem([T("System Name:", "Erie County Cap+"),
+		T("System Type:", "DMR Motorola Capacity Plus Multi Site (TRBO)"), T("System Voice:", "DMR"), ...RR_SID7720_STYLE_SITES,
+		"Erie County Copy", T("DEC", "MODE", "ALPHA TAG", "DESCRIPTION", "TAG"), ...rows].join("\n"));
+	const sp = page([T("101", "T", "Highway", "Highway Dept", "Public Works"), T("102", "T Enc", "Parks", "Parks", "Public Works")]);
+	assert.equal(sp.proto, "capplus");
+	// site 1 pairs (424.875, 424.425), (424.625, 424.7125); site 2 pairs (463.6875, 464.225), (464.6125, 454.4625)
+	assert.deepEqual(cpRepeaters(sp).map((r) => [r.rxHz, r.txHz]), [[424875000, 424425000], [424625000, 424712500],
+		[463687500, 464225000], [464612500, 454462500]], "pairs stay inside a site");
+	const pv = previewRrSystem(sp, { skipEncrypted: true });
+	assert.deepEqual([pv.capplus, pv.repeaters, pv.phase2, pv.talkgroups, pv.encrypted], [true, 4, 0, 1, 1]);
+	const m = empty();
+	const r = importRrSystem(m, sp, { skipEncrypted: false });
+	assert.deepEqual(r.counts, { channels: 2, zones: 1, contacts: 2, sites: 2, controls: 0, repeaters: 4, system: "Erie County Cap+" });
+	assert.deepEqual(m.channels.map((c) => [c.kind, c.contact.id]), [[5, 101], [5, 102]]);
+	assert.ok(!r.notes.some((n) => n.code === "phase2_skipped" || n.code === "phase2_system"));
+	assert.deepEqual(decode(encode(m)).channels.map((c) => [c.kind, c.contact.id]), [[5, 101], [5, 102]], "saves and reads back");
+	// 65 talkgroups in one category: the zone holds 64, the 65th goes to "Erie County 2", and the split is noted
+	const big = page(Array.from({ length: 65 }, (_, i) => T(String(i + 1), "T", `TG ${i + 1}`, `Talkgroup ${i + 1}`, "Business")));
+	const mb = empty();
+	const rb = importRrSystem(mb, big);
+	assert.equal(rb.counts.channels, 65);
+	assert.deepEqual(mb.zones.map((z) => [z.name, z.channels.length]), [["Erie County", 64], ["Erie County 2", 1]]);
+	assert.equal(mb.zones.reduce((n, z) => n + zoneTalkGroups(z), 0), 65);
+	assert.ok(rb.notes.some((n) => n.code === "zone_groups_split" && n.n === 1));
+	assert.ok(mb.channels.every((c) => c.kind === 5 && c.contact.id <= 255));
+});
+
+// A DMR Tier III page in the sid 7720 layout: 500xxx T talkgroups import as kind 1, Phase II stays zero, and 65 split.
+test("RadioReference sid 7720 layout: DMR Tier III imports T talkgroups with LCNs, no Phase II, and splits at 64", async () => {
+	const { parseRrSystem, previewRrSystem, importRrSystem } = await import("../static/js/codeplug/rr.js");
+	const { empty, encode, decode, zoneTalkGroups } = await import("../static/js/codeplug/model.js");
+	const sp = parseRrSystem([T("System Name:", "Tier III DMR"), T("System Type:", "DMR Tier 3 Standard"),
+		T("System Voice:", "DMR"), T("System ID:", "HEX: 1f DEC: 31"), ...RR_SID7720_STYLE_SITES, ...RR_SID7720_DMR_TGS].join("\n"));
+	assert.equal(sp.proto, "dmrt");
+	const pv = previewRrSystem(sp, { skipEncrypted: true });
+	assert.deepEqual([pv.phase2, pv.talkgroups, pv.encrypted, pv.keptControls], [0, 2, 1, 4], "only 4 control channels are tracked");
+	const m = empty();
+	const r = importRrSystem(m, sp, { skipEncrypted: false });
+	const x = m.w2systems[0].trunk;
+	// the first T3_CTRL = 4 control channels in site order: site 1's three, then site 2's first
+	assert.deepEqual(x.entries.filter((e) => e.cls === 0 && e.control).map((e) => [e.rxHz, e.chan]),
+		[[424875000, 1023], [424425000, 1024], [424625000, 1025], [463687500, 1027]]);
+	assert.deepEqual(m.channels.map((c) => [c.kind, c.contact.id]), [[1, 500109], [1, 500110], [1, 500111]]);
+	assert.ok(r.notes.some((n) => n.code === "t3_ctrl_left" && n.n === 1));
+	assert.ok(!r.notes.some((n) => n.code === "phase2_skipped"));
+	assert.equal(decode(encode(m)).channels.filter((c) => c.kind === 1).length, 3);
+	// 65 talkgroups in one category split at 64
+	const rows = Array.from({ length: 65 }, (_, i) => T(String(500000 + i), "T", `TG ${i + 1}`, `Talkgroup ${i + 1}`, "Business"));
+	const big = parseRrSystem([T("System Name:", "Tier III Big"), T("System Type:", "DMR Tier 3 Capacity Max"),
+		...RR_SID7720_STYLE_SITES, "Big Copy", T("DEC", "MODE", "ALPHA TAG", "DESCRIPTION", "TAG"), ...rows].join("\n"));
+	const mb = empty();
+	const rb = importRrSystem(mb, big);
+	assert.deepEqual(mb.zones.map((z) => [z.name, z.channels.length]), [["Big", 64], ["Big 2", 1]]);
+	assert.equal(mb.zones.reduce((n, z) => n + zoneTalkGroups(z), 0), 65);
+	assert.ok(rb.notes.some((n) => n.code === "zone_groups_split" && n.n === 1));
+});
+
+// The System/Personality tab wires Capacity Plus like the other trunked protocols: its protocol option and help exist,
+// a new personality is kind 5 linked to the type 5 system, and the talkgroup ID bound is 255.
+test("Capacity Plus in the System/Personality tab: protocol label, repeater count, new talkgroup kind 5, ID max 255", async () => {
+	const { personalityTab } = await import("../static/js/editor/kpg.js");
+	const { parseRrSystem, importRrSystem } = await import("../static/js/codeplug/rr.js");
+	const en = JSON.parse(readFileSync(new URL("../i18n/en.json", import.meta.url), "utf8"));
+	assert.ok(en["editor.w2k.proto_capplus"] && en["editor.w2k.trunk_help_capplus"]);
+	const m = empty();
+	importRrSystem(m, parseRrSystem(RR_CAP_PLUS));
+	let all = [];
+	const h = (tag, attrs, ...kids) => {
+		const o = { tag, attrs: attrs ?? {}, kids: kids.flat(), style: {}, classList: { add() {}, remove() {}, toggle() {} },
+			addEventListener() {}, append() {}, appendChild() {}, setAttribute() {} };
+		all.push(o);
+		return o;
+	};
+	const t = (k, p) => {
+		let s = en[k] ?? k;
+		if (p) for (const [a, b] of Object.entries(p)) s = s.replaceAll(`{${a}}`, String(b));
+		return s;
+	};
+	const ctx = { model: m, t, h, button: (l, f, o) => h("button", { ...(o ?? {}), onclick: f }, l), change(label, fn) { fn(); },
+		openChannel() {}, refresh() { all = []; personalityTab(ctx); } };
+	personalityTab(ctx);
+	const protoSel = all.find((x) => x.tag === "select" && x.kids.some((k) => k.attrs.value === "p25t"));
+	assert.ok(protoSel, "the protocol dropdown drew");
+	assert.ok(protoSel.kids.some((k) => k.attrs.value === "capplus" && k.kids.includes("Capacity Plus")), "the Capacity Plus option has its label");
+	assert.ok(all.some((x) => x.kids.includes(en["editor.w2k.trunk_help_capplus"])), "Capacity Plus help text");
+	assert.ok(all.some((x) => x.tag === "input" && x.attrs.value === "2 repeaters"), "the trunking box shows the repeater count");
+	assert.ok(!all.some((x) => x.kids.includes(en["editor.w2k.trunk_no_ctl"])), "no control-channel warning for Capacity Plus");
+	const adds = all.filter((x) => x.tag === "button" && x.kids.includes(en["editor.w2k.add"]) && x.attrs.onclick);
+	assert.equal(adds.length, 2, "system Add and personality Add");
+	adds.at(-1).attrs.onclick();
+	const c = m.channels.at(-1);
+	assert.deepEqual([c.kind, c.mode, c.system === m.w2systems[0].trunk, c.params?.followAll], [5, "dmr", true, true]);
+	assert.equal(t("editor.w2k.talkgroup_bad", { max: 255 }), "Talkgroup ID 1 to 255");
+	const back = decode(encode(m));
+	assert.deepEqual(back.channels.map((x) => [x.kind, x.system === back.systems[0]]).at(-1), [5, true]);
+});
+
 test("a region's system page (8 sites, 840 talkgroups, Phase 1 and 2 mixed): whole, or its categories picked", async () => {
 	const { parseRrSystem, previewRrSystem, importRrSystem } = await import("../static/js/codeplug/rr.js");
 	const { empty, encode, decode } = await import("../static/js/codeplug/model.js");

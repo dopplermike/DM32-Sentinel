@@ -95,10 +95,15 @@ function rowsOf(text) {
 }
 
 // A talkgroup row with no header above it, as the page's newer layout copies (2026-11): DEC, HEX, Mode, Alpha Tag,
-// Description, Tag. Read with this column map
+// Description, Tag. A DMR page's table has no HEX column: DEC, Mode, Alpha Tag, Description, Tag
 const TG_BARE = { dec: 0, mode: 2, alpha: 3, desc: 4, tag: 5 };
-const tgBare = (cells) => cells.length >= 5 && /^\d{1,8}$/.test(cells[0]) && /^[0-9a-f]{1,6}$/i.test(cells[1]) &&
-	/^[DTA][Ee]?(?: (?:enc|ENC|Enc))?$/.test(cells[2]);
+const TG_BARE5 = { dec: 0, mode: 1, alpha: 2, desc: 3, tag: 4 };
+const TG_MODE = /^[DTA][Ee]?(?: (?:enc|ENC|Enc))?$/;
+const tgBare = (cells) => {
+	if (cells.length >= 5 && /^\d{1,8}$/.test(cells[0]) && /^[0-9a-f]{1,6}$/i.test(cells[1]) && TG_MODE.test(cells[2])) return TG_BARE;
+	if (cells.length >= 4 && /^\d{1,8}$/.test(cells[0]) && TG_MODE.test(cells[1]) && cells[2]) return TG_BARE5;
+	return null;
+};
 
 // {kind, sections: [{name, rows: [{...fields}]}]}: the table's rows under the heading they came after. A CSV with a
 // category column sorts its rows into sections by it. Throws RrError("not_rr") when no header row is found
@@ -142,9 +147,10 @@ export function parseRr(text) {
 			continue;
 		}
 		// The newer layout's talkgroup rows come without a header: each table under its heading takes the fixed columns
-		if (tgBare(cells) && (kind == null || kind === "tg") && (!head || head === TG_BARE) && !cur) {
+		const bare = tgBare(cells);
+		if (bare && (kind == null || kind === "tg") && (!head || head === bare) && !cur) {
 			kind = "tg";
-			head = TG_BARE;
+			head = bare;
 			cur = { name: locked || heading || lastHeading, rows: [] };
 			sections.push(cur);
 			lastHeading = cur.name;
@@ -243,9 +249,9 @@ export function previewRr(p, opts = {}) {
 			}
 			if (p.kind === "tg") {
 				const md = tgMode(r.mode);
-				// TDMA (Phase II) voice: counted, and with skipPhase2 not imported at all
+				// TDMA (Phase II) voice: counted for a P25 table, and with skipPhase2 not imported at all
 				if (md.tdma) {
-					phase2++;
+					if (opts.phase2 !== false) phase2++;
 					if (opts.skipPhase2) continue;
 				}
 				if (md.enc === 2) encrypted++;
@@ -677,7 +683,7 @@ export function parseRrSystem(text) {
 			if ((x = new RegExp(`^(\\d{3,4}\\.\\d{1,5})${FREQ_END}`).exec(rest))) {
 				hz = mhz(x[1]);
 				len = x[0].length;
-			} else if ((x = new RegExp(`^(\\d{1,2})\\s*(\\d{3}\\.\\d{1,5})${FREQ_END}`).exec(rest))) {
+			} else if ((x = new RegExp(`^(\\d{1,4})\\s*(\\d{3}\\.\\d{1,5})${FREQ_END}`).exec(rest))) {
 				hz = mhz(x[2]);
 				lcn = Number(x[1]);
 				len = x[0].length;
@@ -858,10 +864,10 @@ export function systemName(s, fallback = "RR P25") {
 }
 
 // Counts of what importRrSystem would make, for the dialog's preview (opts as importRrSystem's). A P25 page's TDMA
-// talkgroups are counted as skipped; a DMR page's are all two-slot by nature and not filtered
+// talkgroups are counted as Phase II; a DMR page's T talkgroups are all two-slot by nature and never counted as Phase II
 export function previewRrSystem(sp, opts = {}) {
 	const live = sp.sites.filter((s) => s.control.length);
-	const tg = sp.talkgroups ? previewRr(sp.talkgroups, { skipEncrypted: true, ...opts, skipPhase2: !(opts.phase2Rx ?? PHASE2_RX) && sp.proto === "p25" }) :
+	const tg = sp.talkgroups ? previewRr(sp.talkgroups, { skipEncrypted: true, ...opts, phase2: sp.proto === "p25", skipPhase2: !(opts.phase2Rx ?? PHASE2_RX) && sp.proto === "p25" }) :
 		{ rows: 0, sections: 0, encrypted: 0, partial: 0, phase2: 0, skipped: 0 };
 	const controls = live.reduce((n, s) => n + s.control.length, 0);
 	return {
@@ -882,7 +888,7 @@ export function previewRrSystem(sp, opts = {}) {
 	};
 }
 
-// A system page into the model: the KPG system (p25t, or dmrt for a DMR Tier III page) and the trunked system behind it,
+// A system page into the model: the KPG system (p25t, dmrt for a DMR Tier III page, capplus for a Capacity Plus page) and the trunked system behind it,
 // made or, when the same one (WACN and System ID; else the name) is there, updated: its identity, and its sites and
 // control channels replaced (a band plan and other entries kept). The talkgroups become its receive-only channels, a
 // zone per category. opts: {skipDeprecated (true), skipEncrypted (true), zones (true)}. Returns importRr's {counts
@@ -1015,8 +1021,8 @@ function importP25System(m, sp, opts) {
 // RadioReference's system page doesn't publish the network's DMRLA (model, NET and site numbers) or a site's color
 // code, so the system is made to learn its network from the air (`learnSystem`, listen only) and its control channels
 // take any color code: the radio camps on the first site it hears and learns the channel numbers the site broadcasts
-// (`dmr_learn`). Capacity Plus, Connect Plus, Linked Capacity Plus, Hytera XPT and a non-standard Tier III are
-// recognized as DMR but not as the standard's trunking: importRrSystem refuses them
+// (`dmr_learn`). Connect Plus, Hytera XPT and a non-standard Tier III are recognized as DMR but not as the standard's
+// trunking: importRrSystem refuses them (Capacity Plus has its own importCpSystem path)
 function importDmrSystem(m, sp, opts) {
 	const name = systemName(sp.name || "RR DMR");
 	const o = { skipDeprecated: true, skipEncrypted: true, zones: true, zoneName: name, mergeZones: true, ...opts };
@@ -1127,15 +1133,23 @@ function importDmrSystem(m, sp, opts) {
 	};
 }
 
-// A Capacity Plus page's repeaters: its sites' frequencies in the order the page lists them, two to a repeater (the
-// RX, then the TX); an odd one left over is that repeater's RX alone. A page that gives a system colour code gives it
-// to every repeater (RadioReference's site table has none), else each takes any
+// A Capacity Plus page's repeaters: each site's frequencies in the order the page lists them, two to a repeater (the
+// RX, then the TX); an odd one left over is that repeater's RX alone. A pair never joins two sites' frequencies: a
+// multi-site page's sites are separate pools. The same pair repeated across sites is kept once. A page that gives a
+// system colour code gives it to every repeater (RadioReference's site table has none), else each takes any
 // (docs/spec/dmr-capacity-plus.md, stage-2 contract 1)
 export function cpRepeaters(sp) {
-	const hz = [];
-	for (const s of sp.sites) for (const f of s.freqs) if (!hz.includes(f.hz)) hz.push(f.hz);
-	const out = [];
-	for (let i = 0; i < hz.length; i += 2) out.push({ rxHz: hz[i], txHz: hz[i + 1] ?? 0, cc: sp.colorCode ?? null });
+	const out = [], seen = new Set();
+	for (const s of sp.sites) {
+		const hz = [];
+		for (const f of s.freqs) if (!hz.includes(f.hz)) hz.push(f.hz);
+		for (let i = 0; i < hz.length; i += 2) {
+			const rxHz = hz[i], txHz = hz[i + 1] ?? 0, key = `${rxHz}:${txHz}`;
+			if (seen.has(key)) continue;
+			seen.add(key);
+			out.push({ rxHz, txHz, cc: sp.colorCode ?? null });
+		}
+	}
 	return out;
 }
 

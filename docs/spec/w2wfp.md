@@ -171,26 +171,29 @@ personality; a personality removed; no systems, no keys).
 
 ## 8. Trunked systems in System/Personality (editor)
 
-A system's protocol can be **P25 Trunked** or **DMR Trunked (Tier III)**. Such a system is a front for one system of the
-channel-mode layer (`channelmodes.js`, the Systems tab: identity, sites, control channels, band plan, roaming), made
-with it and named as it. Nothing new runs on the radio: the firmware's P25 and DMR Tier III trunking followers do the
-work (`docs/spec/p25-trunking.md`, `docs/spec/dmr-trunking.md`).
+A system's protocol can be **P25 Trunked**, **DMR Trunked (Tier III)** or **Capacity Plus** (Capacity Plus and Linked
+Capacity Plus). Such a system is a front for one system of the channel-mode layer (`channelmodes.js`, the Systems tab:
+identity, sites, control channels or repeaters, band plan, roaming), made with it and named as it. Nothing new runs on
+the radio: the firmware's P25, DMR Tier III and Capacity Plus followers do the work (`docs/spec/p25-trunking.md`,
+`docs/spec/dmr-trunking.md`, `docs/spec/dmr-capacity-plus.md`).
 
-- **Trunking box**: the system identity, the control channels (P25: typed here as a list of MHz; DMR: counted, set in
-  the dialog), **Listen only** (the system's transmit off: the radio never registers or keys, a scanner), and
-  **Trunking Settings…**, the Systems tab's dialog for the same system.
-- **Talkgroup List**: each talkgroup is a personality, a channel of the trunked kind (P25: 3, DMR: 1) whose TX contact is
-  the group contact with that ID (made when the codeplug has none), or **Scan all talkgroups** (the kind's follow-all
-  bit: every call on the system). A new talkgroup starts as Scan all.
+- **Trunking box**: the system identity, the control channels for P25 and DMR Tier III (P25: typed here as a list of
+  MHz; DMR: counted, set in the dialog) or the repeater pool count for Capacity Plus (set in the dialog, since the
+  site has no control channel), **Listen only** (the system's transmit off: the radio never registers or keys, a
+  scanner), and **Trunking Settings…**, the Systems tab's dialog for the same system.
+- **Talkgroup List**: each talkgroup is a personality, a channel of the trunked kind (P25: 3, DMR Tier III: 1,
+  Capacity Plus: 5) whose TX contact is the group contact with that ID (made when the codeplug has none), or **Scan
+  all talkgroups** (the kind's follow-all bit: every call on the system). A new talkgroup starts as Scan all. A
+  Capacity Plus group address is 8 bits, so its talkgroup ID is 1 to 255 (`TG_MAX`).
 - **Storage**: 0x8008 ends with one byte per system, the number of its system on the channel-mode layer (0 none), only
   when some system is trunked; older readers stop before it. Without it a trunked system finds its system through its
   first talkgroup, then by type and name. Changing a system's protocol away from trunked, or deleting it, deletes its
   system on the channel-mode layer once no channel uses it.
 - **Limits** (the firmware's, shown in the box): P25 Phase II (TDMA) voice channels are followed and heard, never
   transmitted on (upstream's Phase 2 receive, #1711), and the
-  DM-32UV tunes VHF and UHF only; DMR is ETSI Tier III only (not Capacity Plus, Connect Plus or XPT). A zone holds at
-  most 64 talk group channels (the radio's P25 scan and follower tables hold 64); the rest of its 100 channels are
-  conventional.
+  DM-32UV tunes VHF and UHF only; DMR is ETSI Tier III, Capacity Plus or Linked Capacity Plus (not Connect Plus, Hytera
+  XPT or a non-standard Tier III). A zone holds at most 64 talk group channels (the radio's P25 scan and follower tables
+  hold 64); the rest of its 100 channels are conventional.
 
 Tests: `site/tests/w2wfp.test.mjs` (a P25 trunked system, its control channel and talkgroups through a save and a read,
 the link kept after its system is renamed).
@@ -411,10 +414,12 @@ brings back the old rule for firmware without Phase 2: TDMA talkgroups left out 
 every talkgroup is TDMA refused (`phase2_only`). Tested against a copy shaped like RadioReference's Regional Wireless
 Cooperative page (sid 2508, WACN BEE08: listen only whatever the system says, the firmware's blocked WACN range).
 
-**DMR trunking.** A DMR Tier III page imports as 17.3. The manufacturers' own trunking (Capacity Plus, Connect Plus,
-Linked Capacity Plus, Hytera XPT, a non-standard Tier III) is recognized and refused as a trunked system, as is any other
-non-P25 system (Motorola Type II, EDACS, LTR): the System Type decides, so a Type II system with P25 voice is refused
-too. A brand page with sites does offer its carriers as plain DMR channels instead (17.3).
+**DMR trunking.** A DMR Tier III page imports as 17.3, and a Capacity Plus or Linked Capacity Plus page as 17.4. The
+manufacturers' other trunking (Connect Plus, Hytera XPT, a non-standard Tier III) is recognized and refused as a
+trunked system, as is any other non-P25 system (Motorola Type II, EDACS, LTR): the System Type decides, so a Type II
+system with P25 voice is refused too. A brand page with sites does offer its carriers as plain DMR channels instead
+(17.3). A DMR page's talkgroups use mode `T` for TDMA: on a DMR system that is the normal two-slot voice and is not
+counted as P25 Phase II, which applies only to a P25 page.
 
 **Preview.** Before Import the dialog shows the system's name and type, WACN, System ID and NAC, the sites and control
 channels, the talkgroups and categories, and the Phase II (TDMA, skipped), encrypted, partly encrypted and unmarked-site
@@ -449,8 +454,8 @@ there; one without RX Only; a contact sheet with a duplicate; RadioReference col
 A DMR Tier III page (System Type "DMR Tier 3", or "DMR Tier 3 Capacity Max", which is Tier III) copied whole makes a
 **DMR Trunked** system (`proto` "dmrt", the trunked system of type 1) the same way: its sites' control channels as
 `control` entries, its talkgroups as group contacts and receive-only talkgroup channels (kind 1), a zone per category.
-Capacity Plus, Connect Plus, Linked Capacity Plus, Hytera XPT and a non-standard Tier III are refused (`trunk_dmr`),
-the page's type named.
+Capacity Plus and Linked Capacity Plus have their own import (17.4); Connect Plus, Hytera XPT and a non-standard Tier
+III are refused (`trunk_dmr`), the page's type named.
 
 RadioReference's system page doesn't publish the network's DMRLA (model, NET and site numbers), so the system is made
 **listen only** with **Learn the system from the air** (`fields.learnSystem`) on: the radio takes the first site it
@@ -470,13 +475,35 @@ kept on the next import of the same system (by name).
 site order, and the import says how many were left out (`t3_ctrl_left`); the preview shows how many it keeps
 (`keptControls`). The result says all this (`dmr_learn`).
 
-**Brand pages.** Capacity Plus, Connect Plus, Linked Capacity Plus, Hytera XPT and a non-standard Tier III are protocols
-the radio doesn't follow, so they are refused as trunked systems (`trunk_dmr`). Their sites' carriers are ordinary DMR
-channels the radio hears, though: the dialog offers **Bring the sites' frequencies in as plain DMR channels** for a brand
-page that has sites, which makes a zone per site of receive-only DMR channels (`importSystemFreqs`). A page without
-sites is still refused.
+**Brand pages.** Connect Plus, Hytera XPT and a non-standard Tier III are protocols the radio doesn't follow, so they
+are refused as trunked systems (`trunk_dmr`). Their sites' carriers are ordinary DMR channels the radio hears, though:
+the dialog offers **Bring the sites' frequencies in as plain DMR channels** for a brand page that has sites, which makes
+a zone per site of receive-only DMR channels (`importSystemFreqs`). A page without sites is still refused.
 
-### 17.4 A big system: its categories picked (1.9.10)
+### 17.4 A Capacity Plus or Linked Capacity Plus system page
+
+A Capacity Plus or Linked Capacity Plus page (System Type containing "Capacity Plus", not "Connect Plus") whose sites
+give carriers makes a **Capacity Plus** system (`proto` "capplus", appended to `PROTOS` in 2.0): the radio's channel-mode
+layer type 5 (`mode_cp.js`), listen only, holding the repeater pool and 8-bit group addresses. The page has no control
+channel: each site's unique carriers in page order are paired two to a repeater, first the receive frequency, then the
+transmit frequency (`cpRepeaters`). A pair never crosses sites; an odd carrier left over is a repeater with RX only. The
+pool is cut to `CP_REPS` (8) repeaters with a `cp_reps_left` note, and the system's options keep the import's defaults
+(private calls and late entry on, follow-all off).
+
+Its talkgroups become contacts and receive-only talkgroup channels (kind 5) on the system, a zone per category, the same
+way as 17.3. A Capacity Plus group address is 8 bits: a talkgroup above 255 is left out and counted (`addr_range`), never
+clamped onto another group. With no talkgroup left the import adds the system alone and notes `cp_no_tgs`. Re-importing
+the same named system updates its repeater pool and adds new talkgroups without doubling existing ones. The radio
+follows the rest channel and never transmits on the system (`cp_follow`).
+
+**Limits and zones (2.3.0).** Both DMR trunked imports and the P25 one use the same `makeZones` splitter: a zone holds
+at most `LIMITS.zoneGroups` = 64 talk group channels and `LIMITS.zoneChannels` = 100 channels in all. A category of
+more than 64 talkgroups is split into "Name", "Name 2", ... at the 64th, and the import notes `zone_groups_split`.
+The editor's Zone List shows the N/64 and N/100 counters and refuses a 65th talkgroup in one zone; validation reports
+`too_many_groups`. Imported talkgroups are the same kind 5/1/3 channels the rest of the radio writes and reads, so the
+counters, P25/DMR trunk followers, scan and validation treat them identically.
+
+### 17.5 A big system: its categories picked (1.9.10)
 
 The settings area and its continuation (8 KB, codeplug-settings.md 2.4; 4 KB and about 250 talkgroup channels
 before 1.9.10) hold about 500 trunked talkgroup channels besides the system itself. A region's system page can hold
@@ -485,6 +512,53 @@ categories the dialog lists them with a checkbox each and how many talkgroups in
 and not encrypted unless that box is unticked). Only the ticked categories are previewed and imported; the "too big"
 warning, if any, says to untick until it clears. Phase II (TDMA) talkgroups are counted and imported (receive
 only), with Phase 2 receive.
+
+### 17.6 Invariants and proofs for the 2.3.0 DMR import and editor changes
+
+For every changed section, the invariant, its bounds, and the proof that the code keeps it:
+
+1. **DMR talkgroup mode `T` is not P25 Phase II counting.** Invariant: `previewRr(p, o).phase2` counts TDMA rows only
+   for a P25 table (`o.phase2 !== false`); for a DMR, Capacity Plus or Tier III system page `o.phase2` is `false`, so
+   `phase2 = 0`. Proof: `previewRr` increments `phase2` only inside `if (md.tdma)` and `if (opts.phase2 !== false)`;
+   `previewRrSystem` passes `phase2: sp.proto === "p25"`, and `rrpart` passes `phase2: tr?.proto === "p25t"` for a
+   standalone talkgroup table. `skipPhase2` stays tied to P25, so a DMR `T` row is never skipped: `rows` equals all
+   non-encrypted rows and `phase2 = 0`. Bound: `0 <= phase2 <= rows <= |rows|`. Interaction: the same `T` row on a P25
+   page still counts and imports as Phase II (existing Phase II test); on a DMR page it makes a kind 1/5 talkgroup
+   channel (tests below).
+2. **DMR site-table parsing.** Invariant: for a site row `NNN (x), Name, County, freqs...` every frequency is read
+   once, a `Ctrl` tag marks the preceding frequency, and an inline LCN `n f` stores `lcn = n` with `0 <= n <= 4094`
+   (the Tier III LCN range); unmarked sites keep all carriers as control channels. Proof: `freqRun` consumes at least
+   one character per loop (a frequency, `Ctrl`, or one word skipped), so it terminates; `addFreq` deduplicates by Hz and
+   ORs `ctl`, so each distinct frequency appears once with a single `lcn`. Interaction: `s.control` is a subset of
+   `s.freqs` and `importDmrSystem` writes each control entry with its LCN as `chan` and checks `T3_CHANS`/`T3_CTRL`.
+3. **Capacity Plus repeater pool.** Invariant: for each site, `cpRepeaters` pairs adjacent unique carriers
+   `(f[2i], f[2i+1])`, never across sites; `|repeaters| <= sum_s ceil(|unique carriers of s| / 2)` and the imported
+   pool has `<= CP_REPS = 8` entries. Proof: the outer loop runs per site over `hz` with step 2, so pairs stay inside a
+   site; `seen` removes duplicate pairs; `importCpSystem` slices `all.slice(0, CP_REPS)` and notes `cp_reps_left` for
+   the rest. Each pair has `rxHz > 0`, `txHz >= 0`, `cc` in `null` or `0..15` (from `sp.colorCode`), which is exactly
+   the `mode_cp.js` validation range; the encoded block has `4 + 9*reps + 2*tgs` bytes and `reps <= 8`.
+4. **Capacity Plus talkgroup addresses.** Invariant: every imported CP talkgroup has `1 <= id <= 255`
+   (`o.maxId = 255`); rows above 255 are skipped and counted (`addr_range`), never wrapped. Proof: `importTalkgroups`
+   rejects `id > o.maxId` before creating a contact/channel, and `cpSystem.validate`/`encode` filter and validate the
+   same 8-bit range. Bound: `|contacts| <= LIMITS.contacts`, `|channels| <= LIMITS.channels`, `|zones| <= LIMITS.zones`.
+5. **Zone split invariant (64 talk groups, 100 channels).** Invariant: after any DMR/P25 system import, for every zone
+   `z`: `|{c in z : isTalkGroupChannel(c)}| <= 64` and `|z| <= 100`; every imported channel appears in exactly one zone
+   of its category (or zone name), and when a split happens `zone_groups_split` is noted. Proof: `zoneRoomTake` stops
+   before the 65th talk group or the 101st channel, `makeZones` calls it for the existing merged zone and for each new
+   zone until the list is empty, and `zoneMax(m)` is `<= 100`; `noteGroups()` records the first split. The partition
+   holds by construction because each iteration pushes `list.slice(0, fit.take)` and advances `list = list.slice(fit.take)`
+   with `fit.take > 0`. Interaction: `isTalkGroupChannel` includes kinds `{1, 3, 5}` (`TALK_GROUP_KINDS`), so Tier III
+   (1), P25 (3) and Capacity Plus (5) talkgroups all count to the 64 limit; `validate` flags `too_many_groups` beyond 64
+   and the editor Zone List shows N/64 and N/100.
+6. **Editor protocol wiring for Capacity Plus.** Invariant: for every Capacity Plus system `s`, `protoOf(kind 5
+   channel) = "capplus"`, `fits(s, c)` holds for channels of kind 5 and analog FM, a new talkgroup personality is kind 5
+   with `system = s.trunk`, and its ID input accepts exactly `1..255`. Proof: `editor/kpg.js` has `KIND.capplus = 5`,
+   `TG_MAX.capplus = 255`, `protoOf` maps `kind === 5` to `"capplus"`, `TRUNK.capplus = {kind: 5, type: 5}` and
+   `ALLOWED.capplus = ["k5", "fm"]` in `codeplug/kpg.js`; `addPer` calls `ensureTrunk` then `makeProto` which calls
+   `setKind(..., 5)` and sets `c.system = trunkOf(m, s)`. `trunkBox` shows the repeater count (not a control-channel
+   error) for `capplus`. Interaction: the protocol dropdown displays `editor.w2k.proto_capplus` and help text
+   `editor.w2k.trunk_help_capplus` (present in `en.json`), and the channel-mode layer reads back type 5 through
+   `encode`/`decode`.
 
 ## 18. Scan lists
 

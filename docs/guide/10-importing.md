@@ -71,7 +71,7 @@ system is set to **Learn the system from the air**: the radio takes the first si
 numbers from it. That is what a scanner does; it stays listen only.
 
 RadioReference's DMR **Connect Plus** systems and Hytera **XPT** are a different control channel again, and are refused
-with the type named.
+as trunked systems with the type named. The CPS can still bring their sites' frequencies in as plain DMR channels.
 
 ## A DMR Capacity Plus site
 
@@ -85,7 +85,8 @@ affiliates or transmits, so the site does not know it is there.
 
 RadioReference's site table doesn't say the repeaters' color codes, so the system accepts any of them. Capacity Plus
 talkgroups are 8 bits wide: a talkgroup numbered above 255 can't be followed, and the **Problems** tab says so instead
-of keeping the wrong group.
+of keeping the wrong group. A zone holds at most 64 talk groups and 100 channels in all: a big category is split into
+more zones ("Name", "Name 2", ...), and the import says how many talk groups were split off.
 
 ## Talkgroups only
 
