@@ -1255,11 +1255,24 @@ static uint8_t zone_groups_of(uint16_t zi, const zone_t *z)
 	return g;
 }
 
-// "Talk groups N/64" then "Channels N/100", two lines
+// "Talk groups N/64" then "Channels N/100" on tall displays; on short ones one compact line "TG N/64 Ch N/100"
+// so the list keeps its rows (a 128x64 screen with two body lines hid the third channel)
 static const char *zone_counts_text(const zone_t *z, uint8_t groups)
 {
 	sbuf_t b;
 	sb_init(&b, zone_counts_buf, sizeof zone_counts_buf);
+	if (gfx_height() < UI_TALL_PX) {
+		sb_str(&b, TR(ZONE_SHORT_TG, "TG "));
+		sb_u32(&b, groups, 1);
+		sb_chr(&b, '/');
+		sb_u32(&b, (uint32_t)CODEPLUG_ZONE_GROUPS_MAX, 1);
+		sb_chr(&b, ' ');
+		sb_str(&b, TR(ZONE_SHORT_CH, "Ch "));
+		sb_u32(&b, z->count, 1);
+		sb_chr(&b, '/');
+		sb_u32(&b, (uint32_t)codeplug_zone_capacity(), 1);
+		return zone_counts_buf;
+	}
 	sb_str(&b, TR(ZONE_COUNT_GROUPS, "Talk groups "));
 	sb_u32(&b, groups, 1);
 	sb_chr(&b, '/');
@@ -2233,6 +2246,9 @@ static bool offer_waiting(void)
 static const char *zone_screen_body(void)
 {
 	const zone_t *z = zone_of_frame();
+	// A 128x64 screen has room for its three rows with no body line: the counts stay on the Zones list row above
+	if (gfx_height() <= 64)
+		return NULL;
 	return zone_counts_text(z, zone_groups_of(ui_frame()->arg, z));
 }
 
