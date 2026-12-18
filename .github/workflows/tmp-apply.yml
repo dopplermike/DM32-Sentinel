@@ -1,0 +1,24 @@
+name: tmp-apply
+on:
+  push:
+    paths:
+      - '.tmp-apply/**'
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/dmr-capplus-import
+          fetch-depth: 0
+      - name: Apply
+        run: |
+          base64 -d .tmp-apply/p.b64 | gunzip > /tmp/p.diff
+          git apply --index /tmp/p.diff
+          git rm -q .github/workflows/tmp-apply.yml .tmp-apply/p.b64
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Link cp_plug.c into t3CodeplugTest"
+          git push origin HEAD:fix/dmr-capplus-import
