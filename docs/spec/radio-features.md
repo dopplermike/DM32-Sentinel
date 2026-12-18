@@ -524,8 +524,8 @@ free.
 | TX deny | 300 Hz 400 ms | any TX refusal but a busy channel (3.1), unless Settings > Sound > TX denied tone is off (settings area key 0x0006) |
 | call end | 1200 Hz 50 ms, 900 Hz 70 ms | DMR: a played call ended (unless "no beep", or Settings > Sound > Call end tone is off: settings area key 0x0003) |
 | TOT warning | 1000 Hz 100 ms twice | 3.2, unless Settings > Sound > TOT warning tone is off (settings area key 0x0004) |
-| battery low | 800 Hz, 600 Hz | entering low, then every 2 min, unless Settings > Sound > Battery tone is off (settings area key 0x0005) |
-| battery critical | 600 Hz three times | entering critical, then every 30 s; the same setting as battery low |
+| battery low | 800 Hz, 600 Hz | entering low (voltage), then every 2 min; and each percent level alert at 75, 50, 25, 15 and 10 % (5.2), once per level per discharge; unless Settings > Sound > Battery tone is off (settings area key 0x0005) |
+| battery critical | 600 Hz three times | entering critical (voltage), then every 30 s; and the 5 % percent level alert; the same setting as battery low |
 | custom | up to 10 steps, 900 ms | a signaling tone on the speaker (4.3); not a fixed pattern: it has no entry in the pattern table or the beep reel |
 | scan hold | 1400 Hz 40 ms | the scan stops on a signal, if `scan_beep` (Settings > Sound > Scan stop tone, off by default) |
 | zone start | 660 Hz 60 ms, gap 30 ms, 1320 Hz 90 ms | W2WFP: the knob or the arrows reach the zone's first channel, if `zone_top_beep` (Settings > Sound > Zone start tone, off by default). Not on scan steps, a zone change or a zone of one channel |
@@ -837,10 +837,22 @@ None.
 
 ### 5.2 Low and critical
 
-Low: the battery low beep, again every 2 minutes; the backlight is capped at 30 % (5.3). Critical: the critical beep
-every 30 s, every transmission refused (`tx_deny=battery`), and with `battery_off_s` set the radio core asks for
-power off after that long (`power_off=1`, `radio_power_off_wanted()`); `core/app/app.c` then powers off as with the
-switch.
+Low (voltage): the battery low beep, again every 2 minutes; the backlight is capped at 30 % (5.3). Critical
+(voltage): the critical beep every 30 s, every transmission refused (`tx_deny=battery`), and with `battery_off_s` set
+the radio core asks for power off after that long (`power_off=1`, `radio_power_off_wanted()`); `core/app/app.c` then
+powers off as with the switch.
+
+Percent levels (`batt_pct_alert`, `core/radio/battery.c`; `battery_poll` calls it with the board's `battery_pct`):
+the battery percentage falling through 75, 50, 25, 15, 10 and 5 % alerts at each level, once per level per discharge.
+The alert is the low battery beep (the critical beep at 5 %), the view's `battery_alert` (the level) and
+`battery_alert_seq` (which alert: each move shows the UI's banner "Battery N%: charge soon" at the battery's
+percentage). A level is armed again only after the battery rose `BATT_ALERT_HYST_PCT` (3 %) above it, so one fall
+alerts once per level and a charge starts a new discharge. The first percentage reading only arms the levels below
+the battery: a radio switched on below a level does not alert for it (or for the higher ones), and its next alert is
+the next level down. A fall through several levels in one reading alerts once, at the lowest crossed; the levels
+jumped over stay passed. `battery_pct` 0 is unknown and ignored. The six levels are fixed; Settings > Power saving >
+Low battery warning (`low_batt_pct`, 5-30 %, default 15) is the level at or below which the battery percentage and
+icon take the warning colour. After the 5 % alert nothing else is added: the radio runs until the battery goes.
 
 ### 5.3 Backlight
 

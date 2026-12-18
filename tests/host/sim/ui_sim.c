@@ -84,6 +84,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "radio/radio_bcast.h"
+#include "radio/battery.h"
 #include "ui_sim.h"
 #if CONFIG_SATELLITE_TLE
 #include "satellite/store.h"
@@ -457,6 +458,7 @@ static hal_display_t disp = { .width = 160, .height = 120, .bpp = 16, .init = d_
 			      .backlight_raw = d_backlight_raw_get, .backlight_rates = 3, .backlight_rate_std = 1,
 			      .set_backlight_rate = d_backlight_rate };
 static uint8_t battery = 84;
+static batt_t sim_batt;	// the radio core's percent alerts (battery_poll): the sim runs them for the battery:<pct> token
 static uint8_t p_battery(void) { return battery; }
 static uint16_t p_supply(void) { return 13800; }	// the sim's view carries the reading (supply:<mv>)
 static hal_power_t power = { .battery_pct = p_battery };
@@ -2874,6 +2876,10 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 	check_due = 0;
 	ptt_up_at = 0;
 	battery = 84;
+	batt_init(&sim_batt);
+	(void)batt_pct_alert(&sim_batt, battery);	// the first reading arms the percent alerts (no alert at boot)
+	view.battery_alert = 0;
+	view.battery_alert_seq = 0;
 	now_ms = 1000;
 	load_channel();
 	soft_volume = false;
@@ -4128,6 +4134,11 @@ static bool run_token(char *t, char *err, size_t len)
 	}
 	if (strcmp(t, "battery") == 0 && arg != NULL) {
 		battery = (uint8_t)atoi(arg);
+		uint8_t lvl = batt_pct_alert(&sim_batt, battery);	// what the core's battery_poll would alert now
+		if (lvl != 0) {
+			view.battery_alert = lvl;
+			view.battery_alert_seq++;
+		}
 		advance(1100);
 		return true;
 	}

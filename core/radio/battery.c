@@ -4,9 +4,12 @@
 #include <string.h>
 #include "radio/battery.h"
 
+const uint8_t batt_alert_levels[BATT_ALERT_LEVELS] = { 75, 50, 25, 15, 10, 5 };
+
 void batt_init(batt_t *b)
 {
 	memset(b, 0, sizeof(*b));
+	b->pct_armed = -1;	// no percentage reading yet
 }
 
 static void set_level(batt_t *b, uint8_t level, uint32_t now_ms)
@@ -56,6 +59,37 @@ batt_event_t batt_update(batt_t *b, uint16_t mv, uint16_t low_mv, uint16_t crit_
 		return b->level == BATT_CRITICAL ? BATT_EV_CRITICAL : BATT_EV_LOW;
 	}
 	return BATT_EV_NONE;
+}
+
+uint8_t batt_pct_alert(batt_t *b, uint8_t pct)
+{
+	if (pct == 0 || pct > 100) {
+		return 0;
+	}
+	if (b->pct_armed < 0) {
+		// The first reading only arms, at the first level below the battery: a radio started at 12 % doesn't beep
+		// for 75, 50 or 25 %, nor for the 15 % it is already below of
+		int8_t i = 0;
+		while (i < BATT_ALERT_LEVELS && pct <= batt_alert_levels[i]) {
+			i++;
+		}
+		b->pct_armed = i;
+		return 0;
+	}
+	// A rise (charging, a fresh battery) arms again each level the battery is now clear of by the hysteresis
+	while (b->pct_armed > 0 && pct >= batt_alert_levels[b->pct_armed - 1] + BATT_ALERT_HYST_PCT) {
+		b->pct_armed--;
+	}
+	if (b->pct_armed >= BATT_ALERT_LEVELS || pct > batt_alert_levels[b->pct_armed]) {
+		return 0;
+	}
+	// At or below the armed level: alert at the lowest level this reading reached, and pass the ones jumped over
+	uint8_t level = 0;
+	while (b->pct_armed < BATT_ALERT_LEVELS && pct <= batt_alert_levels[b->pct_armed]) {
+		level = batt_alert_levels[b->pct_armed];
+		b->pct_armed++;
+	}
+	return level;
 }
 
 uint32_t batt_critical_for(const batt_t *b, uint32_t now_ms)
