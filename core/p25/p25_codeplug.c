@@ -7,6 +7,7 @@
 #include "codeplug/codeplug_ident.h"
 #include "codeplug/codeplug_tag.h"
 #include "codeplug/codeplug_records.h"
+#include "codeplug/codeplug_kv.h"
 
 #if CONFIG_P25
 
@@ -231,20 +232,58 @@ bool p25_trunk_load(uint16_t number, const channel_t *ch, p25_trunk_cfg_t *out)
 	out->listen_only = (sy.flags & CODEPLUG_SYS_TX) == 0;
 	out->unit_id = unit_id(ch, sy.own_id);
 
-	codeplug_sys_entry_t e;
-	int at = -1;
-	while (out->ctl_count < P25_CP_CTL_MAX &&
-	       codeplug_sys_entry_next(&at, ch->system, CODEPLUG_ENTRY_CHANNEL, &e, b, 24) >= 0) {
-		if ((e.flags & CODEPLUG_ENTRY_CONTROL) != 0) {
-			out->ctl_site[out->ctl_count] = e.group;
-			p25_ctl_decode(b, e.len, &out->ctl[out->ctl_count++]);
-		}
+	// Every system entry of the channel rows in one walk: the control channels by entry number (hunt order) and
+	// the plan rows (the first entry of a group). One walk over the area, not one full scan per row
+	codeplug_kv_cursor_t c;
+	uint16_t k;
+	uint8_t seen[32] = { 0 };	// the first entry of each key counts (docs/spec/codeplug-settings.md 4)
+	uint16_t ctl_n[P25_CP_CTL_MAX], plan_n[P25_CP_IDEN_MAX];
+	int elen;
+	for (unsigned i = 0; i < P25_CP_IDEN_MAX; i++) {
+		plan_n[i] = CODEPLUG_KV_NONE;
 	}
-	at = -1;
-	while (codeplug_sys_entry_next(&at, ch->system, CODEPLUG_ENTRY_PLAN, &e, b, 24) >= 0) {
-		if (e.group < P25_CP_IDEN_MAX && (out->iden_set & (1u << e.group)) == 0) {
-			out->iden_set |= (uint16_t)(1u << e.group);
-			p25_iden_decode(b, e.len, &out->iden[e.group]);
+	codeplug_kv_begin_all(&c, CODEPLUG_KEY_SYS_CHAN, (uint16_t)(CODEPLUG_KEY_SYS_CHAN + 0xFFu));
+	while ((elen = codeplug_kv_next(&c, &k, b, 24 + CODEPLUG_SYS_HDR)) >= (int)CODEPLUG_SYS_ENTRY_HDR) {
+		unsigned off = (unsigned)(k - CODEPLUG_KEY_SYS_CHAN);
+		uint8_t bit = (uint8_t)(1u << (off & 7u));
+		if ((seen[off >> 3] & bit) != 0) {
+			continue;	// a later entry of a key: no reader takes it
+		}
+		seen[off >> 3] |= bit;
+		if (b[0] != ch->system) {
+			continue;
+		}
+		uint8_t cls = b[1], group = b[2], flags = b[3];
+		int n = k - CODEPLUG_KEY_SYS_CHAN;
+		int blen = elen - (int)CODEPLUG_SYS_ENTRY_HDR;
+		const uint8_t *body = &b[CODEPLUG_SYS_ENTRY_HDR];
+		if (blen > 24) {
+			blen = 24;
+		}
+		if (cls == CODEPLUG_ENTRY_CHANNEL && (flags & CODEPLUG_ENTRY_CONTROL) != 0) {
+			unsigned pos = out->ctl_count;
+			while (pos > 0 && ctl_n[pos - 1] > (uint16_t)n) {
+				pos--;
+			}
+			if (pos < P25_CP_CTL_MAX) {
+				unsigned last = out->ctl_count < P25_CP_CTL_MAX ? out->ctl_count : P25_CP_CTL_MAX - 1u;
+				for (unsigned j = last; j > pos; j--) {
+					out->ctl[j] = out->ctl[j - 1];
+					out->ctl_site[j] = out->ctl_site[j - 1];
+					ctl_n[j] = ctl_n[j - 1];
+				}
+				ctl_n[pos] = (uint16_t)n;
+				out->ctl_site[pos] = group;
+				p25_ctl_decode(body, blen, &out->ctl[pos]);
+				if (out->ctl_count < P25_CP_CTL_MAX) {
+					out->ctl_count++;
+				}
+			}
+		} else if (cls == CODEPLUG_ENTRY_PLAN && group < P25_CP_IDEN_MAX &&
+			   (plan_n[group] == CODEPLUG_KV_NONE || (uint16_t)n < plan_n[group])) {
+			plan_n[group] = (uint16_t)n;
+			out->iden_set |= (uint16_t)(1u << group);
+			p25_iden_decode(body, blen, &out->iden[group]);
 		}
 	}
 
