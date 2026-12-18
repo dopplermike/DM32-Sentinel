@@ -1,0 +1,22 @@
+name: tmp apply step 5
+on:
+  push:
+    branches: [fix/dmr-capplus-import]
+jobs:
+  apply:
+    if: startsWith(github.event.head_commit.message, 'Apply step 5')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply patch
+        run: |
+          cat .tmp-cn5/w* | tr -d '\n\r ' | base64 -d | gunzip > /tmp/patch.diff
+          git apply --binary /tmp/patch.diff
+          git rm -r -q .tmp-cn5 .github/workflows/tmp-apply-step5.yml
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m 'Add Connect Plus receive-only beta (step 5)'
+          git push origin HEAD:fix/dmr-capplus-import
