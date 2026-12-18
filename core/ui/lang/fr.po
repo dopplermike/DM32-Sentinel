@@ -1998,6 +1998,16 @@ msgid "PTT talk  # more  Back"
 msgstr "PTT parl. #+  Ret"
 
 #: core/ui/ui_menus.c
+msgctxt "ZONE_COUNT_GROUPS"
+msgid "Talk groups "
+msgstr "Groupes d'appel "
+
+#: core/ui/ui_menus.c
+msgctxt "ZONE_COUNT_CHANNELS"
+msgid "Channels "
+msgstr "Canaux "
+
+#: core/ui/ui_menus.c
 msgctxt "ZONE_ROW_CREATE"
 msgid "Create New Zone"
 msgstr "Créer une zone"
@@ -2012,20 +2022,20 @@ msgctxt "ZONE_VALUE_HERE"
 msgid "Here"
 msgstr "Ici"
 
-#: core/ui/ui_menus.c core/ui/ui_svc_zone.c
-msgctxt "UNIT_CHANNEL"
-msgid " channel"
-msgstr " canal"
-
-#: core/ui/ui_menus.c core/ui/ui_svc_zone.c
-msgctxt "UNIT_CHANNELS"
-msgid " channels"
-msgstr " canaux"
+#: core/ui/ui_menus.c
+msgctxt "ZONE_COUNT_SEP"
+msgid ", "
+msgstr ", "
 
 #: core/ui/ui_menus.c
-msgctxt "UNIT_CH"
-msgid " ch"
-msgstr " can"
+msgctxt "ZONE_SHORT_TG"
+msgid "TG "
+msgstr "TG "
+
+#: core/ui/ui_menus.c
+msgctxt "ZONE_SHORT_CH"
+msgid "Ch "
+msgstr "Ch "
 
 #: core/ui/ui_menus.c
 msgctxt "ZONE_TOAST_VFO_TYPE_FREQUENCY"
@@ -2112,6 +2122,11 @@ msgctxt "SHARE_TOAST_SENDING_COUNT"
 msgid "Sending "
 msgstr "Envoi de "
 
+#: core/ui/ui_menus.c core/ui/ui_svc_zone.c
+msgctxt "UNIT_CHANNELS"
+msgid " channels"
+msgstr " canaux"
+
 #: core/ui/ui_menus.c
 msgctxt "SHARE_TOAST_SENDING"
 msgid "Sending"
@@ -2177,6 +2192,11 @@ msgctxt "SHARE_BODY_ZONE"
 msgid "Zone "
 msgstr "Zone "
 
+#: core/ui/ui_menus.c core/ui/ui_svc_zone.c
+msgctxt "UNIT_CHANNEL"
+msgid " channel"
+msgstr " canal"
+
 #: core/ui/ui_menus.c
 msgctxt "SHARE_BODY_FROM"
 msgid ", from "
@@ -2231,11 +2251,6 @@ msgstr "OK / Ret. pour retour"
 msgctxt "SHARE_EMPTY_NO_ZONE_OFFER"
 msgid "No zone offer waiting"
 msgstr "Aucune offre zone"
-
-#: core/ui/ui_menus.c
-msgctxt "SHARE_UNIT_CHANNELS"
-msgid "{ channels| ch}"
-msgstr "{ canaux| can}"
 
 #: core/ui/ui_menus.c
 msgctxt "SHARE_TITLE_ADD_TO_ZONE"
@@ -2776,6 +2791,11 @@ msgstr "Déjà en dernier"
 msgctxt "ZONE_TOAST_POSITION"
 msgid "Position "
 msgstr "Position "
+
+#: core/ui/ui_menus.c
+msgctxt "ZONE_TOAST_GROUPS_FULL"
+msgid "Zone full: 64 talk groups max"
+msgstr "Zone pleine : 64 groupes d'appel max"
 
 #: core/ui/ui_menus.c
 msgctxt "ZONE_TOAST_FULL"
@@ -6068,6 +6088,11 @@ msgid "Zone full: not saved"
 msgstr "Zone pleine: non sauv"
 
 #: core/ui/ui_svc_storage.c
+msgctxt "STORE_ERR_ZONE_GROUPS_FULL"
+msgid "Zone full: 64 talk groups max"
+msgstr "Zone pleine : 64 groupes d'appel max"
+
+#: core/ui/ui_svc_storage.c
 msgctxt "STORE_ERR_ALREADY_IN_ZONE"
 msgid "Already in this zone"
 msgstr "Déjà dans la zone"
@@ -6131,6 +6156,11 @@ msgstr "Style non enregistré : pour l'instant seulement"
 msgctxt "SHARE_ERR_ZONE_FULL"
 msgid "That zone is full"
 msgstr "Cette zone est pleine"
+
+#: core/ui/ui_svc_zone.c
+msgctxt "SHARE_ERR_ZONE_GROUPS_FULL"
+msgid "Zone full: 64 talk groups max"
+msgstr "Zone pleine : 64 groupes d'appel max"
 
 #: core/ui/ui_svc_zone.c
 msgctxt "SHARE_ERR_FREE_CHANNELS"

@@ -8,7 +8,7 @@
 
 import { parseFreq, parseTone, mhz } from "./fields.js";
 import { LIMITS, POWER_NAMES, CALL_TYPES, validDtmf } from "./records.js";
-import { newChannel, newContact, remove, assignNumbers } from "./model.js";
+import { newChannel, newContact, remove, assignNumbers, isTalkGroupChannel } from "./model.js";
 import { LINKED } from "./kpg.js";
 
 // --- RFC 4180 ---
@@ -390,6 +390,15 @@ export const TABLES = {
 			{ header: "Channels", aliases: ["Members", "Channel Members"], key: "channels", get: (r, m) => refsText(r.channels, m.channels),
 				set: (r, s, m, bad) => {
 					r.channels = findRefs(s, m.channels, LIMITS.zoneChannels, bad);
+					let groups = 0;
+					const over = [];
+					r.channels = r.channels.filter((c) => {
+						if (!isTalkGroupChannel(c)) return true;
+						if (++groups <= LIMITS.zoneGroups) return true;
+						over.push(c);
+						return false;
+					});
+					if (over.length) bad(new Bad("too_many_groups", { max: LIMITS.zoneGroups }));
 				} },
 		],
 		create: () => ({ name: "", channels: [], slot: null }),

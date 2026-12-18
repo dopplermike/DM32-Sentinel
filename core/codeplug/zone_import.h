@@ -35,6 +35,7 @@ typedef enum
 	ZI_NONE_IN_BAND,					// no channel the radio can receive
 	ZI_NO_ZONE,							// no room for another zone, or zones aren't stored and can't be
 	ZI_ZONE_FULL,						// a channel record: the chosen zone has CODEPLUG_ZONE_MAX channels
+	ZI_GROUPS_FULL,						// a zone would hold more than CODEPLUG_ZONE_GROUPS_MAX talk group channels
 	ZI_NO_CHANNELS,						// not enough free channel numbers
 	ZI_NO_CONTACTS,						// not enough free contacts
 	ZI_FLASH,							// a codeplug write failed (what this import wrote was undone)

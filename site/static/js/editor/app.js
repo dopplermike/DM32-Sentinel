@@ -12,7 +12,7 @@ import { h, svg, t, ROOT, HOME, button, notice, download, progressBar, num as fm
 import { equal } from "../flasher/bytes.js";
 import { SerialStream, serialSupported, serialApi, RFOUNDRY_USB, CABLES, browserErrorKey, noDeviceChosen, knownRadioPort } from "../flasher/link.js";
 import { CodeplugImage, IDDB_HEADER, EDITOR_REGIONS } from "../codeplug/image.js";
-import { decode, encode, empty, remove, validate, newChannel, newContact, numberAll, assignNumbers, followListen, duplicateChannels, listenBand } from "../codeplug/model.js";
+import { decode, encode, empty, remove, validate, newChannel, newContact, numberAll, assignNumbers, followListen, duplicateChannels, listenBand, isTalkGroupChannel, zoneTalkGroups } from "../codeplug/model.js";
 import { LIMITS, decodeGeneral, decodeKeys, KEY_FNS, KEY_FN_RETIRED, KEY_FN_PRESS_ONLY, KEY_FN_HOLD_ONLY } from "../codeplug/records.js";
 import { personalityTab, zoneChannelTab } from "./kpg.js";
 import { scanTab } from "./scan.js";
@@ -580,6 +580,12 @@ function addToZone(g) {
 			errs.textContent = t("editor.allch.zone_full", { name: z.name, max: LIMITS.zoneChannels });
 			return;
 		}
+		const groups = add.filter(isTalkGroupChannel).length;
+		if (zoneTalkGroups(z) + groups > LIMITS.zoneGroups) {
+			errs.hidden = false;
+			errs.textContent = t("editor.allch.zone_groups_full", { name: z.name, max: LIMITS.zoneGroups });
+			return;
+		}
 		if (add.length) change(t("editor.undo.edit"), () => { z.channels.push(...add); });
 		close();
 	});
@@ -595,7 +601,9 @@ function openRecord(tab, r) {
 		}));
 	} else if (tab === "zones") {
 		membersDialog(t("editor.zone_title", { name: r.name }), r.channels, [...S.model.channels].sort((a, b) => a.number - b.number), LIMITS.zoneChannels, t,
-			(c) => `${c.number} · ${c.name}`, (list) => change(t("editor.undo.edit"), () => (r.channels = list)));
+			(c) => `${c.number} · ${c.name}`, (list) => change(t("editor.undo.edit"), () => (r.channels = list)),
+			{ maxGroups: LIMITS.zoneGroups, isGroup: isTalkGroupChannel,
+				countText: (list) => `${t("editor.w2k.tg_count", { n: list.filter(isTalkGroupChannel).length, max: LIMITS.zoneGroups })} · ${t("editor.w2k.ch_count", { n: list.length, max: LIMITS.zoneChannels })}` });
 	} else if (tab === "rxLists") {
 		membersDialog(t("editor.rx_list_title", { name: r.name }), r.contacts, S.model.contacts.filter((c) => c.type === "group"), LIMITS.rxListContacts, t,
 			(c) => `${c.name} (${c.id})`, (list) => change(t("editor.undo.edit"), () => (r.contacts = list)));

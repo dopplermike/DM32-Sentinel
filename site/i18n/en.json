@@ -3126,7 +3126,7 @@
  "editor.rr.sys.nac_sites": "any ({n} differ by site)",
  "editor.rr.sys.identity": "WACN {wacn} · System ID {sysid} · NAC {nac}",
  "editor.rr.sys.sites": "Sites: {sites}, with {controls} control channels.",
- "editor.rr.sys.talkgroups": "Talkgroups: {talkgroups}, in {categories} categories, a zone each (split at 80).",
+ "editor.rr.sys.talkgroups": "Talkgroups: {talkgroups}, in {categories} categories, a zone each (split at 64 talk groups or 100 channels).",
  "editor.rr.sys.unmarked": "{n} sites have no control channels marked in the copy: all their frequencies are added as control channels. The radio hunts through them: slower to lock, but it works.",
  "editor.rr.sys.no_sites": "No site frequencies found: the system is made without control channels.",
  "editor.rr.sys.too_big": "This system is bigger than the radio holds: the first sites (up to half the room) and the first talkgroups are imported, and the rest left out. To choose, delete what you don't want from the paste.",
@@ -3451,5 +3451,16 @@
  "flash.amateur.experimental": "RadioWorks is experimental firmware, strictly for licensed amateur radio operators on amateur frequencies. You are responsible for every transmission.",
  "flash.amateur.tick": "I understand this radio will no longer be Part 90 compliant, and I will use it only for amateur radio.",
  "flash.amateur.type": "Type {word} to continue:",
- "flash.amateur.continue": "I agree, continue"
+ "flash.amateur.continue": "I agree, continue",
+ "editor.problem.too_many_groups": "{count} talk groups; a zone holds {max}.",
+ "editor.allch.zone_groups_full": "{name} holds up to {max} talk groups: not enough room.",
+ "editor.w2k.tg_cols": "Talk groups",
+ "editor.w2k.ch_cols": "Channels",
+ "editor.w2k.tg_count": "Talk groups {n}/{max}",
+ "editor.w2k.ch_count": "Channels {n}/{max}",
+ "editor.w2k.zone_groups_full": "Zone full: {max} talk groups max.",
+ "editor.w2k.zone_full": "Zone full: {max} channels max.",
+ "editor.rr.note.zone_groups_split": "More than 64 talk groups in one zone: the rest are in the next zone.",
+ "editor.csv.err.too_many_groups": "A zone holds up to {max} talk groups. The rest were dropped.",
+ "editor.members.group_full": "A zone holds at most {max} talk groups. The rest were left out."
 }

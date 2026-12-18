@@ -577,10 +577,10 @@ board_t board = {
 };
 
 // ---- fake codeplug ----
-#define NCH 8
+#define NCH 108
 static channel_t chans[NCH + 1];
 static bool used[NCH + 1];
-static zone_t zones[3];
+static zone_t zones[4];
 static uint16_t nzones;
 static codeplug_source_t source = CODEPLUG_OPENFW;
 
@@ -620,14 +620,26 @@ bool codeplug_zone(uint16_t i, zone_t *out)
 	*out = zones[i];
 	return true;
 }
+uint16_t codeplug_zone_groups(const zone_t *z)
+{
+	uint16_t n = 0;
+	channel_t ch;
+	for (uint16_t i = 0; i < z->count; i++) {
+		if (codeplug_channel(z->channels[i], &ch) && codeplug_kind_group(ch.kind)) {
+			n++;
+		}
+	}
+	return n;
+}
 
 // DMR records: the radio's ID, contacts, RX group lists
 static uint32_t own_dmr_id = 9996543;
-static const contact_t contacts[] = {
+static contact_t contacts[3 + CODEPLUG_ZONE_GROUPS_MAX] = {
 	{ "Main Ops", 201, CONTACT_GROUP, 0 },
 	{ "Joe", 9991234, CONTACT_PRIVATE, 0 },
 	{ "Local", 9, CONTACT_GROUP, 0 },
 };
+static unsigned contact_count = 3;
 uint32_t codeplug_dmr_id(void) { return own_dmr_id; }
 
 // The codeplug's settings area: the ARS server key (the gateway's is built out, CONFIG_DMR_IP_GATEWAY=0) and the
@@ -976,7 +988,7 @@ bool codeplug_set_radio_name(const char *name) { (void)name; return false; }
 bool codeplug_set_boot_text(const char *line1, const char *line2) { (void)line1; (void)line2; return false; }
 bool codeplug_contact(uint16_t index, contact_t *out)
 {
-	if (index < 1 || index > sizeof(contacts) / sizeof(contacts[0])) {
+	if (index < 1 || index > contact_count) {
 		return false;
 	}
 	*out = contacts[index - 1];
@@ -994,7 +1006,7 @@ bool codeplug_contacts_each(codeplug_contact_fn fn, void *ctx)
 }
 uint16_t codeplug_contact_find_index(uint32_t id, bool group, contact_t *out)
 {
-	for (unsigned i = 0; i < sizeof(contacts) / sizeof(contacts[0]); i++) {
+	for (unsigned i = 0; i < contact_count; i++) {
 		if (contacts[i].id == id && (contacts[i].type != CONTACT_PRIVATE) == group) {
 			if (out != NULL)
 				*out = contacts[i];
@@ -1012,7 +1024,7 @@ bool codeplug_contact_find(uint32_t id, bool group, contact_t *out)
 		*out = added_contact;
 		return true;
 	}
-	for (unsigned i = 0; i < sizeof(contacts) / sizeof(contacts[0]); i++) {
+	for (unsigned i = 0; i < contact_count; i++) {
 		if (contacts[i].id == id && (contacts[i].type != CONTACT_PRIVATE) == group) {
 			*out = contacts[i];
 			return true;
@@ -10068,6 +10080,92 @@ static void test_p25_trunk_scan(void)
 	far_stop();
 	site.on = false;
 }
+
+// W2WFP (w2wfp.md 7, 26): a zone at the talk group limit: 64 P25 talk groups and 36 conventional channels (100
+// channels). The scan's list and the follower's group table hold exactly 64 talk groups, stay in bounds and follow the
+// 64th; the whole 100-channel zone loads and its last conventional channel tunes
+static void test_p25_trunk_scan_zone64(void)
+{
+	setup_codeplug_p25();
+	add(3, "P25T TG0", TS_CC1, RADIO_MODE_DMR, true, 2);
+	for (uint16_t i = 0; i < CODEPLUG_ZONE_GROUPS_MAX; i++) {
+		uint16_t n = (uint16_t)(3 + i);
+		if (i != 0) {
+			add(n, "P25T TG", TS_CC1, RADIO_MODE_DMR, true, 2);
+		}
+		chans[n].kind = CODEPLUG_KIND_P25_TRUNK;
+		chans[n].system = 0;
+		chans[n].contact = (uint16_t)(4 + i);
+		contacts[3 + i] = (contact_t){ "TG", 3000u + i, CONTACT_GROUP, 0 };
+	}
+	contact_count = 3 + CODEPLUG_ZONE_GROUPS_MAX;
+	for (uint16_t i = 0; i < 36; i++) {
+		add((uint16_t)(67 + i), "Conv", 146520000u + i * 12500u, RADIO_MODE_FM, true, 2);
+	}
+	memset(&zones[3], 0, sizeof(zones[3]));
+	strcpy(zones[3].name, "Big64");
+	zones[3].count = CODEPLUG_ZONE_MAX;
+	for (uint16_t i = 0; i < CODEPLUG_ZONE_GROUPS_MAX; i++) {
+		zones[3].channels[i] = (uint16_t)(3 + i);
+	}
+	for (uint16_t i = 0; i < 36; i++) {
+		zones[3].channels[CODEPLUG_ZONE_GROUPS_MAX + i] = (uint16_t)(67 + i);
+	}
+	nzones = 4;
+	memset(&stored_trunk, 0, sizeof stored_trunk);
+	stored_trunk.sys = (p25_tsys_t){ .wacn = TS_WACN, .sysid = TS_SYSID, .cc_nac = TS_NAC };
+	stored_trunk.unit_id = 4321;
+	stored_trunk.ctl_count = 1;
+	stored_trunk.ctl[0] = (p25_ctl_t){ .chan = 0x1001, .rx_hz = TS_CC1 };
+	stored_trunk.iden_set = 1u << 1;
+	stored_trunk.iden[1] = (p25_iden_t){ .base_hz = TS_BASE, .spacing_hz = 12500, .type = P25_IDEN_FDMA };
+	stored_trunk.talk_group = 201;
+	memset(&site, 0, sizeof site);
+	site.cc_hz = TS_CC1;
+	site.voice_hz = TS_VOICE;
+	site.on = true;
+	start();
+	p25_defaults();
+	aud.feed = true;
+	req(RREQ_ZONE, 3);
+	req(RREQ_ZONE_POS, 0);
+	run(1500);
+	CHECK(sm.view.zone_index == 3 && sm.view.zone_size == CODEPLUG_ZONE_MAX);
+	CHECK(radio_p25_trunked() && sm.view.p25.trunk == RADIO_P25_TRUNK_CONTROL);
+	// The whole zone loads: the last conventional channel, past the 64 talk groups, tunes
+	req(RREQ_ZONE_POS, 99);
+	run(1500);
+	CHECK(sm.view.zone_pos == 99 && hw.rx_hz == 146520000u + 35u * 12500u && strcmp(sm.view.ch.name, "Conv") == 0);
+	req(RREQ_ZONE_POS, 0);
+	run(1500);
+	CHECK(radio_p25_trunked() && sm.view.p25.trunk == RADIO_P25_TRUNK_CONTROL);
+
+	// Scan: the 64th talk group (the last channel of the talk group block) is followed, tables at their 64 limit
+	req(RREQ_SCAN, RSCAN_ZONE);
+	CHECK(sm.tscan && sm.view.scan == SCAN_ZONE);
+	run(200);
+	uint16_t last_tg = 3000u + CODEPLUG_ZONE_GROUPS_MAX - 1u;
+	far_begin(TS_NAC, 1001, false, last_tg);
+	site.grant_tg = last_tg;
+	site.grant_ch = 0x100A;
+	CHECK(p25_engine_tx_prepare(&far_eng) && p25_engine_tx_go(&far_eng));
+	far_tx = true;
+	run(900);
+	CHECK(hw.rx_hz == TS_VOICE && sm.view.p25.trunk == RADIO_P25_TRUNK_VOICE);
+	CHECK((sm.view.p25.flags & RADIO_P25_PLAYED) && sm.view.p25.dst == last_tg);
+	p25_engine_tx_stop(&far_eng);
+	site.grant_tg = 0;
+	run(300);
+	far_tx = false;
+	run(2500);
+	req(RREQ_SCAN, RSCAN_STOP);
+	CHECK(!sm.tscan && sm.view.scan == 0);
+	far_stop();
+	site.on = false;
+	req(RREQ_ZONE, 0);
+	run(100);
+	contact_count = 3;
+}
 #endif
 
 #if CONFIG_P25_TRUNK
@@ -10424,6 +10522,7 @@ static void test_p25(void)
 	test_p25_trunk_tx();
 #if CONFIG_SCAN
 	test_p25_trunk_scan();
+	test_p25_trunk_scan_zone64();
 #endif
 	test_p25_trunk_wacn_nogo();
 	test_p25_conv_wacn_nogo();

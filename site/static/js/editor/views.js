@@ -777,18 +777,35 @@ export function membersDialog(title, members, pool, max, t, label, onSave, opts 
 	const avail = h("select", { multiple: true, size: 14, class: "members-list", "aria-label": t("editor.members.available") });
 	const chosen = h("select", { multiple: true, size: 14, class: "members-list", "aria-label": t("editor.members.chosen") });
 	const count = h("p", { class: "small muted" });
+	const limit = h("p", { class: "small w2-err", hidden: true });
 	const fill = () => {
 		const f = filter.value.toLowerCase();
 		const inList = new Set(list);
 		avail.replaceChildren(...pool.filter((x) => !inList.has(x) && label(x).toLowerCase().includes(f))
 			.map((x) => Object.assign(h("option", {}, label(x)), { _v: x })));
 		chosen.replaceChildren(...list.map((x) => Object.assign(h("option", {}, typeof x === "number" && !opts.numeric ? t("editor.missing", { n: x }) : label(x)), { _v: x })));
-		count.textContent = t("editor.members.count", { n: list.length, max });
+		count.textContent = opts.countText ? opts.countText(list) : t("editor.members.count", { n: list.length, max });
 	};
 	const picked = (sel) => [...sel.selectedOptions].map((o) => o._v);
 	const add = () => {
-		list = [...list, ...picked(avail)].slice(0, max);
+		const next = list.slice();
+		let groups = opts.isGroup ? next.filter(opts.isGroup).length : 0;
+		let over = false;
+		for (const x of picked(avail)) {
+			if (next.length >= max) break;
+			if (opts.isGroup?.(x)) {
+				if (groups >= opts.maxGroups) {
+					over = true;
+					continue;
+				}
+				groups++;
+			}
+			next.push(x);
+		}
+		list = next;
 		fill();
+		limit.hidden = !over;
+		limit.textContent = over ? t("editor.members.group_full", { max: opts.maxGroups }) : "";
 	};
 	const del = () => {
 		const p = new Set(picked(chosen));
@@ -813,7 +830,7 @@ export function membersDialog(title, members, pool, max, t, label, onSave, opts 
 			h("div", {}, h("h3", {}, t("editor.members.available")), filter, avail),
 			h("div", { class: "members-actions" }, button(t("editor.members.add"), add), button(t("editor.members.remove"), del),
 				button(t("editor.move_up"), () => move(-1)), button(t("editor.move_down"), () => move(1))),
-			h("div", {}, h("h3", {}, t("editor.members.chosen")), chosen, count)),
+			h("div", {}, h("h3", {}, t("editor.members.chosen")), chosen, count, limit)),
 		h("div", { class: "confirm-actions" }, button(t("editor.cancel"), () => dlg.close()),
 			button(t("editor.save_record"), () => {
 				onSave(list);

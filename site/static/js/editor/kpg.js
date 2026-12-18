@@ -11,7 +11,7 @@
 // ctx: { model, t, h, button, change, openChannel }
 
 import { contactListEdit } from "./talkgroups.js";
-import { newChannel, newContact, remove, numberAll } from "../codeplug/model.js";
+import { newChannel, newContact, remove, numberAll, isTalkGroupChannel, zoneTalkGroups } from "../codeplug/model.js";
 import { setKind, newSystem, syncModes } from "../codeplug/channelmodes.js";
 import { typeRow } from "../codeplug/modes.js";
 import { LIMITS } from "../codeplug/records.js";
@@ -516,8 +516,8 @@ export function zoneChannelTab(ctx) {
 	const left = h("div", { class: "w2-col w2-narrow" },
 		h("h3", {}, t("editor.w2k.zone_list")),
 		// W2WFP: each zone's scan, its own channels or a list's name (w2wfp.md 19)
-		listTable(h, [t("editor.w2k.no"), t("editor.w2k.zone_name"), t("editor.w2k.ch"), t("editor.w2s.scan_col")],
-			zones.map((x, i) => [String(i + 1), x.name, String(x.channels.length),
+		listTable(h, [t("editor.w2k.no"), t("editor.w2k.zone_name"), t("editor.w2k.tg_cols"), t("editor.w2k.ch_cols"), t("editor.w2s.scan_col")],
+			zones.map((x, i) => [String(i + 1), x.name, `${zoneTalkGroups(x)}/${LIMITS.zoneGroups}`, `${x.channels.length}/${LIMITS.zoneChannels}`,
 				x.scanList && (m.scanLists ?? []).includes(x.scanList) ? x.scanList.name : t("editor.w2s.own_short")]), sel.zone, (i) => { sel.zone = i; sel.entry = 0; redraw(); }),
 		h("div", { class: "form-row" }, h("label", {}, t("editor.w2k.zone_name")), zoneName),
 		h("div", { class: "form-row" }, h("label", {}, t("editor.w2s.scan_list")), scanListSel),
@@ -538,12 +538,23 @@ export function zoneChannelTab(ctx) {
 		}
 		return m.channels.find((c) => !c.w2link) || null;
 	};
-	const addEntry = () => edit(() => {
+	const sayBad = (text) => ctx.api?.say?.(text, "bad");
+	const addEntry = () => {
 		const p = (e && (e.w2link || e)) || firstPer();
-		if (!p || entries.length >= LIMITS.zoneChannels) return false;
-		entries.push(p);
-		sel.entry = entries.length - 1;
-	});
+		if (!p) return false;
+		if (entries.length >= LIMITS.zoneChannels) {
+			sayBad(t("editor.w2k.zone_full", { max: LIMITS.zoneChannels }));
+			return false;
+		}
+		if (isTalkGroupChannel(p) && zoneTalkGroups(z) >= LIMITS.zoneGroups) {
+			sayBad(t("editor.w2k.zone_groups_full", { max: LIMITS.zoneGroups }));
+			return false;
+		}
+		return edit(() => {
+			entries.push(p);
+			sel.entry = entries.length - 1;
+		});
+	};
 	const delEntry = () => e && edit(() => {
 		entries.splice(sel.entry, 1);
 		tidy(e);
@@ -557,7 +568,7 @@ export function zoneChannelTab(ctx) {
 		});
 	};
 	const middle = h("div", { class: "w2-col w2-narrow" },
-		h("h3", {}, t("editor.w2k.channel_list"), h("span", { class: "small muted" }, `  ${t("editor.w2k.total")} ${entries.length}/${LIMITS.zoneChannels}`)),
+		h("h3", {}, t("editor.w2k.channel_list"), h("span", { class: "small muted" }, `  ${t("editor.w2k.tg_count", { n: zoneTalkGroups(z), max: LIMITS.zoneGroups })} \u00b7 ${t("editor.w2k.ch_count", { n: entries.length, max: LIMITS.zoneChannels })}`)),
 		listTable(h, [t("editor.w2k.no"), t("editor.w2k.channel_name")], entries.map((c, i) => [String(i + 1), c.name]), sel.entry,
 			(i) => { sel.entry = i; redraw(); }),
 		h("div", { class: "w2-btns" }, button(t("editor.w2k.add"), addEntry), button(t("editor.w2k.delete"), delEntry, { disabled: !e }),
@@ -574,27 +585,38 @@ export function zoneChannelTab(ctx) {
 	const perSel = h("select", {}, ...plist.map((c, i) => h("option", { value: String(i) }, `${i + 1}: ${c.name}`)));
 	perSel.value = String(plist.indexOf(p));
 	// Put personality np at this entry: an own name or Scan Add carries over as a linked copy of np
-	const assign = (np) => edit(() => {
-		const keepName = e.w2link && e.name !== e.w2link.name ? e.name : null;
-		const skip = e.zoneSkip !== p.zoneSkip ? e.zoneSkip : null;
-		let next = np;
-		if (keepName != null || skip != null) {
-			next = { ...np, number: null, w2link: np };
-			followPersonality(next);
-			next.name = keepName ?? np.name;
-			next.zoneSkip = skip ?? np.zoneSkip;
-			m.channels.push(next);
-			numberAll(m);
+	const assign = (np) => {
+		if (!np) return false;
+		const groups = zoneTalkGroups(z) - (isTalkGroupChannel(e) ? 1 : 0) + (isTalkGroupChannel(np) ? 1 : 0);
+		if (groups > LIMITS.zoneGroups) {
+			sayBad(t("editor.w2k.zone_groups_full", { max: LIMITS.zoneGroups }));
+			return false;
 		}
-		entries[sel.entry] = next;
-		tidy(e);
-	});
+		edit(() => {
+			const keepName = e.w2link && e.name !== e.w2link.name ? e.name : null;
+			const skip = e.zoneSkip !== p.zoneSkip ? e.zoneSkip : null;
+			let next = np;
+			if (keepName != null || skip != null) {
+				next = { ...np, number: null, w2link: np };
+				followPersonality(next);
+				next.name = keepName ?? np.name;
+				next.zoneSkip = skip ?? np.zoneSkip;
+				m.channels.push(next);
+				numberAll(m);
+			}
+			entries[sel.entry] = next;
+			tidy(e);
+		});
+		return true;
+	};
 	sysSel.addEventListener("change", () => {
 		const first = personalities(m, Number(sysSel.value))[0];
-		if (first) assign(first);
-		else sysSel.value = String(pSys);
+		if (!first || !assign(first)) sysSel.value = String(pSys);
 	});
-	perSel.addEventListener("change", () => assign(plist[Number(perSel.value)]));
+	perSel.addEventListener("change", () => {
+		const at = plist.indexOf(p);
+		if (!assign(plist[Number(perSel.value)])) perSel.value = String(at);
+	});
 
 	// This entry's own name or Scan Add: a linked copy where it differs from the personality, the personality where not
 	const own = (name, zoneSkip) => edit(() => {

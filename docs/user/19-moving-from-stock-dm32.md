@@ -93,7 +93,7 @@ same, 24 channels, 5 zones and 21 contacts (the stock codeplug's two empty conta
 
 ## What fits
 
-RadioFoundry holds 1024 channels, 68 zones of up to 100 channels, 1024 contacts and 76 RX group lists, with names of up to 16
+RadioFoundry holds 1024 channels, 68 zones of up to 100 channels (at most 64 talk groups each), 1024 contacts and 76 RX group lists, with names of up to 16
 characters. The stock radio holds more. If yours has more, the program lists what would be left out (the last ones).
 It asks before it flashes. To choose yourself, open `backup-stock.yaml` in qdmr and delete what you don't need. Save
 it, and run again with `--from` on the saved file.

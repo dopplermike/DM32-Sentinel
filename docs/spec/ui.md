@@ -151,11 +151,11 @@ without its label, for the cursor's steps. With 1024 channels a key took 0.34 s 
 | Find | `find` | a digit on Home |
 | Actions | `actions` | CONTEXT (`#`) on a person, a talkgroup, the last caller, a message |
 | Recent | `recent` | Hub 3 |
-| Zones | `zones` | Hub 4: the VFO, then every zone with its channel count, then "Create New Zone" with `CONFIG_ZONE_EDIT` (2.2). OK goes to the zone, CONTEXT opens its channels (`zone`; long OK on a radio without CONTEXT) |
-| Zone | `zone` | CONTEXT in Zones: the zone's channels in order, OK goes to one. With `CONFIG_ZONE_EDIT` also the zone's editor (2.2): "Add channel" first, "Zone options" last, CONTEXT on a channel opens Channel actions |
+| Zones | `zones` | Hub 4: the VFO, then every zone with its channel count and talk group count ("TG N/64 Ch N/100" where it fits, else the channel count), then "Create New Zone" with `CONFIG_ZONE_EDIT` (2.2). OK goes to the zone, CONTEXT opens its channels (`zone`; long OK on a radio without CONTEXT) |
+| Zone | `zone` | CONTEXT in Zones: the zone's channels in order, OK goes to one. With `CONFIG_ZONE_EDIT` also the zone's editor (2.2): "Add channel" first, "Zone options" last, CONTEXT on a channel opens Channel actions. The body shows "Talk groups N/64" and "Channels N/100" |
 | Channel actions | `zchannel` | CONTEXT (long OK without CONTEXT) on a channel in a zone's list (2.2) |
-| Add Channel | `zpick` | "Add channel" in a zone's list: the stored channels the zone doesn't hold, T9 filtered (2.2) |
-| In Zones | `chzones` | the channel editor's Zones row (2.1, `CONFIG_ZONE_EDIT`): every zone, "In" where it holds the channel. OK puts the channel in (at the end) or takes it out, at once, as the zone editor's changes (2.2) |
+| Add Channel | `zpick` | "Add channel" in a zone's list: the stored channels the zone doesn't hold, T9 filtered (2.2), with the zone's counts in the body ("Talk groups N/64", "Channels N/100") |
+| In Zones | `chzones` | the channel editor's Zones row (2.1, `CONFIG_ZONE_EDIT`): every zone, "In" where it holds the channel, and its talk group count ("TG N/64"). OK puts the channel in (at the end) or takes it out, at once, as the zone editor's changes (2.2) |
 | Zone options | `zoneedit` | "Zone options" in a zone's list: Rename, Copy as new zone, Share zone to... (with `CONFIG_ZONE_SHARE`), Delete zone (2.2) |
 | Delete Zone | `zonedel` | Delete zone in Zone options: the confirmation, "No, keep it" first (P7) |
 | Channels | `channels` | Hub 5: every codeplug channel as number and name, in number order, filtered by T9. The value (also in a zone's list): RX frequency and talkgroup, "438.250 TG3100", or FM; beside a long name "438.250 3100", then "TG3100" (the name is never cut for it). The first row is "New from current", New channel from current settings (2.1). OK opens the channel (`channel`), CONTEXT goes to it |
@@ -304,8 +304,12 @@ they show the change within a fraction of a second.
 
 - Channel actions and Edit channel replace their menu on the stack, so the deepest path (Home, Hub, Zones, the zone,
   the channel editor, text entry) fits the six frames.
-- A zone holds at most `codeplug_zone_capacity()` channels (80, or 16 with the old layout) and a channel once; there
-  are at most `CODEPLUG_ZONES_MAX` zones.
+- A zone holds at most `codeplug_zone_capacity()` channels (80, or 16 with the old layout) and a channel once; at
+  most `CODEPLUG_ZONE_GROUPS_MAX` (64) of them are talk group channels (kinds 1 DMR Tier III, 3 P25 trunk, 5 Capacity
+  Plus), the rest conventional. There are at most `CODEPLUG_ZONES_MAX` zones. The zone's list, Zone options and Add
+  channel show the counts as "Talk groups N/64" and "Channels N/100" (short "TG N/64", "Ch N/100" where space is
+  tight). Adding a 65th talk group (Add channel, In Zones, Add to zone, Copy here) is refused with "Zone full: 64 talk
+  groups max" and nothing is written; the existing channel-full refusal "Zone full" stays.
 - With no zones stored the radio shows one zone, "All channels", that holds every channel. The first change stores it
   as a real zone 0, so the user keeps what they saw; it can't be deleted until then ("It holds every channel").
 - A new zone takes the lowest free slot, so it can come ahead of zones already there, and deleting a zone moves the

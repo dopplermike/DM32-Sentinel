@@ -12,7 +12,7 @@ import {
 import { decodeArea, getKey, getRecord, sameRecord, recordValid, putKeys, keyValid, KEYS, RECORD_KEYS } from "./kv.js";
 
 export const LIMITS = {
-	channels: 1024, zones: 68, zoneChannels: 100, contacts: 1024, rxLists: 76, rxListContacts: 32,
+	channels: 1024, zones: 68, zoneChannels: 100, zoneGroups: 64, contacts: 1024, rxLists: 76, rxListContacts: 32,
 	dtmfContacts: 63, aprs: 8, name: 16, radioName: 8, bootText: 16, aprsName: 8, aprsComment: 23, dtmfCode: 16,
 };
 

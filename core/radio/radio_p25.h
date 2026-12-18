@@ -181,8 +181,10 @@ bool radio_p25_begin(const channel_t *ch, uint16_t number, uint32_t own_id);
 void radio_p25_end(void);
 bool radio_p25_running(void);
 // The engine runs a trunked channel (P25T, CONFIG_P25_TRUNK): the follower tunes
-// W2WFP (w2wfp.md 26): the talk groups a scan adds on a trunked channel (n 0: none). Radio task
-#define RADIO_P25_TRUNK_GROUPS	64u
+// W2WFP (w2wfp.md 26): the talk groups a scan adds on a trunked channel (n 0: none). Radio task. The follower's group
+// table and the zone scan's list hold one talk group per talk group channel of a zone, and a zone holds at most
+// CODEPLUG_ZONE_GROUPS_MAX (64): keep these tables sized to that limit
+#define RADIO_P25_TRUNK_GROUPS	CODEPLUG_ZONE_GROUPS_MAX
 void radio_p25_trunk_scan(const uint16_t *ids, uint8_t n);
 bool radio_p25_trunked(void);
 uint16_t radio_p25_trunk_group(void);	// the trunked channel's own talk group, 0 none

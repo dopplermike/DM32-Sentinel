@@ -1298,9 +1298,20 @@ bool codeplug_set_zone(uint16_t index, const zone_t *z)
 	}
 	storage_lock();
 	bool ok = materialize();
-	// Every channel must exist
+	// Every channel must exist, and the zone may hold only CODEPLUG_ZONE_GROUPS_MAX talk group channels
+	uint16_t groups = 0;
+	channel_t ch;
 	for (uint16_t i = 0; ok && i < z->count; i++) {
 		ok = is_used(z->channels[i]);
+		if (ok) {
+			ok = codeplug_channel(z->channels[i], &ch);
+			if (ok && codeplug_kind_group(ch.kind)) {
+				groups++;
+			}
+		}
+	}
+	if (ok && groups > CODEPLUG_ZONE_GROUPS_MAX) {
+		ok = false;
 	}
 	// A bank with a read that failed at the index: the virtual zone, or a stored one listing the bank's channels,
 	// was read without the ones it hides, and written back would lose them
@@ -1384,6 +1395,18 @@ uint16_t codeplug_zone_add_index(void)
 	}
 	storage_unlock();
 	return slot;
+}
+
+uint16_t codeplug_zone_groups(const zone_t *z)
+{
+	uint16_t n = 0;
+	channel_t ch;
+	for (uint16_t i = 0; i < z->count; i++) {
+		if (codeplug_channel(z->channels[i], &ch) && codeplug_kind_group(ch.kind)) {
+			n++;
+		}
+	}
+	return n;
 }
 
 uint16_t codeplug_zone_capacity(void)

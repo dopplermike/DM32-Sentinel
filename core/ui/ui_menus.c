@@ -1230,6 +1230,48 @@ static const ui_scr_def_t recent_screen = {
 
 // ======================= Channels: VFO, the zones; a zone's channels =======================
 
+// The zone counters (w2wfp.md 7): talk group channels against CODEPLUG_ZONE_GROUPS_MAX (64) and all channels against the
+// zone's capacity (100, or 36 in the older zone records). Counted once per codeplug change and zone, then cached: the
+// zone list and the zone screens show them on every draw, and reading every channel of a zone each time would be slow
+#define ZONE_GROUPS_UNKNOWN	0xFFu
+static uint8_t zone_groups_cache[CODEPLUG_ZONES_MAX];
+static uint32_t zone_groups_serial = 0xFFFFFFFFu;
+static char zone_counts_buf[64];
+
+static uint8_t zone_groups_of(uint16_t zi, const zone_t *z)
+{
+	uint32_t s = codeplug_serial();
+	if (s != zone_groups_serial) {
+		memset(zone_groups_cache, ZONE_GROUPS_UNKNOWN, sizeof zone_groups_cache);
+		zone_groups_serial = s;
+	}
+	if (zi < CODEPLUG_ZONES_MAX && zone_groups_cache[zi] != ZONE_GROUPS_UNKNOWN) {
+		return zone_groups_cache[zi];
+	}
+	uint8_t g = (uint8_t)codeplug_zone_groups(z);
+	if (zi < CODEPLUG_ZONES_MAX) {
+		zone_groups_cache[zi] = g;
+	}
+	return g;
+}
+
+// "Talk groups N/64" then "Channels N/100", two lines
+static const char *zone_counts_text(const zone_t *z, uint8_t groups)
+{
+	sbuf_t b;
+	sb_init(&b, zone_counts_buf, sizeof zone_counts_buf);
+	sb_str(&b, TR(ZONE_COUNT_GROUPS, "Talk groups "));
+	sb_u32(&b, groups, 1);
+	sb_chr(&b, '/');
+	sb_u32(&b, (uint32_t)CODEPLUG_ZONE_GROUPS_MAX, 1);
+	sb_chr(&b, '\n');
+	sb_str(&b, TR(ZONE_COUNT_CHANNELS, "Channels "));
+	sb_u32(&b, z->count, 1);
+	sb_chr(&b, '/');
+	sb_u32(&b, (uint32_t)codeplug_zone_capacity(), 1);
+	return zone_counts_buf;
+}
+
 #define CH_VFO	((CONFIG_VFO_FM || CONFIG_VFO_DMR) ? 1u : 0u)	// raw row 0 is the VFO when it is built
 
 static bool chans_is_vfo(uint16_t raw) { return (CONFIG_VFO_FM || CONFIG_VFO_DMR) && raw == 0; }
@@ -1288,19 +1330,45 @@ static void chans_item(uint16_t i, ui_item_t *it)
 	if (!codeplug_zone(zi, z))
 		return;
 	str_copy(it->label, sizeof it->label, z->name);
-	// The zone's name whole; beside it "Here" for the zone in use and the channel count, as much as fits:
-	// "Here, 16 channels", "Here, 16 ch", "Here" (or "16 channels", "16 ch", nothing)
+	// The zone's name whole; beside it "Here" for the zone in use and both limits, as much as fits: "Here, Talk groups
+	// 3/64, Channels 5/100", "Here, TG 3/64 Ch 5/100", "Here, 3/64 5/100", "Here" (or the same without "Here")
 	bool here = !v->vfo && zi == v->zone_index;
+	uint8_t g = zone_groups_of(zi, z);
+	uint16_t cap = codeplug_zone_capacity();
 	sb_str(&vb, TEXT_ALT_OPEN);
-	for (int form = 0; form < 3; form++) {
+	for (int form = 0; form < 4; form++) {
 		if (form)
 			sb_str(&vb, TEXT_ALT_NEXT);
 		if (here)
-			sb_str(&vb, form < 2 ? TR(ZONE_VALUE_HERE_AND, "Here, ") : TR(ZONE_VALUE_HERE, "Here"));
-		if (form < 2) {
+			sb_str(&vb, form < 3 ? TR(ZONE_VALUE_HERE_AND, "Here, ") : TR(ZONE_VALUE_HERE, "Here"));
+		if (form == 0) {
+			sb_str(&vb, TR(ZONE_COUNT_GROUPS, "Talk groups "));
+			sb_u32(&vb, g, 1);
+			sb_chr(&vb, '/');
+			sb_u32(&vb, (uint32_t)CODEPLUG_ZONE_GROUPS_MAX, 1);
+			sb_str(&vb, TR(ZONE_COUNT_SEP, ", "));
+			sb_str(&vb, TR(ZONE_COUNT_CHANNELS, "Channels "));
 			sb_u32(&vb, z->count, 1);
-			sb_str(&vb, form == 0 ? (z->count == 1 ? TR(UNIT_CHANNEL, " channel") :
-				TR(UNIT_CHANNELS, " channels")) : TR(UNIT_CH, " ch"));
+			sb_chr(&vb, '/');
+			sb_u32(&vb, cap, 1);
+		} else if (form == 1) {
+			sb_str(&vb, TR(ZONE_SHORT_TG, "TG "));
+			sb_u32(&vb, g, 1);
+			sb_chr(&vb, '/');
+			sb_u32(&vb, (uint32_t)CODEPLUG_ZONE_GROUPS_MAX, 1);
+			sb_chr(&vb, ' ');
+			sb_str(&vb, TR(ZONE_SHORT_CH, "Ch "));
+			sb_u32(&vb, z->count, 1);
+			sb_chr(&vb, '/');
+			sb_u32(&vb, cap, 1);
+		} else if (form == 2) {
+			sb_u32(&vb, g, 1);
+			sb_chr(&vb, '/');
+			sb_u32(&vb, (uint32_t)CODEPLUG_ZONE_GROUPS_MAX, 1);
+			sb_chr(&vb, ' ');
+			sb_u32(&vb, z->count, 1);
+			sb_chr(&vb, '/');
+			sb_u32(&vb, cap, 1);
 		}
 	}
 	sb_str(&vb, TEXT_ALT_CLOSE);
@@ -2088,9 +2156,44 @@ static void offer_zone_item(uint16_t i, ui_item_t *it)
 	str_copy(it->label, sizeof it->label, z->name);
 	sbuf_t b;
 	sb_init(&b, it->value, sizeof it->value);
-	sb_u32(&b, z->count, 1);
-	sb_str(&b, TR(SHARE_UNIT_CHANNELS, TEXT_ALT_OPEN " channels" TEXT_ALT_NEXT " ch" TEXT_ALT_CLOSE));
-	if (z->count >= CODEPLUG_ZONE_MAX)
+	uint8_t g = zone_groups_of(i, z);
+	uint16_t cap = codeplug_zone_capacity();
+	sb_str(&b, TEXT_ALT_OPEN);
+	for (int form = 0; form < 3; form++) {
+		if (form)
+			sb_str(&b, TEXT_ALT_NEXT);
+		if (form == 0) {
+			sb_str(&b, TR(ZONE_COUNT_GROUPS, "Talk groups "));
+			sb_u32(&b, g, 1);
+			sb_chr(&b, '/');
+			sb_u32(&b, (uint32_t)CODEPLUG_ZONE_GROUPS_MAX, 1);
+			sb_str(&b, TR(ZONE_COUNT_SEP, ", "));
+			sb_str(&b, TR(ZONE_COUNT_CHANNELS, "Channels "));
+			sb_u32(&b, z->count, 1);
+			sb_chr(&b, '/');
+			sb_u32(&b, cap, 1);
+		} else if (form == 1) {
+			sb_str(&b, TR(ZONE_SHORT_TG, "TG "));
+			sb_u32(&b, g, 1);
+			sb_chr(&b, '/');
+			sb_u32(&b, (uint32_t)CODEPLUG_ZONE_GROUPS_MAX, 1);
+			sb_chr(&b, ' ');
+			sb_str(&b, TR(ZONE_SHORT_CH, "Ch "));
+			sb_u32(&b, z->count, 1);
+			sb_chr(&b, '/');
+			sb_u32(&b, cap, 1);
+		} else {
+			sb_u32(&b, g, 1);
+			sb_chr(&b, '/');
+			sb_u32(&b, (uint32_t)CODEPLUG_ZONE_GROUPS_MAX, 1);
+			sb_chr(&b, ' ');
+			sb_u32(&b, z->count, 1);
+			sb_chr(&b, '/');
+			sb_u32(&b, cap, 1);
+		}
+	}
+	sb_str(&b, TEXT_ALT_CLOSE);
+	if (z->count >= cap || z->count >= CODEPLUG_ZONE_MAX)
 		it->flags |= UI_ITEM_DIM;
 }
 
@@ -2127,11 +2230,17 @@ static bool offer_waiting(void)
 #define ZONE_CONTEXT	NULL
 #endif
 
+static const char *zone_screen_body(void)
+{
+	const zone_t *z = zone_of_frame();
+	return zone_counts_text(z, zone_groups_of(ui_frame()->arg, z));
+}
+
 static const ui_scr_def_t zone_screen = {
 	.name = "zone", .flags = SF_LIST | SF_FILTER | SF_FIELD, .prefix = TR_NONE,
 	.hint = ZONE_HINT, .empty = TRN(ZONE_EMPTY_NO_CHANNELS, "Empty zone"),
 	.count = ui_filter_count, .item = zone_item, .select = zone_select, .context = ZONE_CONTEXT,
-	.title = zone_title, .enter = zone_enter,
+	.title = zone_title, .body = zone_screen_body, .enter = zone_enter,
 	.filter = &(const ui_filter_def_t){ .raw_count = zone_raw_count, .raw_label = zone_raw_label },
 };
 
@@ -4218,6 +4327,11 @@ static void ze_read(void)
 
 static const char *ze_title(void) { return ze_z.name; }
 
+static const char *ze_counts_body(void)
+{
+	return zone_counts_text(&ze_z, zone_groups_of(ze_zone, &ze_z));
+}
+
 // --- Channel actions ---
 enum { ZC_UP, ZC_DOWN, ZC_COPY, ZC_EDIT,
 #if CONFIG_ZONE_SHARE
@@ -4289,8 +4403,12 @@ static void zchan_select(uint16_t i, bool hold)
 		ui_toast(ze_msg);
 	} else if (i == ZC_COPY) {
 		uint16_t free = codeplug_free_channel();
+		channel_t copy_ch;
+		bool group = codeplug_channel(num, &copy_ch) && codeplug_kind_group(copy_ch.kind);
 		if (free == 0) {
 			ui_toast(TR(TOAST_NO_FREE_CHANNEL, "No free channel"));
+		} else if (group && zone_groups_of(ze_zone, &ze_z) >= CODEPLUG_ZONE_GROUPS_MAX) {
+			ui_toast(TR(ZONE_TOAST_GROUPS_FULL, "Zone full: 64 talk groups max"));
 		} else if (ze_z.count >= codeplug_zone_capacity()) {
 			ui_toast(TR(ZONE_TOAST_FULL, "Zone full"));
 		} else {
@@ -4364,13 +4482,25 @@ static void zpick_item(uint16_t i, ui_item_t *it)
 	sb_channel_row(&b, num, ch);	// adding to a zone: allowed, the row says the system isn't set up
 }
 
+static const char *zpick_body(void)
+{
+	ze_read();
+	return ze_counts_body();
+}
+
 static void zpick_select(uint16_t i, bool hold)
 {
 	(void)hold;
 	uint16_t num = (uint16_t)(ui_filter_raw(i) + 1u);
 	const radio_view_t *v = ui_view();
+	channel_t pick_ch;
+	bool group = codeplug_channel(num, &pick_ch) && codeplug_kind_group(pick_ch.kind);
 	if (ze_z.count >= codeplug_zone_capacity()) {
 		ui_toast(TR(ZONE_TOAST_FULL, "Zone full"));
+		return;
+	}
+	if (group && zone_groups_of(ze_zone, &ze_z) >= CODEPLUG_ZONE_GROUPS_MAX) {
+		ui_toast(TR(ZONE_TOAST_GROUPS_FULL, "Zone full: 64 talk groups max"));
 		return;
 	}
 	// After the channel in use when this is the zone in use, else at the end
@@ -4390,7 +4520,7 @@ static const ui_scr_def_t zpick_screen = {
 	.hint = TRN(ZONE_HINT_ADD_CHANNEL, TEXT_ALT_OPEN "OK add  0-9 find  Back"
 		TEXT_ALT_NEXT "OK add  Back" TEXT_ALT_CLOSE),
 	.empty = TRN(ZONE_EMPTY_ALL_CHANNELS_IN, "Every channel is in it"),
-	.count = ui_filter_count, .item = zpick_item, .select = zpick_select,
+	.count = ui_filter_count, .item = zpick_item, .select = zpick_select, .body = zpick_body,
 	.filter = &(const ui_filter_def_t){ .raw_count = zpick_raw_count, .raw_label = zpick_raw_label,
 		.raw_each = zpick_raw_each, .raw_used = zpick_raw_used },
 };
@@ -4412,7 +4542,53 @@ static void chz_item(uint16_t i, ui_item_t *it)
 	if (at == -2)
 		return;
 	strcpy(it->label, ui_tmp_zone.name);
-	str_copy(it->value, sizeof it->value, at >= 0 ? TR(ZONE_VALUE_IN, "In") : "-");
+	if (at < 0) {
+		str_copy(it->value, sizeof it->value, "-");
+		return;
+	}
+	uint8_t g = zone_groups_of(i, &ui_tmp_zone);
+	uint16_t cap = codeplug_zone_capacity();
+	sbuf_t vb;
+	sb_init(&vb, it->value, sizeof it->value);
+	sb_str(&vb, TEXT_ALT_OPEN);
+	for (int form = 0; form < 3; form++) {
+		if (form)
+			sb_str(&vb, TEXT_ALT_NEXT);
+		sb_str(&vb, TR(ZONE_VALUE_IN, "In"));
+		if (form == 0) {
+			sb_str(&vb, TR(ZONE_COUNT_SEP, ", "));
+			sb_str(&vb, TR(ZONE_COUNT_GROUPS, "Talk groups "));
+			sb_u32(&vb, g, 1);
+			sb_chr(&vb, '/');
+			sb_u32(&vb, (uint32_t)CODEPLUG_ZONE_GROUPS_MAX, 1);
+			sb_str(&vb, TR(ZONE_COUNT_SEP, ", "));
+			sb_str(&vb, TR(ZONE_COUNT_CHANNELS, "Channels "));
+			sb_u32(&vb, ui_tmp_zone.count, 1);
+			sb_chr(&vb, '/');
+			sb_u32(&vb, cap, 1);
+		} else if (form == 1) {
+			sb_chr(&vb, ' ');
+			sb_str(&vb, TR(ZONE_SHORT_TG, "TG "));
+			sb_u32(&vb, g, 1);
+			sb_chr(&vb, '/');
+			sb_u32(&vb, (uint32_t)CODEPLUG_ZONE_GROUPS_MAX, 1);
+			sb_chr(&vb, ' ');
+			sb_str(&vb, TR(ZONE_SHORT_CH, "Ch "));
+			sb_u32(&vb, ui_tmp_zone.count, 1);
+			sb_chr(&vb, '/');
+			sb_u32(&vb, cap, 1);
+		} else {
+			sb_chr(&vb, ' ');
+			sb_u32(&vb, g, 1);
+			sb_chr(&vb, '/');
+			sb_u32(&vb, (uint32_t)CODEPLUG_ZONE_GROUPS_MAX, 1);
+			sb_chr(&vb, ' ');
+			sb_u32(&vb, ui_tmp_zone.count, 1);
+			sb_chr(&vb, '/');
+			sb_u32(&vb, cap, 1);
+		}
+	}
+	sb_str(&vb, TEXT_ALT_CLOSE);
 }
 
 static void chz_select(uint16_t i, bool hold)
@@ -4421,9 +4597,17 @@ static void chz_select(uint16_t i, bool hold)
 	int at = chz_pos(i);
 	if (at == -2)
 		return;
-	if (at < 0 && ui_tmp_zone.count >= codeplug_zone_capacity()) {
-		ui_toast("Zone full");
-		return;
+	if (at < 0) {
+		channel_t add_ch;
+		bool group = codeplug_channel(ui_frame()->arg, &add_ch) && codeplug_kind_group(add_ch.kind);
+		if (group && zone_groups_of(i, &ui_tmp_zone) >= CODEPLUG_ZONE_GROUPS_MAX) {
+			ui_toast(TR(ZONE_TOAST_GROUPS_FULL, "Zone full: 64 talk groups max"));
+			return;
+		}
+		if (ui_tmp_zone.count >= codeplug_zone_capacity()) {
+			ui_toast(TR(ZONE_TOAST_FULL, "Zone full"));
+			return;
+		}
 	}
 	// The zone screens' op, for this zone (ze_zone stays the open zone's: this editor may sit on its list)
 	zone_op_t *op = ze_op_new(at >= 0 ? ZONE_OP_REMOVE : ZONE_OP_INSERT, at >= 0 ? (uint16_t)at : ui_tmp_zone.count);
@@ -4546,7 +4730,8 @@ static const ui_scr_def_t zopt_screen = {
 	.name = "zoneedit", .flags = SF_LIST | SF_NUMBERED, .prefix = TRN(WORD_ZONE, "Zone"),
 	.hint = CONFIG_ZONE_SHARE ? TRN(HINT_1_4_PICK_BACK, "1-4 pick  Back") :
 		TRN(HINT_1_3_PICK_BACK, "1-3 pick  Back"),
-	.count = zopt_count, .item = zopt_item, .select = zopt_select, .title = ze_title, .enter = ze_read,
+	.count = zopt_count, .item = zopt_item, .select = zopt_select, .title = ze_title, .body = ze_counts_body,
+	.enter = ze_read,
 };
 
 // --- Delete zone (destructive: asks, defaults to No; P7) ---

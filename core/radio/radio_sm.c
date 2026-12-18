@@ -6272,7 +6272,7 @@ static bool tscan_add(void *ctx, uint16_t num)
 	tscan_ids_t *t = ctx;
 	channel_t ch;
 	uint16_t tg, contact;
-	if (tscan_chan(num, t->system, &ch, &tg, &contact)) {
+	if (tscan_found.n < RADIO_P25_TRUNK_GROUPS && tscan_chan(num, t->system, &ch, &tg, &contact)) {
 		tscan_found.ids[tscan_found.n] = tg;
 		tscan_found.nums[tscan_found.n++] = num;
 	}

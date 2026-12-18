@@ -156,7 +156,10 @@ data in `site/static/js/codeplug/kpg.js`). The radio sees none of it: it reads p
 - **Zone/Channel.** The Zone List (add, delete, move, rename); the zone's Channel List (add, delete, move); for the entry
   selected, Personality Assignment (System, then Personality: any zone takes personalities of any system), Personality
   Information (protocol, RX and TX, spacing, color code and slot or QT/DQT, power) and Channel Information (Channel Name,
-  Scan Add).
+  Scan Add). A zone holds at most 100 channels, of which at most 64 are talk group channels (kinds 1 DMR Tier III, 3 P25
+  trunk, 5 Capacity Plus); the rest are conventional. The Zone List shows each zone's counts ("Talk groups N/64",
+  "Channels N/100"), the Channel List heading shows the selected zone's, and adding or assigning a 65th talk group is
+  refused with a message ("Zone full: 64 talk groups max."). Validation reports `too_many_groups`.
 - **Linked copies.** A zone entry whose name or Scan Add differs from its personality's is a linked copy of it: a channel
   record that follows the personality (`syncKpg` before every save copies all but its number, name and scan skips) and
   goes when no zone uses it. Set the name and Scan Add back to the personality's and the entry is the personality again.
@@ -185,7 +188,9 @@ work (`docs/spec/p25-trunking.md`, `docs/spec/dmr-trunking.md`).
   system on the channel-mode layer once no channel uses it.
 - **Limits** (the firmware's, shown in the box): P25 Phase II (TDMA) voice channels are followed and heard, never
   transmitted on (upstream's Phase 2 receive, #1711), and the
-  DM-32UV tunes VHF and UHF only; DMR is ETSI Tier III only (not Capacity Plus, Connect Plus or XPT).
+  DM-32UV tunes VHF and UHF only; DMR is ETSI Tier III only (not Capacity Plus, Connect Plus or XPT). A zone holds at
+  most 64 talk group channels (the radio's P25 scan and follower tables hold 64); the rest of its 100 channels are
+  conventional.
 
 Tests: `site/tests/w2wfp.test.mjs` (a P25 trunked system, its control channel and talkgroups through a save and a read,
 the link kept after its system is renamed).
@@ -351,8 +356,8 @@ system (v1.3.0; before, a system per protocol split a county's table): the table
 none), or Mixed when it has more than one. It is named for the zone name given ("Erie County"; the default
 "RadioReference": "RR <protocol>"); a conventional system of that name takes the channels, made Mixed when they don't
 all fit it. Each section goes into a zone of its name
-(split at 80). Talkgroup tables (DEC, Alpha Tag, Mode) become group contacts and receive-only talkgroup channels of a trunked system, a
-zone per section (split at 80). The dialog picks that system itself (`pickTrunk`): the codeplug's only trunked system,
+(split at the zone's capacity and at 64 talk groups; the rest go to the next zone, with a note). Talkgroup tables (DEC, Alpha Tag, Mode) become group contacts and receive-only talkgroup channels of a trunked system, a
+zone per section (split at the zone's capacity and at 64 talk groups). The dialog picks that system itself (`pickTrunk`): the codeplug's only trunked system,
 else the one named like the zone (for a CSV, the file's name); the user can pick another or Contacts only. With no
 trunked system in the codeplug it says to add one first, instead of filing the talkgroups under Conventional. Nothing
 is replaced; the import is one undoable change.
@@ -379,7 +384,7 @@ ignored.
 |---|---|---|
 | Info | "Label:⇥value" lines, or the value on the next line: System Name, System Type, System Voice, System ID ("Sysid: 4F1 WACN: BEE00"), or Sysid, WACN, NAC on lines of their own | A KPG system of protocol `p25t` and the trunked system (type 3) behind it, named from System Name (before a colon, without a trailing "System", cut at a word to 16 characters). `fields.wacn`, `fields.sysid`; `fields.ccNac` is the sites' NAC when they agree, the page's when no site has one, else any |
 | Sites | A table (RFSS, Site, NAC, Name, County, Frequencies; "1 (1)", "002 (2)") or one site's card ("RFSS 1 · 1", "SITE 001 · 1", "NAC 4F1"); each frequency on a line of its own, a control channel's followed by a "CTRL" line; an older copy marks one with a `c` ("851.0125c") and puts the frequencies in the row's cells | Per site with frequencies, a `sites` entry (cls 1: rfss, site; numbers past 254 unknown) and its control channels as `control` entries (cls 0, `control: true`, rxHz) in that site's group (0, 1, …) |
-| Talkgroups | Tables under category headings | Group contacts and receive-only talkgroup channels (kind 3) of the system, a zone per category (split at 80) |
+| Talkgroups | Tables under category headings | Group contacts and receive-only talkgroup channels (kind 3) of the system, a zone per category (split at the zone's capacity and at 64 talk groups) |
 
 **Control channels.** When any frequency of a site is marked (CTRL or `c`), only the marked ones are its control channels.
 When none is, every frequency of the site is: the radio hunts through them, slower to lock but working. The preview says
@@ -753,7 +758,9 @@ any talk group in its list from the control channel (as a Harris or Kenwood trun
 talk group (the channel's own) or every one.
 
 - **RX group list** (`radio_p25.c` trunk_params): a trunked channel also follows the group contacts of its RX group
-  list (up to `RADIO_P25_TRUNK_GROUPS`, 64; P25 talk groups are 16 bits), always.
+  list (up to `RADIO_P25_TRUNK_GROUPS`, 64; P25 talk groups are 16 bits), always. `RADIO_P25_TRUNK_GROUPS` is
+  `CODEPLUG_ZONE_GROUPS_MAX` (64), the talk group limit of a zone: the scan's found list and the follower's group table
+  are sized to it, and `tscan_add` refuses past 64.
 - **Scan** (`radio_sm.c` tscan_start): Scan on a P25 trunked channel no longer looks for stops. The radio stays on the
   control channel and also follows the talk groups of the zone's channels (or its scan list's entries) that are
   channels of the same trunked system, skipping those marked Scan Skip. The view shows a zone scan holding the channel.
@@ -762,7 +769,9 @@ talk group (the channel's own) or every one.
   both.
 
 Tests: `tests/host/radioCoreTest.c` test_p25_trunk_scan (another channel's talk group not followed, then followed while
-scanning, a talk group outside the zone never, stop and channel change end it, the RX group list's followed).
+scanning, a talk group outside the zone never, stop and channel change end it, the RX group list's followed) and
+test_p25_trunk_scan_zone64 (a zone of 64 talk groups and 36 conventional channels: the 64th talk group is followed,
+tables stay in bounds, the whole zone loads and its last conventional channel tunes).
 
 ## 27. P25 trunked: the reply on the same voice channel
 

@@ -13,6 +13,7 @@
 #include <stdbool.h>
 #include "hal_radio.h"
 #include "config.h"
+#include "codeplug/codeplug_modes.h"
 
 #define CODEPLUG_NAME_LEN	16
 // A name field's text valid: Latin-1 and 3-byte UTF-8 mixed, no stray continuation or control byte; a 3-byte lead
@@ -20,6 +21,7 @@
 // (core/codeplug/codeplug.c)
 bool name_field_ok(const uint8_t *p, unsigned len, bool *empty);
 #define CODEPLUG_ZONE_MAX	100	// channels per zone (80 in the stock record, 20 in the zone's extension: codeplug.c)
+#define CODEPLUG_ZONE_GROUPS_MAX	64	// talk group channels per zone (P25 trunk, DMR Tier III, Capacity Plus)
 #define CODEPLUG_DMR_ID_MAX	16776415u	// a radio's own ID; the IDs above it are the system's (gateways, all call)
 
 typedef struct {
@@ -63,6 +65,13 @@ typedef struct {
 	uint16_t aes_ref;  // 1 + the eight-bit PI key ID, zero for a missing or malformed reference
 #endif
 } channel_t;
+
+// A talk group channel: a trunked kind (P25 trunk, DMR Tier III, Capacity Plus). Conventional channels are every other
+// kind. A zone holds at most CODEPLUG_ZONE_GROUPS_MAX of these, its conventional channels the rest of its capacity
+static inline bool codeplug_kind_group(uint8_t kind)
+{
+	return kind == CODEPLUG_KIND_DMR_TRUNK || kind == CODEPLUG_KIND_P25_TRUNK || kind == CODEPLUG_KIND_DMR_CP;
+}
 
 // channel_t.alias_tx: what the channel sends as talker alias on each timeslot (text = our radio name)
 #define CODEPLUG_ALIAS_TS1_TEXT	0x01u
@@ -167,6 +176,9 @@ uint16_t codeplug_zone_add_index(void);
 // Channels one zone can hold here: 100, or 36 in a codeplug with the older 16-channel zone records (the stock record's
 // 16 plus the 20 of our extension). Never more than CODEPLUG_ZONE_MAX
 uint16_t codeplug_zone_capacity(void);
+// Talk group channels a zone holds (counted through codeplug_channel). A new or changed zone is refused when it holds
+// more than CODEPLUG_ZONE_GROUPS_MAX; a zone already stored with more still reads, and its scan follows the first 64
+uint16_t codeplug_zone_groups(const zone_t *z);
 // The radio name (the open-firmware callsign field, 8 characters), "" if none
 #define CODEPLUG_RADIO_NAME_LEN	8
 void codeplug_radio_name(char out[CODEPLUG_NAME_LEN + 1]);

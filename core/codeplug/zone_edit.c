@@ -77,7 +77,8 @@ static channel_t probe;
 
 static zone_edit_result_t write_back(uint16_t zone)
 {
-	return codeplug_set_zone(zone, &work) ? ZONE_EDIT_OK : ZONE_EDIT_FAILED;
+	return codeplug_set_zone(zone, &work) ? ZONE_EDIT_OK : (codeplug_zone_groups(&work) > CODEPLUG_ZONE_GROUPS_MAX ?
+		ZONE_EDIT_GROUPS_FULL : ZONE_EDIT_FAILED);
 }
 
 // Read zone into work; the caller holds the storage lock
@@ -116,6 +117,9 @@ static zone_edit_result_t create_locked(uint16_t *index)
 	}
 	if (work.count > codeplug_zone_capacity() || work.count > CODEPLUG_ZONE_MAX) {
 		return ZONE_EDIT_FULL;
+	}
+	if (codeplug_zone_groups(&work) > CODEPLUG_ZONE_GROUPS_MAX) {
+		return ZONE_EDIT_GROUPS_FULL;
 	}
 	for (uint16_t i = 0; i < work.count; i++) {
 		if (!codeplug_channel(work.channels[i], &probe)) {
@@ -184,6 +188,10 @@ zone_edit_result_t zone_edit_insert(uint16_t zone, uint16_t pos, uint16_t channe
 	if (r == ZONE_EDIT_OK) {
 		r = codeplug_channel(channel, &probe) ? zone_list_insert(&work, pos, channel, codeplug_zone_capacity()) :
 						     ZONE_EDIT_NO_CHANNEL;
+		if (r == ZONE_EDIT_OK && codeplug_kind_group(probe.kind) &&
+		    codeplug_zone_groups(&work) > CODEPLUG_ZONE_GROUPS_MAX) {
+			r = ZONE_EDIT_GROUPS_FULL;
+		}
 	}
 	if (r == ZONE_EDIT_OK) {
 		r = write_back(zone);
@@ -230,7 +238,8 @@ zone_edit_result_t zone_edit_add_new(uint16_t zone, uint16_t pos, uint16_t numbe
 	if (r == ZONE_EDIT_OK) {
 		// The zone's checks first, so a full zone leaves no channel behind (a free number is in no zone)
 		r = pos > work.count ? ZONE_EDIT_NO_CHANNEL : work.count >= codeplug_zone_capacity() ? ZONE_EDIT_FULL :
-										      ZONE_EDIT_OK;
+			codeplug_kind_group(ch->kind) && codeplug_zone_groups(&work) >= CODEPLUG_ZONE_GROUPS_MAX ?
+			ZONE_EDIT_GROUPS_FULL : ZONE_EDIT_OK;
 	}
 	bool wrote = false;
 	if (r == ZONE_EDIT_OK) {

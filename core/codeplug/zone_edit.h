@@ -20,6 +20,7 @@ typedef enum {
 	ZONE_EDIT_NO_ZONE,	// no zone with that index
 	ZONE_EDIT_NO_CHANNEL,	// no channel at that position, or the channel number isn't stored
 	ZONE_EDIT_FULL,		// the zone holds its most (codeplug_zone_capacity)
+	ZONE_EDIT_GROUPS_FULL,	// the zone holds its most talk group channels (CODEPLUG_ZONE_GROUPS_MAX)
 	ZONE_EDIT_ZONES_FULL,	// no room for another zone (CODEPLUG_ZONES_MAX)
 	ZONE_EDIT_IN_ZONE,	// the channel is in the zone already
 	ZONE_EDIT_EDGE,		// a move past the first or last position
