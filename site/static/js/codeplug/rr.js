@@ -28,7 +28,7 @@ import { MODE_LIMITS, newSystem, setKind, syncModes } from "./channelmodes.js";
 import { NAC_ANY } from "./mode_p25.js";
 import { T3_CHANS, T3_CTRL } from "./mode_t3.js";
 import { dmrDirect, fits, protoFor, SYSTEMS_MAX, TRUNK } from "./kpg.js";
-import { CP_REPS, newCpSystem } from "./mode_cp.js";
+import { CP_REPS, CP_SITES, newCpSystem } from "./mode_cp.js";
 
 // The firmware receives P25 Phase 2 (TDMA) voice on trunked systems (CONFIG_P25_PHASE2): TDMA talkgroups are imported
 export const PHASE2_RX = true;	// the default; opts.phase2Rx overrides it (false: TDMA left out, as before)
@@ -1171,9 +1171,47 @@ export function cpRepeaters(sp) {
 	return out;
 }
 
+// The radio's repeater pool and explicit site list from a Capacity Plus page: the first CP_REPS unique pairs (as
+// cpRepeaters orders them), and for each page site whose pairs form one contiguous slice of that pool, one site entry
+// numbered with the page's site number (1..15). Sites that would overlap or share a repeater, or that fall past the
+// pool, are counted in dropped instead. One site needs no site list: the whole pool is that site.
+export function cpSitePlan(sp) {
+	const all = [], index = new Map(), sites = [], used = new Set();
+	let dropped = 0;
+	for (const s of sp.sites) {
+		const hz = [];
+		for (const f of s.freqs) if (!hz.includes(f.hz)) hz.push(f.hz);
+		const idxs = [];
+		for (let i = 0; i < hz.length; i += 2) {
+			const rxHz = hz[i], txHz = hz[i + 1] ?? 0, key = `${rxHz}:${txHz}`;
+			if (!index.has(key)) {
+				if (all.length < CP_REPS) {
+					all.push({ rxHz, txHz, cc: sp.colorCode ?? null });
+					index.set(key, all.length);
+				} else index.set(key, 0);
+			}
+			const idx = index.get(key);
+			if (idx) idxs.push(idx);
+		}
+		if (!idxs.length) continue;
+		const first = Math.min(...idxs), last = Math.max(...idxs);
+		const n = Number(s.site);
+		const contiguous = idxs.length === last - first + 1 && new Set(idxs).size === idxs.length;
+		const overlap = idxs.some((x) => used.has(x));
+		if (!contiguous || overlap || !(Number.isInteger(n) && n >= 1 && n <= 15) || sites.some((x) => x.site === n) || sites.length >= CP_SITES) {
+			dropped++;
+			continue;
+		}
+		for (const x of idxs) used.add(x);
+		sites.push({ site: n, first, nrep: idxs.length });
+	}
+	return { reps: all, sites, dropped };
+}
+
 // A Capacity Plus (or Linked Capacity Plus) system page: the radio follows a site with no control channel, so the page
 // makes one system holding the repeater pool its sites give and the 8-bit group addresses of its talkgroups, each a
-// receive-only channel of the system. The pool is the radio's (CP_REPS): more repeaters than that are left out, counted
+// receive-only channel of the system. The pool is the radio's (CP_REPS): more repeaters than that are left out, counted.
+// A multi-site page also writes the explicit site list so the engine roams only to listed neighbour sites.
 // (mode_cp.js, docs/spec/dmr-capacity-plus.md)
 function importCpSystem(m, sp, opts) {
 	const name = systemName(sp.name || "RR Cap+", "RR Cap+");
@@ -1196,10 +1234,14 @@ function importCpSystem(m, sp, opts) {
 		k = m.w2systems.length - 1;
 	} else note("updated");
 	const x = m.w2systems[k].trunk;
-	const reps = all.slice(0, CP_REPS);
+	const plan = cpSitePlan(sp);
+	const reps = plan.reps;
+	const sites = plan.sites.length > 1 ? plan.sites : [];
 	if (all.length > reps.length) note("cp_reps_left", all.length - reps.length);
-	// the pool, and whatever else the system already carried (the options): the import replaces the repeaters only
-	x.fields = { ...newCpSystem(), ...(x.fields ?? {}), repeaters: reps };
+	if (plan.dropped) note("cp_sites_left", plan.dropped);
+	// the pool, site list, and whatever else the system already carried (the options): the import replaces the repeaters
+	// and sites only
+	x.fields = { ...newCpSystem(), ...(x.fields ?? {}), repeaters: reps, sites };
 
 	let tg = { channels: 0, zones: 0, contacts: 0, made: [], fresh: [] };
 	if (sp.talkgroups) {

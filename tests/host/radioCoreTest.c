@@ -13635,6 +13635,73 @@ static void test_t3_cp(void)
 	setup_codeplug();
 }
 
+// Capacity Plus and one-engine dispatch + scan rules: a CP channel never stops a zone scan; scanning from CP stops the
+// follower, visits only conventional channels and cancel returns to CP and restarts it; selecting a CP channel stops a
+// Tier III system and selecting Tier III stops CP, so CP and Tier III are never on together.
+static void test_cp_scan_one_engine(void)
+{
+	dmr_start(true);
+	sim.repeater = true;
+	sim.ticks_only = true;
+	hw.st.rssi_dbm = -70;
+	sm.view.rssi_dbm = -70;
+	t3_cp_zone(T3_OPT_PRIVATE, 0, 0, NULL);	// Tier III system 0, channels 7 and 8, zone "Tones" (index 2)
+	add(9, "CP C", T3_RX_HZ, RADIO_MODE_DMR, true, CODEPLUG_POWER_DEFAULT);
+	chans[9].tx_hz = T3_TX_HZ;
+	chans[9].color_code = 2;
+	chans[9].contact = 1;
+	cp_kind5_record(1, 0);
+	cp_kind5_tag(9, 1);
+	zones[2].channels[2] = 6;
+	zones[2].channels[3] = 9;
+	zones[2].count = 4;
+
+	req(RREQ_ZONE, 0);
+	req(RREQ_ZONE, 2);
+	req(RREQ_ZONE_POS, 0);
+	t3_site_run(600);
+	CHECK(sm.view.channel_number == 7 && radio_t3v.on && !sm.cp_on && sm.t3_on);
+	CHECK(!(sm.cp_on && sm.t3_on));
+
+	// Tier III -> CP: the Tier III engine stops before CP starts
+	req(RREQ_ZONE_POS, 3);
+	run(100);
+	CHECK(sm.view.channel_number == 9 && sm.cp_on && !sm.t3_on && !radio_t3v.on && sm.cp_sys == 1);
+	CHECK(!(sm.cp_on && sm.t3_on));
+
+	// Zone scan from CP: only the conventional channel is visited, CP is off while scanning
+	req(RREQ_SCAN, RSCAN_ZONE);
+	bool saw_cp = false, saw_conv = false, both = false;
+	for (int i = 0; i < 400; i++) {
+		run(5);
+		saw_cp = saw_cp || (sm.view.scan != 0 && hw.rx_hz == T3_RX_HZ);
+		saw_conv = saw_conv || hw.rx_hz == 145500000;
+		both = both || (sm.cp_on && sm.t3_on);
+	}
+	CHECK(sm.view.scan != 0 && saw_conv && !saw_cp && !sm.cp_on && !both);
+
+	// Cancel: back on CP, its follower starts again
+	req(RREQ_SCAN, RSCAN_CANCEL);
+	run(300);
+	CHECK(sm.view.scan == 0 && sm.view.channel_number == 9 && sm.cp_on && !sm.t3_on && sm.cp_sys == 1);
+
+	// CP -> Tier III: the follower stops before the Tier III engine starts
+	req(RREQ_ZONE_POS, 0);
+	t3_site_run(600);
+	CHECK(sm.view.channel_number == 7 && !sm.cp_on && sm.t3_on && radio_t3v.on);
+	CHECK(!(sm.cp_on && sm.t3_on));
+
+	req(RREQ_ZONE, 0);
+	run(100);
+	CHECK(!sm.cp_on && !sm.t3_on);
+	zones[2].count = 2;
+	burst_ts = 0;
+	kv_t3_clear();
+	sim.repeater = false;
+	sim.ticks_only = false;
+	setup_codeplug();
+}
+
 // A trunked channel transmits only when its tag allows it and its system is one the radio runs with a transmit side
 // (channel-modes.md 3 and 4): a receive-only channel and a system without the transmit flag camp and listen, send
 // nothing on the control channel and refuse PTT; a channel that names no system, or one with no record, is unavailable
@@ -14583,6 +14650,7 @@ int main(void)
 	test_t3_power_save();
 	test_t3_channels();
 	test_t3_cp();
+	test_cp_scan_one_engine();
 	test_t3_never_keys();
 	test_t3_boot();
 	test_t3_no_id();

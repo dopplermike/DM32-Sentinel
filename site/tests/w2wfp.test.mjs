@@ -2189,3 +2189,109 @@ test("zone talk group limit (w2wfp.md 7): 64 per zone, 100 channels shared, RR s
 	assert.equal(src.zones[0].channels.length, 64);
 	assert.ok(res.problems.some((p) => p.code === "too_many_groups" && p.params.max === 64));
 });
+
+// --- Step 3: Linked Capacity Plus explicit site list, roaming record and editor table ---
+
+test("Capacity Plus v2 record: explicit site list round trips, version 1 stays without sites, invalid sites are dropped on encode", async () => {
+	const { cpSystem, newCpSystem, CP_SITES } = await import("../static/js/codeplug/mode_cp.js");
+	const reps = [1, 2, 3, 4].map((n) => ({ rxHz: 450000000 + 12500 * n, txHz: 455000000 + 12500 * n, cc: null }));
+	const sites = [{ site: 1, first: 1, nrep: 2 }, { site: 2, first: 3, nrep: 2 }];
+	const sys = { ...newCpSystem(), repeaters: reps, sites };
+	const b = cpSystem.encode(sys, null);
+	assert.equal(b[0], 2, "a site list writes block version 2");
+	assert.equal(b.length, 4 + 9 * 4 + 2 * 0 + 1 + 3 * 2);
+	assert.deepEqual([...b.subarray(b.length - 7)], [2, 1, 1, 2, 2, 3, 2], "site count, then number/first/count per site");
+	const back = cpSystem.decode(b);
+	assert.deepEqual(back.sites, sites, "the sites come back");
+	assert.deepEqual(back.repeaters, reps, "the pool comes back");
+	assert.equal(CP_SITES, 8, "at most 8 site rows");
+
+	const v1 = cpSystem.encode({ ...sys, sites: [] }, null);
+	assert.equal(v1[0], 1, "no site list writes the version 1 block");
+	assert.equal(v1.length, 4 + 9 * 4, "exactly the pool");
+	assert.deepEqual(cpSystem.decode(v1).sites, [], "version 1 has no sites");
+
+	// encode only writes valid non-overlapping slices; validation reports the rest
+	const bad = cpSystem.encode({ ...sys, sites: [{ site: 1, first: 4, nrep: 2 }] }, null);
+	assert.equal(bad[0], 1, "a site past the pool is not written");
+	const partial = cpSystem.encode({ ...sys, sites: [{ site: 1, first: 1, nrep: 2 }, { site: 2, first: 2, nrep: 2 }] }, null);
+	assert.equal(partial[0], 2);
+	assert.deepEqual(cpSystem.decode(partial).sites, [{ site: 1, first: 1, nrep: 2 }], "an overlapping site is left out");
+	const reps8 = Array.from({ length: 8 }, (_, i) => ({ rxHz: 450000000 + 12500 * (i + 1), txHz: 0, cc: null }));
+	const capped = cpSystem.encode({ ...sys, repeaters: reps8, sites: Array.from({ length: 12 }, (_, i) => ({ site: i + 1, first: i % 8 + 1, nrep: 1 })) }, null);
+	assert.deepEqual(cpSystem.decode(capped).sites.length, CP_SITES, "only the first 8 rows fit");
+});
+
+test("Capacity Plus site validation and editor table: errors for duplicate, pool and overlapping sites; table parses rows", async () => {
+	const { cpSystem, cpTables, newCpSystem } = await import("../static/js/codeplug/mode_cp.js");
+	const en = JSON.parse(readFileSync(new URL("../i18n/en.json", import.meta.url), "utf8"));
+	const t = (k, p) => {
+		let s = en[k] ?? k;
+		if (p) for (const [a, b] of Object.entries(p)) s = s.replaceAll(`{${a}}`, String(b));
+		return s;
+	};
+	const reps = [{ rxHz: 1 }, { rxHz: 2 }, { rxHz: 3 }, { rxHz: 4 }];
+	const check = (sites) => {
+		const got = [];
+		cpSystem.validate({ tx: false }, { repeaters: reps, sites }, [], { err: (_tbl, code) => got.push(code), warn: () => {} });
+		return got;
+	};
+	assert.ok(check([{ site: 1, first: 1, nrep: 2 }, { site: 1, first: 3, nrep: 2 }]).includes("cp_site_twice"));
+	assert.ok(check([{ site: 1, first: 3, nrep: 3 }]).includes("cp_site_pool"));
+	assert.ok(check([{ site: 1, first: 1, nrep: 3 }, { site: 2, first: 2, nrep: 2 }]).includes("cp_site_overlap"));
+	assert.ok(check([{ site: 1, first: 1, nrep: 2 }, { site: 2, first: 3, nrep: 2 }]).length === 0);
+
+	const all = [];
+	const el = (tag, attrs = {}, ...kids) => {
+		const o = { tag, attrs: attrs ?? {}, kids: kids.flat(), style: {}, classList: { add() {}, remove() {}, toggle() {} },
+			addEventListener(ev, fn) { (o.ev ??= {})[ev] = fn; }, replaceChildren(...x) { o.kids = x; }, appendChild() {}, setAttribute() {} };
+		all.push(o);
+		return o;
+	};
+	const api = { model: { channels: [] }, t, h: el, button: (label, fn, opts) => { const b = el("button", { ...(opts ?? {}) }, label); b.onclick = fn; return b; } };
+	const system = { fields: { ...newCpSystem(), repeaters: reps, sites: [{ site: 1, first: 1, nrep: 2 }, { site: 2, first: 3, nrep: 2 }] } };
+	const tables = cpTables(api, system);
+	const custom = tables.before.find((x) => x.key === "sys.cp_sites_table");
+	assert.ok(custom, "the system form has the site table");
+	custom.render();
+	const siteLabels = new Set(["Site number", "First repeater", "Repeaters"]);
+	const inputs = all.filter((x) => x.tag === "input" && siteLabels.has(x.attrs["aria-label"]));
+	assert.equal(inputs.length, 6, "three columns, two site rows");
+	assert.deepEqual(inputs.map((x) => x.attrs.value), ["1", "1", "2", "2", "3", "2"]);
+	const form = { fields: { ...system.fields } };
+	assert.deepEqual(custom.parse(form), [], "valid rows parse");
+	assert.deepEqual(form.fields.sites, [{ site: 1, first: 1, nrep: 2 }, { site: 2, first: 3, nrep: 2 }]);
+	inputs[0].value = "16";
+	inputs[0].ev.input({ target: { value: "16" } });
+	const bad = custom.parse(form);
+	assert.ok(bad.some((x) => x.includes("Site number") && x.includes("1 to 15")), "a site number above 15 is rejected in the table");
+});
+
+test("RadioReference multi-site Capacity Plus import writes the explicit site list and the v2 record", async () => {
+	const { parseRrSystem, importRrSystem, cpSitePlan } = await import("../static/js/codeplug/rr.js");
+	const { empty, decode, encode } = await import("../static/js/codeplug/model.js");
+	const { decodeArea, getValue } = await import("../static/js/codeplug/kv.js");
+	const { decodeSystemRecord } = await import("../static/js/codeplug/channelmodes.js");
+	const page = parseRrSystem([T("System Name:", "Erie County Cap+"),
+		T("System Type:", "DMR Motorola Capacity Plus Multi Site (TRBO)"), T("System Voice:", "DMR"), ...RR_SID7720_STYLE_SITES,
+		"Erie County Copy", T("DEC", "MODE", "ALPHA TAG", "DESCRIPTION", "TAG"),
+		T("101", "T", "Highway", "Highway Dept", "Public Works")].join("\n"));
+	const plan = cpSitePlan(page);
+	assert.equal(plan.reps.length, 4);
+	assert.deepEqual(plan.sites, [{ site: 1, first: 1, nrep: 2 }, { site: 2, first: 3, nrep: 2 }], "each RadioReference site is one pool slice");
+	assert.equal(plan.dropped, 0);
+	const shared = cpSitePlan({ sites: [{ site: 1, freqs: [{ hz: 451000000 }, { hz: 452000000 }] },
+		{ site: 2, freqs: [{ hz: 451000000 }, { hz: 452000000 }] }], colorCode: null });
+	assert.deepEqual([shared.sites.length, shared.dropped], [1, 1], "a second site sharing a repeater is dropped and counted");
+	const m = empty();
+	importRrSystem(m, page, { skipEncrypted: false });
+	const x = m.w2systems[0].trunk;
+	assert.deepEqual(x.fields.sites, plan.sites, "the system fields hold the explicit sites");
+	const v = getValue(decodeArea(encode(m).bytes).entries, 0x0100);
+	const h = decodeSystemRecord(v);
+	assert.equal(h.block[0], 2, "the record is version 2");
+	assert.equal(h.block.length, 4 + 9 * 4 + 2 * 1 + 1 + 3 * 2, "pool, talkgroup and site list");
+	assert.deepEqual([...h.block.subarray(h.block.length - 7)], [2, 1, 1, 2, 2, 3, 2], "the site list bytes");
+	const d = decode(encode(m));
+	assert.deepEqual(d.w2systems[0].trunk.fields.sites, plan.sites, "a save and read keep the sites");
+});

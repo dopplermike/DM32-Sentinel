@@ -11,7 +11,7 @@
 // are talk groups of that pool, with no frequency of their own.
 //
 // The system record's block (type 5), little endian, after the generic header (channelmodes.js):
-//   0  block version, 1
+//   0  block version: 1 (one site, the whole pool) or 2 (an explicit Linked Capacity Plus site list follows)
 //   1  options: 0x01 follow every talk group, 0x02 private calls to the radio's ID, 0x04 late entry from a site
 //      status, 0x08 ignore the programmed colour codes
 //   2  repeater count, 0..8
@@ -19,12 +19,14 @@
 //   4  9 octets a repeater: its receive frequency (u32), its transmit frequency (u32, 0 when the codeplug doesn't know
 //      it), its colour code (0xFF any)
 //   .. 2 octets a talk group: its address (1..255), its flags (bit 0: follow it in a monitor scan)
+//   version 2 only: site count (1, 0..8), then 3 octets a site: its site number (1..15), the first pool repeater
+//      (1..8), and how many repeaters belong to it (1..8, inside the pool). Sites never overlap.
 
 import { u8, u32, put32 } from "./modebytes.js";
 import { parseSpec, formatSpec, label } from "../editor/modefields.js";
 
-export const CP_REPS = 8, CP_TGS = 16;
-export const CP_BLOCK = 4 + 9 * CP_REPS + 2 * CP_TGS;	// a full pool: 108 octets
+export const CP_REPS = 8, CP_TGS = 16, CP_SITES = 8, CP_SITE_BYTES = 3;
+export const CP_BLOCK = 4 + 9 * CP_REPS + 2 * CP_TGS + 1 + CP_SITE_BYTES * CP_SITES;	// full pool and sites: 133 octets
 export const CP_CC_ANY = 0xFF;
 // The options octet (1): the bits the editor knows, by field
 export const CP_OPTS = { followAll: 0x01, privateCalls: 0x02, lateEntry: 0x04, anyColorCode: 0x08 };
@@ -32,13 +34,14 @@ export const CP_OPTS = { followAll: 0x01, privateCalls: 0x02, lateEntry: 0x04, a
 export function newCpSystem() {
 	return {
 		followAll: false, privateCalls: true, lateEntry: true, anyColorCode: false,
-		repeaters: [], talkgroups: [],
+		repeaters: [], talkgroups: [], sites: [],
 	};
 }
 
 function decodeBlock(v) {
 	const s = newCpSystem();
-	if (!v || v.length < 4 || u8(v, 0) !== 1) return s;
+	if (!v || v.length < 4 || (u8(v, 0) !== 1 && u8(v, 0) !== 2)) return s;
+	const ver = u8(v, 0);
 	const opts = u8(v, 1);
 	for (const [k, bit] of Object.entries(CP_OPTS)) s[k] = (opts & bit) !== 0;
 	const reps = Math.min(u8(v, 2), CP_REPS), tgs = Math.min(u8(v, 3), CP_TGS);
@@ -49,6 +52,14 @@ function decodeBlock(v) {
 	const base = 4 + 9 * reps;
 	for (let i = 0; i < tgs && base + 2 * (i + 1) <= v.length; i++)
 		s.talkgroups.push({ addr: u8(v, base + 2 * i), monitor: (u8(v, base + 2 * i + 1) & 1) !== 0 });
+	const sb = base + 2 * tgs;
+	if (ver === 2 && sb + 1 <= v.length) {
+		const nsites = Math.min(u8(v, sb), CP_SITES);
+		for (let i = 0; i < nsites && sb + 1 + CP_SITE_BYTES * (i + 1) <= v.length; i++) {
+			const at = sb + 1 + CP_SITE_BYTES * i;
+			s.sites.push({ site: u8(v, at), first: u8(v, at + 1), nrep: u8(v, at + 2) });
+		}
+	}
 	return s;
 }
 
@@ -56,8 +67,22 @@ function encodeBlock(s, prev) {
 	const reps = (s.repeaters ?? []).slice(0, CP_REPS);
 	// an address above 255 is not one the air carries: it is a problem the editor reports, never a byte written here
 	const tgs = (s.talkgroups ?? []).filter((x) => x.addr >= 1 && x.addr <= 255).slice(0, CP_TGS);
-	const v = new Uint8Array(4 + 9 * reps.length + 2 * tgs.length);
-	v[0] = 1;
+	// the explicit site list: only valid non-overlapping slices of the encoded pool are written; validation reports
+	// anything else, and no site list writes the version 1 block older records use
+	const sites = [], siteSeen = new Set(), repUsed = new Set();
+	for (const x of s.sites ?? []) {
+		if (sites.length >= CP_SITES) break;
+		if (!(x.site >= 1 && x.site <= 15) || siteSeen.has(x.site)) continue;
+		if (!(x.first >= 1 && x.nrep >= 1) || x.first + x.nrep - 1 > reps.length) continue;
+		let overlap = false;
+		for (let k = x.first; k < x.first + x.nrep; k++) if (repUsed.has(k)) overlap = true;
+		if (overlap) continue;
+		for (let k = x.first; k < x.first + x.nrep; k++) repUsed.add(k);
+		siteSeen.add(x.site);
+		sites.push({ site: x.site, first: x.first, nrep: x.nrep });
+	}
+	const v = new Uint8Array(4 + 9 * reps.length + 2 * tgs.length + (sites.length ? 1 + CP_SITE_BYTES * sites.length : 0));
+	v[0] = sites.length ? 2 : 1;
 	v[1] = Object.entries(CP_OPTS).reduce((a, [k, bit]) => a | (s[k] ? bit : 0), 0);
 	v[2] = reps.length;
 	v[3] = tgs.length;
@@ -71,6 +96,16 @@ function encodeBlock(s, prev) {
 		v[4 + 9 * reps.length + 2 * i] = x.addr & 0xFF;
 		v[4 + 9 * reps.length + 2 * i + 1] = x.monitor ? 1 : 0;
 	});
+	if (sites.length) {
+		const sb = 4 + 9 * reps.length + 2 * tgs.length;
+		v[sb] = sites.length;
+		sites.forEach((x, i) => {
+			const at = sb + 1 + CP_SITE_BYTES * i;
+			v[at] = x.site;
+			v[at + 1] = x.first;
+			v[at + 2] = x.nrep;
+		});
+	}
 	return v;
 }
 
@@ -168,6 +203,68 @@ function repeaterTable(api, s) {
 	];
 }
 
+// The explicit Linked Capacity Plus site list: each row is a site number and a slice of the repeater pool. The radio
+// roams only to listed sites, when its neighbour report names one. Rows are copies until the form saves
+function siteTable(api, s) {
+	const { t, h, button } = api;
+	const rows = (s.fields?.sites ?? []).map((x) => ({ ...x }));
+	const cols = [
+		{ key: "site", label: "editor.cp.site_no", type: "int", min: 1, max: 15 },
+		{ key: "first", label: "editor.cp.site_first", type: "int", min: 1, max: CP_REPS },
+		{ key: "nrep", label: "editor.cp.site_nrep", type: "int", min: 1, max: CP_REPS },
+	];
+	const tbody = h("tbody", {});
+	const draw = () => {
+		tbody.replaceChildren(...rows.map((r, i) => h("tr", {},
+			...cols.map((col) => {
+				const input = h("input", { type: "text", size: 4, spellcheck: "false",
+					"aria-label": label(t, col.label), value: r._text?.[col.key] ?? formatSpec(col, r[col.key], t) });
+				input.addEventListener("input", () => (r._text = { ...r._text, [col.key]: input.value }));
+				return h("td", {}, input);
+			}),
+			h("td", {}, h("div", { class: "ed-actions" },
+				button("↑", () => {
+					if (i) [rows[i - 1], rows[i]] = [rows[i], rows[i - 1]];
+					draw();
+				}, { quiet: true, disabled: !i }),
+				button("−", () => {
+					rows.splice(i, 1);
+					draw();
+				}, { quiet: true, danger: true }))))));
+	};
+	draw();
+	const add = button(`+ ${t("editor.cp.add_site")}`, () => {
+		if (rows.length >= CP_SITES) return;
+		let n = 1;
+		const used = new Set(rows.map((r) => r.site));
+		while (n <= 15 && used.has(n)) n++;
+		rows.push({ site: n, first: 1, nrep: 1 });
+		draw();
+	}, { quiet: true, disabled: rows.length >= CP_SITES });
+	const table = h("div", { class: "form-table" },
+		h("div", { class: "table-wrap" }, h("table", { class: "data" },
+			h("thead", {}, h("tr", {}, ...cols.map((c) => h("th", {}, label(t, c.label))), h("th", {}, ""))), tbody)),
+		add);
+	return [
+		{ group: t("editor.cp.sites") },
+		{ type: "note", key: "sys.cp_sites", text: () => t("editor.cp.sites_help", { max: CP_SITES, reps: CP_REPS }) },
+		{ type: "custom", key: "sys.cp_sites_table", render: () => table, parse: (form) => {
+			const bad = [], out = [];
+			rows.forEach((r, i) => {
+				const e = {};
+				for (const col of cols) {
+					const res = parseSpec(col, r._text?.[col.key] ?? formatSpec(col, r[col.key], t), t, e);
+					if (res.error) bad.push(`${t("editor.cp.site")} ${i + 1}, ${label(t, col.label)}: ${res.error}`);
+					else e[col.key] = res.value;
+				}
+				out.push(e);
+			});
+			if (!bad.length) form.fields = { ...form.fields, sites: out };
+			return bad;
+		} },
+	];
+}
+
 // The talk groups the record will carry, as the channels of the system say: shown, not typed, since a talk group's
 // address is its contact's and the channels are where they are made (the Contacts and Talkgroups trees)
 function talkgroupTable(api, s) {
@@ -187,9 +284,9 @@ function talkgroupTable(api, s) {
 	];
 }
 
-// The tables the system form draws: the pool before the radio's own settings, the talk groups before sharing
+// The tables the system form draws: the pool and site list before the radio's own settings, the talk groups before sharing
 export function cpTables(api, s) {
-	return { before: repeaterTable(api, s), after: talkgroupTable(api, s) };
+	return { before: [...repeaterTable(api, s), ...siteTable(api, s)], after: talkgroupTable(api, s) };
 }
 
 export const cpSystem = {
@@ -205,6 +302,7 @@ export const cpSystem = {
 	sections: [
 		{ id: "identity", intro: "editor.cp.intro.identity" },
 		{ id: "repeaters", intro: "editor.cp.intro.repeaters" },
+		{ id: "sites", intro: "editor.cp.intro.sites" },
 		{ id: "calls", intro: "editor.cp.intro.calls" },
 		{ id: "sharing" },
 	],
@@ -226,6 +324,23 @@ export const cpSystem = {
 			else if (seen.has(r.rxHz)) problem.warn("fields", "duplicate", { value: r.rxHz / 1e6 });
 			if (r.rxHz > 0) seen.add(r.rxHz);
 			if (r.cc != null && !(Number.isInteger(r.cc) && r.cc >= 0 && r.cc <= 15)) problem.err("fields", "range", { min: 0, max: 15 });
+		}
+		const sites = f.sites ?? [];
+		if (sites.length > CP_SITES) problem.err("fields", "too_many", { max: CP_SITES, count: sites.length });
+		const siteSeen = new Set(), repUsed = new Set();
+		for (const x of sites) {
+			if (!(Number.isInteger(x.site) && x.site >= 1 && x.site <= 15)) problem.err("fields", "range", { min: 1, max: 15 });
+			else if (siteSeen.has(x.site)) problem.err("fields", "cp_site_twice");
+			else siteSeen.add(x.site);
+			const first = Number.isInteger(x.first) ? x.first : 0, count = Number.isInteger(x.nrep) ? x.nrep : 0;
+			if (first < 1 || count < 1 || first + count - 1 > reps.length) {
+				problem.err("fields", "cp_site_pool", { max: reps.length });
+				continue;
+			}
+			for (let k = first; k < first + count; k++) {
+				if (repUsed.has(k)) problem.err("fields", "cp_site_overlap");
+				repUsed.add(k);
+			}
 		}
 		if (!s.tx) return;
 		problem.warn("fields", "cp_listen_only");

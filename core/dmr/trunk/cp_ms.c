@@ -193,6 +193,52 @@ static bool act_add(cp_ms_t *ms, uint8_t segment, uint8_t rest_lsn, const uint8_
 
 // --- the engine
 
+// --- the explicit site list: each entry maps one 4-bit site number to a contiguous slice of the one pool ---
+
+static bool site_ok(const cp_ms_t *ms, uint8_t i)
+{
+	if (i >= ms->cfg.nsites || i >= CP_SITES_MAX)
+		return false;
+	const cp_site_t *s = &ms->cfg.site[i];
+	return s->site >= 1 && s->site <= CP_SITE_NO_MAX && s->nrep >= 1 && s->first >= 1 &&
+	       s->first <= ms->cfg.nrep && s->nrep <= ms->cfg.nrep &&
+	       (uint16_t)s->first + s->nrep - 1u <= ms->cfg.nrep;
+}
+
+static int find_site(const cp_ms_t *ms, uint8_t site)
+{
+	for (uint8_t i = 0; i < ms->cfg.nsites && i < CP_SITES_MAX; i++) {
+		if (site_ok(ms, i) && ms->cfg.site[i].site == site)
+			return (int)i;
+	}
+	return -1;
+}
+
+static uint8_t site_first(const cp_ms_t *ms)
+{
+	return ms->site_i < ms->cfg.nsites && site_ok(ms, ms->site_i) ? ms->cfg.site[ms->site_i].first : 1;
+}
+
+static uint8_t site_last(const cp_ms_t *ms)
+{
+	return ms->site_i < ms->cfg.nsites && site_ok(ms, ms->site_i) ?
+		(uint8_t)(ms->cfg.site[ms->site_i].first + ms->cfg.site[ms->site_i].nrep - 1u) : ms->cfg.nrep;
+}
+
+// A site-local LSN (1..16) to the pool repeater and timeslot. In an explicit site its local repeater is offset by the
+// site's first pool repeater; a local repeater past that site's repeaters is unmapped.
+static bool site_lsn_chan(const cp_ms_t *ms, uint8_t lsn, uint8_t *rep, uint8_t *slot)
+{
+	if (!cp_lsn_chan(lsn, rep, slot))
+		return false;
+	if (ms->site_i < ms->cfg.nsites) {
+		if (!site_ok(ms, ms->site_i) || *rep > ms->cfg.site[ms->site_i].nrep)
+			return false;
+		*rep = (uint8_t)(ms->cfg.site[ms->site_i].first + *rep - 1u);
+	}
+	return *rep >= 1 && *rep <= ms->cfg.nrep;
+}
+
 static bool cc_ok(const cp_ms_t *ms, uint8_t cc)
 {
 	uint8_t want;
@@ -271,15 +317,39 @@ static void rest_seen(cp_ms_t *ms, uint32_t now, uint8_t lsn, uint8_t site)
 	bool moved;
 	uint8_t rep, slot;
 
-	if (!lsn || lsn > CP_LSN_MAX || !cp_lsn_chan(lsn, &rep, &slot))
+	if (!lsn || lsn > CP_LSN_MAX)
 		return;
-	if (rep > ms->cfg.nrep) {	// a rest channel outside the programmed pool can't be followed
-		ms->unmapped++;
-		return;
-	}
-	if (site) {
-		ms->site = site;
+	if (ms->cfg.nsites) {
+		if (site) {
+			int idx = find_site(ms, site);
+			if (idx < 0) {
+				ms->offlist++;
+				return;
+			}
+			if (ms->state == CP_STATE_CALL) {
+				if (ms->site_i >= ms->cfg.nsites || ms->cfg.site[ms->site_i].site != site)
+					return;	// another site's rest LSN does not replace the active site's while in a call
+			} else {
+				ms->site_i = (uint8_t)idx;
+			}
+		} else if (ms->site_i >= ms->cfg.nsites) {
+			ms->site_i = 0;
+		}
+		if (!site_ok(ms, ms->site_i) || !site_lsn_chan(ms, lsn, &rep, &slot)) {
+			ms->unmapped++;
+			return;
+		}
+		ms->site = ms->cfg.site[ms->site_i].site;
 		ms->has_site = true;
+	} else {
+		if (!cp_lsn_chan(lsn, &rep, &slot) || rep > ms->cfg.nrep) {	// not in the programmed pool
+			ms->unmapped++;
+			return;
+		}
+		if (site) {
+			ms->site = site;
+			ms->has_site = true;
+		}
 	}
 	moved = !ms->has_rest || ms->rest_lsn != lsn;
 	ms->rest_lsn = lsn;
@@ -297,7 +367,7 @@ static void follow(cp_ms_t *ms, uint32_t now, uint8_t lsn, const cp_grant_t *g, 
 {
 	uint8_t rep, slot;
 
-	if (!cp_lsn_chan(lsn, &rep, &slot)) {
+	if (!site_lsn_chan(ms, lsn, &rep, &slot)) {
 		ms->unmapped++;
 		return;
 	}
@@ -316,6 +386,58 @@ static void follow(cp_ms_t *ms, uint32_t now, uint8_t lsn, const cp_grant_t *g, 
 	(void)retune(ms, rep, slot, CP_WHY_CALL);
 }
 
+// Try the neighbour report's sites, in report order: the first one in the explicit site list and different from the
+// active site is tuned directly on the rest repeater the report names (or the site's first repeater when it names none).
+// The report is consumed so a stale one cannot move the radio twice; no listed neighbour leaves the normal hunt.
+static bool roam_try(cp_ms_t *ms, uint32_t now)
+{
+	if (ms->cfg.nsites < 2 || ms->nb_count == 0)
+		return false;
+	uint8_t cur = ms->site_i < ms->cfg.nsites && site_ok(ms, ms->site_i) ? ms->cfg.site[ms->site_i].site : 0;
+	if (!cur || (ms->nb_site && ms->nb_site != cur))
+		return false;
+	for (uint8_t k = 0; k < ms->nb_count && k < CP_NEIGHBORS; k++) {
+		uint8_t b = ms->nb[k];
+		uint8_t ns = (uint8_t)((b >> 4) & 0x0Fu), nl = (uint8_t)(b & 0x0Fu);
+		if (!ns || ns == cur)
+			continue;
+		int idx = find_site(ms, ns);
+		if (idx < 0) {
+			ms->offlist++;
+			continue;
+		}
+		if (!site_ok(ms, (uint8_t)idx))
+			continue;
+		const cp_site_t *s = &ms->cfg.site[idx];
+		uint8_t lrep = 1;
+		if (nl) {
+			uint8_t r, sl;
+			if (!cp_lsn_chan(nl, &r, &sl) || r > s->nrep) {
+				ms->unmapped++;
+				continue;
+			}
+			lrep = r;	// both slots are heard while hunting: the rest beacon is on one of them
+		}
+		uint8_t rep = (uint8_t)(s->first + lrep - 1u);
+		ms->site_i = (uint8_t)idx;
+		ms->site = s->site;
+		ms->has_site = true;
+		ms->nb_count = 0;
+		ms->nb_site = 0;
+		ms->has_rest = false;
+		ms->rest_lsn = 0;
+		ms->state = CP_STATE_HUNT;
+		ms->hunt = rep;
+		ms->hunt_ms = now;
+		ms->in_hang = false;
+		memset(&ms->call, 0, sizeof ms->call);
+		ms->roams++;
+		(void)retune(ms, rep, 0, CP_WHY_ROAM);
+		return true;
+	}
+	return false;
+}
+
 void cp_ms_start(cp_ms_t *ms, const cp_cfg_t *cfg, uint32_t now)
 {
 	memset(ms, 0, sizeof *ms);
@@ -324,6 +446,10 @@ void cp_ms_start(cp_ms_t *ms, const cp_cfg_t *cfg, uint32_t now)
 		ms->cfg.nrep = CP_REP_MAX;
 	if (ms->cfg.ntg > CP_TG_MAX)
 		ms->cfg.ntg = CP_TG_MAX;
+	if (ms->cfg.nsites > CP_SITES_MAX)
+		ms->cfg.nsites = CP_SITES_MAX;
+	ms->site_i = ms->cfg.nsites ? 0 : 0xFF;
+	ms->site = ms->cfg.nsites ? ms->cfg.site[0].site : 0;
 	ms->state = CP_STATE_HUNT;
 	ms->last_pdu_ms = now;
 }
@@ -446,7 +572,6 @@ void cp_ms_burst(cp_ms_t *ms, uint32_t now, uint8_t slot, uint8_t cc, bool term)
 
 void cp_ms_lost(cp_ms_t *ms, uint32_t now)
 {
-	(void)now;
 	ms->state = CP_STATE_HUNT;
 	ms->has_rest = false;
 	ms->hunt = 0;
@@ -455,6 +580,7 @@ void cp_ms_lost(cp_ms_t *ms, uint32_t now)
 	ms->has_pending = false;
 	memset(&ms->call, 0, sizeof ms->call);
 	ms->in_hang = false;
+	(void)roam_try(ms, now);	// a lost site moves to a listed neighbour before hunting this one
 }
 
 cp_act_t cp_ms_poll(cp_ms_t *ms, uint32_t now)
@@ -465,32 +591,38 @@ cp_act_t cp_ms_poll(cp_ms_t *ms, uint32_t now)
 		return take(ms);
 
 	switch (ms->state) {
-	case CP_STATE_HUNT:
+	case CP_STATE_HUNT: {
 		if (!ms->cfg.nrep)
 			return none(ms);
-		if (!ms->hunt) {
-			ms->hunt = 1;
+		uint8_t first = site_first(ms), last = site_last(ms);
+		if (!first || first > last || last > ms->cfg.nrep)
+			return none(ms);
+		if (!ms->hunt || ms->hunt < first || ms->hunt > last) {
+			ms->hunt = first;
 			ms->hunt_ms = now;
-			(void)retune(ms, 1, 0, CP_WHY_HUNT);
+			(void)retune(ms, first, 0, CP_WHY_HUNT);
 			break;
 		}
 		if (now - ms->hunt_ms < CP_DWELL_MS)
 			return none(ms);
-		ms->hunt = (uint8_t)(ms->hunt >= ms->cfg.nrep ? 1 : ms->hunt + 1);
+		ms->hunt = (uint8_t)(ms->hunt >= last ? first : ms->hunt + 1);
 		ms->hunt_ms = now;
 		(void)retune(ms, ms->hunt, 0, CP_WHY_HUNT);
 		break;
+	}
 
 	case CP_STATE_REST: {
 		bool weak = ms->cfg.leave_dbm && ms->dbm && ms->dbm < ms->cfg.leave_dbm;
 
 		if (!ms->has_rest || weak || now - ms->last_pdu_ms >= CP_NOSIG_MS) {
+			if (roam_try(ms, now))
+				break;	// pending retune to the neighbour site
 			ms->state = CP_STATE_HUNT;
 			ms->hunt = 0;
 			ms->has_rest = false;
 			return none(ms);
 		}
-		if (!cp_lsn_chan(ms->rest_lsn, &rep, &slot) || rep > ms->cfg.nrep) {
+		if (!site_lsn_chan(ms, ms->rest_lsn, &rep, &slot) || rep > ms->cfg.nrep) {
 			ms->state = CP_STATE_HUNT;
 			ms->hunt = 0;
 			return none(ms);
@@ -510,10 +642,10 @@ cp_act_t cp_ms_poll(cp_ms_t *ms, uint32_t now)
 		else
 			return none(ms);
 		/* a call ended: back to the rest channel, or hunting when none is known */
-		if (ms->has_rest && cp_lsn_chan(ms->rest_lsn, &rep, &slot) && rep <= ms->cfg.nrep) {
+		if (ms->has_rest && site_lsn_chan(ms, ms->rest_lsn, &rep, &slot) && rep <= ms->cfg.nrep) {
 			ms->state = CP_STATE_REST;
 			(void)retune(ms, rep, 0, CP_WHY_REST);
-		} else {
+		} else if (!roam_try(ms, now)) {
 			ms->state = CP_STATE_HUNT;
 			ms->hunt = 0;
 		}

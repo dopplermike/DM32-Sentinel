@@ -53,7 +53,7 @@ areas and says nothing about menus, screens or keys: the UI is designed in `docs
 |---|---|---|
 | Codeplug programming with qdmr (open-firmware CPS) and the Codeplug Editor | `CPS_OPENFW`, `CPS_FAST` | [cps-protocol.md](cps-protocol.md), [cps-fast.md](cps-fast.md) |
 | DMR Tier III trunked following (TSCC hunt, grants, registration with `CONFIG_DMR_TRUNK_TX`) | `DMR` | [dmr-trunking.md](dmr-trunking.md) |
-| DMR Capacity Plus and Linked Capacity Plus following (rest channel hunt, site status, 8-bit talkgroups, receive only) | `DMR` | [dmr-capacity-plus.md](dmr-capacity-plus.md) |
+| DMR Capacity Plus and Linked Capacity Plus following (rest channel hunt, site status, explicit site list and neighbour-report roaming, 8-bit talkgroups, receive only) | `DMR` | [dmr-capacity-plus.md](dmr-capacity-plus.md) |
 | Firmware update and backup from the web installer or `rfoundry` | `STUB_ENTRY` | [../user/02-installing.md](../user/02-installing.md) |
 | Debug link, crash log and report, watchdog | `DEBUGLINK`, `CRASH_LOG`, `WATCHDOG` | [debuglink.md](debuglink.md), [crash-log.md](crash-log.md), [watchdog.md](watchdog.md) |
 
@@ -62,6 +62,5 @@ areas and says nothing about menus, screens or keys: the UI is designed in `docs
 - Connect Plus: not built, and the Codeplug Editor refuses a Connect Plus page rather than importing it as a Capacity Plus one.
 - Hytera XPT: not built.
 - Transmitting on a Capacity Plus site: the radio follows a site and never registers, affiliates or transmits on it, whatever the system record says.
-- Roaming to a neighbour site on Linked Capacity Plus: the neighbour report is decoded and kept, not acted on ([dmr-capacity-plus.md](dmr-capacity-plus.md) 8).
 - Encryption beyond Basic Privacy and AES-256 voice (ARC4, AES on data, enhanced privacy). W2WFP: AES-256 voice is built only into the private E line (`CONFIG_DMR_AES`).
 - DTMF decode and stored DTMF codes ([radio-features.md](radio-features.md)).

@@ -4758,6 +4758,7 @@ void radio_sm_t3_brief(radio_sm_t *sm)
 // RADIO_T3_START: the debug link's staged system, on whatever channel the radio is on
 static void t3_start(radio_sm_t *sm, uint32_t now_ms)
 {
+	cp_off(sm);		// one engine only: the debug link's Tier III system never starts beside Capacity Plus
 	t3_off(sm);
 	t3s = *radio_t3_staged();
 	radio_t3_fix(&t3s);

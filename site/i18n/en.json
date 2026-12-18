@@ -3472,5 +3472,18 @@
  "editor.w2k.zone_full": "Zone full: {max} channels max.",
  "editor.rr.note.zone_groups_split": "More than 64 talk groups in one zone: the rest are in the next zone.",
  "editor.csv.err.too_many_groups": "A zone holds up to {max} talk groups. The rest were dropped.",
- "editor.members.group_full": "A zone holds at most {max} talk groups. The rest were left out."
+ "editor.members.group_full": "A zone holds at most {max} talk groups. The rest were left out.",
+ "editor.cp.intro.sites": "Linked Capacity Plus site list: each site is a number and its slice of the repeater pool. The radio moves only to listed sites, when its neighbour report names one.",
+ "editor.cp.sites": "Sites",
+ "editor.cp.sites_help": "Linked Capacity Plus sites sharing the {reps} repeaters above: each row is a 4-bit site number (1 to 15) and a slice of the pool (first repeater, and how many). Up to {max} sites; slices never overlap. No rows means one site on the whole pool.",
+ "editor.cp.site": "Site",
+ "editor.cp.site_no": "Site number",
+ "editor.cp.site_first": "First repeater",
+ "editor.cp.site_nrep": "Repeaters",
+ "editor.cp.add_site": "Add site",
+ "editor.problem.cp_site_twice": "A site number is listed twice: each site is one row.",
+ "editor.problem.cp_site_pool": "A site's repeaters must stay inside the pool: the first repeater plus the count must be no more than the {max} repeaters.",
+ "editor.problem.cp_site_overlap": "Two sites use the same repeater: each repeater belongs to one site.",
+ "editor.rr.sys.cp_sites": "{n} sites of {max} listed, so the radio roams only to them.",
+ "editor.rr.note.cp_sites_left": "{n} sites left out of the site list: each site must be a single run of repeaters in the 8-repeater pool, with its own number."
 }

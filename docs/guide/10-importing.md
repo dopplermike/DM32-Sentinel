@@ -88,8 +88,10 @@ as trunked systems with the type named. The CPS can still bring their sites' fre
 
 It makes a **Capacity Plus** system, listen only: the site's frequencies become its repeaters, taken in pairs (the first
 frequency a repeater's receive side, the next its transmit side), and one receive-only channel per talkgroup. The radio
-finds the site's rest channel, moves with it and plays the calls of the talkgroups it was given. It never registers,
-affiliates or transmits, so the site does not know it is there.
+finds the site's rest channel, moves with it and plays the calls of the talkgroups it was given. On a Linked Capacity
+Plus page with several sites, the sites become an explicit site list in the system: the radio roams only to listed
+neighbour sites named by the site's neighbour report. It never registers, affiliates or transmits, so the site does
+not know it is there.
 
 RadioReference's site table doesn't say the repeaters' color codes, so the system accepts any of them. Capacity Plus
 talkgroups are 8 bits wide: a talkgroup numbered above 255 can't be followed, and the **Problems** tab says so instead

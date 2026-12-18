@@ -135,11 +135,13 @@ the site into **Imports** and it becomes that system, with the site's repeaters 
 
 A Capacity Plus site is **listened** to, not used: the radio finds the site's rest channel, moves with it, plays the
 calls of the talkgroups you gave it, and never registers, affiliates or transmits, so the site does not know the radio
-is there. Capacity Plus talkgroups are 8 bits wide, so an address above 255 cannot be followed; the CPS says so on
-the **Problems** tab rather than quietly keeping the wrong group.
+is there. On a Linked Capacity Plus system with an explicit site list, the radio moves to a listed neighbour site when
+its rest channel is lost or weak and the neighbour report names one. Capacity Plus talkgroups are 8 bits wide, so an
+address above 255 cannot be followed; the CPS says so on the **Problems** tab rather than quietly keeping the wrong
+group.
 
-Connect Plus, Linked Capacity Plus's roaming between sites, and Hytera XPT are not followed. One-step import for DMR
-Tier III systems is the next goal on [Ko-fi](https://ko-fi.com/w2wfp).
+Connect Plus and Hytera XPT are not followed. One-step import for DMR Tier III systems is the next goal on
+[Ko-fi](https://ko-fi.com/w2wfp).
 
 ## FRS and GMRS are FM only
 

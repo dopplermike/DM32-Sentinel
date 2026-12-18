@@ -328,6 +328,106 @@ int main(void)
 		eq_int(ms.unmapped, 1, "the unmapped rest channel is counted");
 	}
 
+	// --- Linked Capacity Plus: explicit sites, site-local LSNs, roaming from the neighbour report ---
+	{
+		cp_ms_t ms;
+		cp_cfg_t c = cfg4();
+		uint8_t q[8] = { 0 };
+
+		c.leave_dbm = -110;
+		c.nsites = 2;
+		c.site[0] = (cp_site_t){ 1, 1, 2 };	// site 1: pool repeaters 1-2
+		c.site[1] = (cp_site_t){ 2, 3, 2 };	// site 2: pool repeaters 3-4
+		cp_ms_start(&ms, &c, 0);
+		a = cp_ms_poll(&ms, 0);
+		eq_int(a.rep, 1, "site 1 hunts its first repeater");
+
+		// A site-local LSN on the active site: site 1, LSN 3 = local repeater 2 = pool repeater 2
+		p[0] = CP_FID;
+		p[1] = 3;
+		p[2] = (uint8_t)(1 << 3);
+		cp_ms_slc(&ms, 100, CP_SLCO_REST, p);
+		a = cp_ms_poll(&ms, 110);
+		eq_int(a.rep, 2, "site 1's rest LSN 3 maps to pool repeater 2");
+		eq_int(a.why, CP_WHY_REST, "site-local rest retune");
+		eq_int(a.site, 1, "active site is site 1");
+
+		// A site announcement outside the explicit list is counted and ignored
+		p[1] = 3;
+		p[2] = (uint8_t)(7 << 3);
+		cp_ms_slc(&ms, 120, CP_SLCO_REST, p);
+		eq_int(ms.offlist, 1, "an unlisted site announcement is counted");
+		eq_int(cp_ms_poll(&ms, 130).kind, CP_ACT_NONE, "an unlisted site does not move the radio");
+		p[2] = (uint8_t)(1 << 3);
+		cp_ms_slc(&ms, 140, CP_SLCO_REST, p);
+		(void)cp_ms_poll(&ms, 150);
+
+		// A local LSN past the site's repeaters is not mapped
+		p[1] = 5;	// local repeater 3, site 1 has two
+		cp_ms_slc(&ms, 160, CP_SLCO_REST, p);
+		eq_int(ms.unmapped, 1, "a site-local LSN past the site is counted as unmapped");
+
+		// The neighbour report: site 3 (not listed), then site 2 with rest LSN 2 (local repeater 1 = pool repeater 3)
+		q[0] = 3;			// rest LSN
+		q[1] = (uint8_t)((1 << 3) | 2);	// site 1, two neighbours
+		q[2] = 0x32;			// site 3, rest LSN 2: not in the list
+		q[3] = 0x22;			// site 2, rest LSN 2
+		csbk(d, CP_CSBK_NEIGHBORS, CP_FID, q);
+		cp_ms_csbk(&ms, 200, 1, 2, d);
+		eq_int(ms.nb_count, 2, "two neighbours stored");
+
+		// Weak rest channel: the listed neighbour is tuned directly, the unlisted one is skipped and counted
+		cp_ms_level(&ms, -120);
+		a = cp_ms_poll(&ms, 210);
+		eq_int(a.kind, CP_ACT_TUNE, "a weak rest channel moves to the neighbour");
+		eq_int(a.why, CP_WHY_ROAM, "the retune is a roam");
+		eq_int(a.rep, 3, "site 2, rest LSN 2 = pool repeater 3");
+		eq_int(a.site, 2, "active site is site 2");
+		eq_int(ms.roams, 1, "one roam counted");
+		eq_int(ms.offlist, 2, "the unlisted neighbour is counted");
+		eq_int(ms.nb_count, 0, "the neighbour report is consumed");
+
+		// Hunting on site 2 stays inside its slice: repeaters 3 and 4 only
+		a = cp_ms_poll(&ms, 220 + CP_DWELL_MS);
+		eq_int(a.kind, CP_ACT_TUNE, "the hunt moves on");
+		eq_int(a.why, CP_WHY_HUNT, "a normal hunt after the roam");
+		eq_int(a.rep, 4, "site 2's second repeater");
+		a = cp_ms_poll(&ms, 230 + 2 * CP_DWELL_MS);
+		eq_int(a.rep, 3, "the hunt wraps inside site 2");
+
+		// On site 2, a rest LSN is local to site 2: LSN 1 = local repeater 1 = pool repeater 3
+		p[1] = 1;
+		p[2] = (uint8_t)(2 << 3);
+		cp_ms_slc(&ms, 300, CP_SLCO_REST, p);
+		a = cp_ms_poll(&ms, 310);
+		eq_int(a.rep, 3, "site 2's rest LSN 1 maps to pool repeater 3");
+		eq_int(a.site, 2, "still site 2");
+
+		// Lost signal with a listed neighbour report in hand: roam on the lost path too
+		q[1] = (uint8_t)((2 << 3) | 1);
+		q[2] = 0x11;			// site 1, rest LSN 1 = pool repeater 1
+		csbk(d, CP_CSBK_NEIGHBORS, CP_FID, q);
+		cp_ms_csbk(&ms, 400, 1, 2, d);
+		cp_ms_lost(&ms, 410);
+		a = cp_ms_poll(&ms, 420);
+		eq_int(a.kind, CP_ACT_TUNE, "a lost site roams to its neighbour");
+		eq_int(a.why, CP_WHY_ROAM, "roam on loss");
+		eq_int(a.rep, 1, "back on site 1's rest repeater 1");
+		eq_int(a.site, 1, "back on site 1");
+		eq_int(ms.roams, 2, "two roams counted");
+
+		// With no explicit list, a report still never roams (single-site capacity plus)
+		cp_ms_start(&ms, &c, 0);
+		c.nsites = 0;
+		cp_ms_start(&ms, &c, 0);
+		(void)cp_ms_poll(&ms, 0);
+		csbk(d, CP_CSBK_NEIGHBORS, CP_FID, q);
+		cp_ms_csbk(&ms, 10, 1, 2, d);
+		cp_ms_lost(&ms, 20);
+		eq_int(ms.roams, 0, "no site list: no roaming");
+		q[2] = q[3] = 0;
+	}
+
 	printf("# cpTest: %d checks, %d failures\n", checks, failures);
 	return failures ? 1 : 0;
 }

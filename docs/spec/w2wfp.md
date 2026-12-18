@@ -488,7 +488,12 @@ layer type 5 (`mode_cp.js`), listen only, holding the repeater pool and 8-bit gr
 channel: each site's unique carriers in page order are paired two to a repeater, first the receive frequency, then the
 transmit frequency (`cpRepeaters`). A pair never crosses sites; an odd carrier left over is a repeater with RX only. The
 pool is cut to `CP_REPS` (8) repeaters with a `cp_reps_left` note, and the system's options keep the import's defaults
-(private calls and late entry on, follow-all off).
+(private calls and late entry on, follow-all off). A multi-site page also writes the explicit Linked Capacity Plus site
+list (`cpSitePlan`): each page site whose repeaters form one contiguous run of the pool becomes a row
+`{site, first, nrep}` with the page's 4-bit site number (1..15), first pool repeater and repeater count; a site that
+would overlap or share a repeater, or falls past the pool, is left out and counted with a `cp_sites_left` note. One
+site writes no site list (the whole pool is that site, version 1 record); two or more sites write the version 2 record
+with the site list.
 
 Its talkgroups become contacts and receive-only talkgroup channels (kind 5) on the system, a zone per category, the same
 way as 17.3. A Capacity Plus group address is 8 bits: a talkgroup above 255 is left out and counted (`addr_range`), never
@@ -534,9 +539,10 @@ For every changed section, the invariant, its bounds, and the proof that the cod
 3. **Capacity Plus repeater pool.** Invariant: for each site, `cpRepeaters` pairs adjacent unique carriers
    `(f[2i], f[2i+1])`, never across sites; `|repeaters| <= sum_s ceil(|unique carriers of s| / 2)` and the imported
    pool has `<= CP_REPS = 8` entries. Proof: the outer loop runs per site over `hz` with step 2, so pairs stay inside a
-   site; `seen` removes duplicate pairs; `importCpSystem` slices `all.slice(0, CP_REPS)` and notes `cp_reps_left` for
-   the rest. Each pair has `rxHz > 0`, `txHz >= 0`, `cc` in `null` or `0..15` (from `sp.colorCode`), which is exactly
-   the `mode_cp.js` validation range; the encoded block has `4 + 9*reps + 2*tgs` bytes and `reps <= 8`.
+   site; `seen` removes duplicate pairs; `cpSitePlan` keeps only the first `CP_REPS` unique pairs and `importCpSystem` notes
+   `cp_reps_left` for the rest. Each pair has `rxHz > 0`, `txHz >= 0`, `cc` in `null` or `0..15` (from `sp.colorCode`), which is exactly
+   the `mode_cp.js` validation range; the encoded block has `4 + 9*reps + 2*tgs` bytes for one site (version 1), or
+   `+ 1 + 3*nsites` for version 2, with `reps <= 8` and `nsites <= CP_SITES = 8`.
 4. **Capacity Plus talkgroup addresses.** Invariant: every imported CP talkgroup has `1 <= id <= 255`
    (`o.maxId = 255`); rows above 255 are skipped and counted (`addr_range`), never wrapped. Proof: `importTalkgroups`
    rejects `id > o.maxId` before creating a contact/channel, and `cpSystem.validate`/`encode` filter and validate the
@@ -571,6 +577,34 @@ For every changed section, the invariant, its bounds, and the proof that the cod
    `rx_calls`/`rx_voice_bursts`. Interaction tests: `radioCoreTest.c` `test_t3_cp()` (non-listed grant, followed grant,
    followed-slot voice, other-slot and wrong-CC voice, PTT refusal, return to rest, missing-record retry, dual-watch
    refusal, `radio_cp_usable`/`radio_t3_name`) and `cpPlugTest.c` (kind 5 built, trunked and a group channel).
+8. **Linked Capacity Plus explicit site list and roaming (step 3).** Invariant: every stored site list is a set of
+   disjoint non-empty slices of the one `<= 8`-repeater pool, `nsites <= CP_SITES = 8`, each site number in `1..15`,
+   each site `first >= 1`, `nrep >= 1`, `first + nrep - 1 <= repeaters`. The encoder and `cp_plug_parse` enforce the same
+   limits: `encodeBlock` filters invalid/duplicate/overlapping rows and cuts at 8 (validation reports them first),
+   `cp_plug_parse` refuses the whole record on a short list, bad number/slice, duplicate number or shared repeater. The
+   engine maps a site-local LSN though the active site only, and each neighbour byte seen in a report (high nibble
+   site, low nibble rest LSN) selects a listed non-active site at pool repeater `first + local - 1` with local in
+   `1..nrep`; a report is looped at most `CP_NEIGHBORS = 6` times and cleared on a successful roam, so one report
+   gives at most one roam. Proof: `cpSitePlan` derives slices by index into the capped pool and drops any non-contiguous,
+   duplicate or past-cap site, counting `cp_sites_left`; `mode_cp.js` `encodeBlock` writes version 1 for no sites and
+   version 2 for sites; `cp_plug.c` checks `used[]` per repeater, unique site numbers, bounds and list length, and
+   `cp_ms.c` `site_ok`/`find_site`/`site_lsn_chan`/`roam_try` enforce the mapping, increment `offlist`/`unmapped` and
+   never retune outside the active site's slice during hunt. Tests: `cpPlugTest.c` (v1/v2, short list, site 0/16,
+   first 0, count 0, past pool, duplicate, overlap, empty list, cfg copy), `cpTest.c` (site-local mapping, offlist,
+   unmapped, roam on weak rest and on loss, hunt wrap in slice, no list -> no roaming), `w2wfp.test.mjs` (v2 record
+   round trip, version 1 without sites, encode dropping bad rows, site validation codes, editor site table, RR
+   multi-site import writes the explicit list and v2 record).
+9. **Capacity Plus scan rules and one-engine dispatch (step 3).** Invariant S: kind 5 is never a scan stop or dual-watch
+   side; a zone scan from a CP channel visits only conventional stops, with the follower off while a conventional stop is
+   tuned, and cancel returns to the origin CP channel and restarts the follower; a CP-only zone scan finds no stop.
+   Proof: `scan_listens()` returns false for `parked(ch)` or `codeplug_kind_trunked(ch->kind)`, and `codeplug_kind_trunked(5)`
+   is true (`cpPlugTest.c`); `scan_usable()`/`scan_tune_pos()` both filter through `scan_listens()`; `scan_stop(cancel)`
+   calls `set_channel` on the origin, which for kind 5 goes through `cp_channel()` and starts `cp_ms_start()`; the
+   conventional stop goes through `t3_channel()` and `cp_off()`. Invariant E: `cp_on` and `t3_on` are never both true
+   after a dispatch. Proof: `cp_channel()` calls `t3_off()` before `cp_begin()`; `t3_channel()` calls `cp_off()` before
+   `t3_begin()`; `t3_start()` calls `cp_off()`; selecting a non-trunk channel calls `cp_off()` and `t3_off()`. Tests:
+   `test_cp_scan_one_engine()` in `radioCoreTest.c` checks T3 -> CP, CP zone scan (only conventional stop visited, CP
+   off, cancel back on CP), CP -> T3, and `!(cp_on && t3_on)` at each step; `test_t3_cp()` keeps the dual-watch refusal.
 
 ## 18. Scan lists
 

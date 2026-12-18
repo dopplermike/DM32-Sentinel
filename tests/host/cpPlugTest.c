@@ -145,9 +145,56 @@ static void test_parse(void)
 	expect("a P25 record", parse(CODEPLUG_SYSTYPE_P25_TRUNK, 0, b, len, &p), false);
 	expect("a record with an identity", parse(CODEPLUG_SYSTYPE_DMR_CP, 4, b, len, &p), false);
 
-	b[0] = 2;		// a version this build does not know
-	expect("version 2", parse(CODEPLUG_SYSTYPE_DMR_CP, 0, b, len, &p), false);
+	b[0] = 3;		// a version this build does not know
+	expect("version 3", parse(CODEPLUG_SYSTYPE_DMR_CP, 0, b, len, &p), false);
 	b[0] = CP_PLUG_VER;
+
+	// Version 2: the explicit site list after the talkgroups
+	{
+		int base = block3(b, 4, 1);
+		b[0] = CP_PLUG_VER_SITES;
+		b[base] = 2;
+		b[base + 1] = 1; b[base + 2] = 1; b[base + 3] = 2;
+		b[base + 4] = 2; b[base + 5] = 3; b[base + 6] = 2;
+		len = base + 7;
+		expect("version 2 with two sites", parse(CODEPLUG_SYSTYPE_DMR_CP, 0, b, len, &p), true);
+		eq_int(p.nsites, 2, "two sites");
+		eq_int(p.site[0].site, 1, "site 1 number");
+		eq_int(p.site[0].first, 1, "site 1 first repeater");
+		eq_int(p.site[0].nrep, 2, "site 1 repeaters");
+		eq_int(p.site[1].site, 2, "site 2 number");
+		eq_int(p.site[1].first, 3, "site 2 first repeater");
+		eq_int(p.site[1].nrep, 2, "site 2 repeaters");
+
+		expect("a site list cut short", parse(CODEPLUG_SYSTYPE_DMR_CP, 0, b, len - 1, &p), false);
+		expect("a version 2 record with no site count", parse(CODEPLUG_SYSTYPE_DMR_CP, 0, b, base, &p), false);
+		b[base] = CP_SITES_MAX + 1;
+		expect("more sites than the list holds", parse(CODEPLUG_SYSTYPE_DMR_CP, 0, b, len, &p), false);
+		b[base] = 2;
+		b[base + 1] = 0;
+		expect("site number 0", parse(CODEPLUG_SYSTYPE_DMR_CP, 0, b, len, &p), false);
+		b[base + 1] = 16;
+		expect("site number 16", parse(CODEPLUG_SYSTYPE_DMR_CP, 0, b, len, &p), false);
+		b[base + 1] = 1;
+		b[base + 2] = 0;
+		expect("first repeater 0", parse(CODEPLUG_SYSTYPE_DMR_CP, 0, b, len, &p), false);
+		b[base + 2] = 1;
+		b[base + 3] = 0;
+		expect("zero repeaters for a site", parse(CODEPLUG_SYSTYPE_DMR_CP, 0, b, len, &p), false);
+		b[base + 3] = 3;
+		expect("a site past the pool", parse(CODEPLUG_SYSTYPE_DMR_CP, 0, b, len, &p), false);
+		b[base + 3] = 2;
+		b[base + 4] = 1;
+		expect("the same site number twice", parse(CODEPLUG_SYSTYPE_DMR_CP, 0, b, len, &p), false);
+		b[base + 4] = 3; b[base + 5] = 2; b[base + 6] = 2;
+		expect("two sites sharing a repeater", parse(CODEPLUG_SYSTYPE_DMR_CP, 0, b, len, &p), false);
+		b[base + 4] = 2; b[base + 5] = 3; b[base + 6] = 2;
+		b[base] = 0;
+		expect("version 2 with an empty site list", parse(CODEPLUG_SYSTYPE_DMR_CP, 0, b, base + 1, &p), true);
+		eq_int(p.nsites, 0, "empty site list");
+		b[0] = CP_PLUG_VER;
+		len = block3(b, 2, 2);
+	}
 
 	len = block3(b, 0, 2);
 	expect("no repeaters at all", parse(CODEPLUG_SYSTYPE_DMR_CP, 0, b, len, &p), false);
@@ -193,6 +240,14 @@ static void test_cfg(void)
 	check((c.opts & CP_OPT_LATE) != 0, "late entry followed");
 	check((c.opts & CP_OPT_ANY_CC) != 0, "the programmed colour codes ignored");
 	eq_int(c.leave_dbm, -110, "the rest channel's leave level");
+	p.nsites = 2;
+	p.site[0] = (cp_site_t){ 1, 1, 1 };
+	p.site[1] = (cp_site_t){ 4, 2, 1 };
+	cp_plug_cfg(&p, 0x123456, false, -110, &c);
+	eq_int(c.nsites, 2, "the site list is copied to the engine settings");
+	eq_int(c.site[1].site, 4, "the second site's number");
+	eq_int(c.site[1].first, 2, "the second site's first repeater");
+	p.nsites = 0;
 
 	p.own_id = 0x0BEEF;
 	cp_plug_cfg(&p, 0x123456, false, 0, &c);

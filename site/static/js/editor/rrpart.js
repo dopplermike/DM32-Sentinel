@@ -133,6 +133,7 @@ export function openRrImport(api, text = "", zoneName = "RadioReference") {
 			...(!p.phase2 && sp.phase2 && !p.talkgroups ? [line("editor.rr.sys.phase2_label", {}, "small notice")] : []),
 			...(dmr ? [line("editor.rr.sys.dmr_learn")] : []),
 			...(cp ? [line("editor.rr.sys.cp_follow", { tgs: CP_TGS })] : []),
+			...(cp && p.sites > 1 ? [line("editor.rr.sys.cp_sites", { n: Math.min(p.sites, 8), max: 8 })] : []),
 			...(cp && p.repsLeft ? [warn("editor.rr.sys.cp_reps_left", { n: p.repsLeft })] : []),
 			...(p.encrypted ? [line(skipEnc.checked ? "editor.rr.sys.encrypted_skip" : "editor.rr.sys.encrypted", { n: p.encrypted })] : []),
 			...(p.partial ? [line("editor.rr.sys.partial", { n: p.partial })] : []),
