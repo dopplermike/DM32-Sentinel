@@ -195,6 +195,29 @@ static void test_load(void)
 	CHECK(sim_flash_violations() == 0);
 }
 
+// Capacity Max (dmr-trunking.md 1.1, dmr-trunking-codeplug.md 1): the 0x2000 marker is kept, forces listen only even
+// with a transmit header flag, and an unknown option bit is still ignored
+static void test_capmax(void)
+{
+	uint8_t v[SYS_LEN];
+	radio_t3_setup_t s;
+	fresh();
+	sys_rec(v, "CapMax", TX, T3_OPT_PRIVATE | T3_OPT_CAPMAX | 0x4000, 0, 0);
+	CHECK(codeplug_kv_set(SYS(0), v, sizeof v));
+	chan(ENTRY(0), 0, true, 1, 450012500, 455012500);
+	CHECK(radio_t3_load(0, &s));
+	CHECK(s.cfg.opts == (T3_OPT_PRIVATE | T3_OPT_CAPMAX | T3_OPT_LISTEN_ONLY));
+	CHECK((s.cfg.opts & T3_OPT_CAPMAX) != 0 && (s.cfg.opts & T3_OPT_LISTEN_ONLY) != 0);
+	// Without the header's transmit flag the result is the same; without the marker a transmit flag is not listen only
+	sys_rec(v, "Standard", TX, T3_OPT_PRIVATE, 0, 0);
+	CHECK(codeplug_kv_set(SYS(0), v, sizeof v));
+	CHECK(radio_t3_load(0, &s) && s.cfg.opts == T3_OPT_PRIVATE);
+	sys_rec(v, "CapMax2", 0, T3_OPT_PRIVATE | T3_OPT_CAPMAX, 0, 0);
+	CHECK(codeplug_kv_set(SYS(0), v, sizeof v));
+	CHECK(radio_t3_load(0, &s) && s.cfg.opts == (T3_OPT_PRIVATE | T3_OPT_CAPMAX | T3_OPT_LISTEN_ONLY));
+	CHECK(sim_flash_violations() == 0);
+}
+
 #if CONFIG_DMR_TRUNK_SUPL
 // The supplementary user data a system's radios offer (5): its format and octets; none without a record, or with
 // one that has no octets; the debug link's staging is not the codeplug's
@@ -524,6 +547,7 @@ static void test_debuglink(void)
 int main(void)
 {
 	test_load();
+	test_capmax();
 #if CONFIG_DMR_TRUNK_SUPL
 	test_supl();
 #endif

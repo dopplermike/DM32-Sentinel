@@ -659,16 +659,38 @@ static void phase_note(const dmr_burst_t *b, uint32_t slot)
 		s.call_ts = b->ts;
 }
 
+// A Capacity Plus grant LC: Motorola FLCO 4 (group) or 7 (private), FID 0x10
+static bool lc_cp_voice(const uint8_t lc[DMR_LC_BYTES])
+{
+	uint8_t flco = lc[0] & 0x3F;
+
+	return lc[1] == 0x10 && (flco == 0x04 || flco == 0x07);
+}
+
+static bool lc_voice(const uint8_t lc[DMR_LC_BYTES])
+{
+	return dmr_lc_is_voice(lc) || (s.cfg.cp_lc && lc_cp_voice(lc));
+}
+
 // A voice LC (header, or embedded) for our slot: a new call, or a new talker on the call being heard
 static void rx_lc(const uint8_t lc[DMR_LC_BYTES], const dmr_burst_t *b, bool late, uint32_t now)
 {
 	dmr_lc_t l;
 
-	if (!dmr_lc_is_voice(lc))
+	if (!lc_voice(lc))
 		return;
 	if (s.rx != RXC_NONE && memcmp(lc, s.call_lc, DMR_LC_BYTES) == 0)
 		return;
-	dmr_lc_unpack(lc, &l);
+	if (s.cfg.cp_lc && !dmr_lc_is_voice(lc) && lc_cp_voice(lc)) {
+		memset(&l, 0, sizeof l);
+		l.flco = lc[0] & 0x3F;
+		l.fid = lc[1];
+		l.svc = lc[2];
+		l.dst = l.flco == 0x04 ? lc[5] : ((uint32_t)lc[3] << 16) | ((uint32_t)lc[4] << 8) | lc[5];
+		l.src = ((uint32_t)lc[7] << 8) | lc[8];
+	} else {
+		dmr_lc_unpack(lc, &l);
+	}
 
 	bool continuing = s.rx != RXC_NONE;
 	bool new_talker = !continuing || l.src != s.view.caller.src;
@@ -1062,7 +1084,7 @@ static void rx_embedded(const dmr_burst_t *b, uint32_t now)
 {
 	uint8_t flco = b->lc[0] & 0x3F;
 
-	if (dmr_lc_is_voice(b->lc)) {
+	if (lc_voice(b->lc)) {
 		if (memcmp(b->lc, s.call_lc, DMR_LC_BYTES) != 0) {
 			rx_lc(b->lc, b, true, now);	// a new talker without a header (repeater)
 			s.have_index = false;

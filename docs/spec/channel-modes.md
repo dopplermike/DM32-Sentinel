@@ -9,6 +9,10 @@ as an ordinary record plus keyed records in the codeplug settings area ([codeplu
 This spec is the generic layer: where each kind of data lives, how a mode claims its part, and the rules every reader
 and writer keeps. It defines no mode's fields; a mode's own layout is in its own spec, linked from the registry (4).
 
+Conventional DMR is the plain `dmr` base record (kind 0), not a kind of its own. Its two tiers share that one engine and
+record: **DMR Tier I (direct)** is RX = TX or Force Direct Mode (`dmo`), and **DMR Tier II (repeater)** is a separate TX
+frequency without Force Direct Mode (`w2wfp.md` 56). No new kind, system type, key or field is added for either tier.
+
 What a mode needs, by category, and where it lives:
 
 | Need | Home | Section |
@@ -151,6 +155,7 @@ Ids are only appended and never reused. A kind and a system type that belong tog
 | 3 | P25 trunked | P25T | `CONFIG_P25_TRUNK` and a board whose air interface receives P25; receive, and transmit where the system allows it ([p25-trunking.md](p25-trunking.md) 5, 7) | [p25-codeplug.md](p25-codeplug.md) |
 | 4 | NXDN conventional | NXDN | `CONFIG_NXDN` and a board whose air interface carries NXDN (`radio_nxdn_fits`) | [nxdn-codeplug.md](nxdn-codeplug.md) |
 | 5 | DMR Capacity Plus | C+ | `CONFIG_DMR_TRUNK` | [dmr-capacity-plus.md](dmr-capacity-plus.md) |
+| 7 | DMR Connect Plus (beta) | Con+ | `CONFIG_DMR_TRUNK` | [dmr-connect-plus.md](dmr-connect-plus.md) |
 | 6 | Conventional DMR AES-256 | AES | `CONFIG_DMR_AES` | See below |
 
 | System type | Name | Short | Built when | Spec |
@@ -160,6 +165,7 @@ Ids are only appended and never reused. A kind and a system type that belong tog
 | 3 | P25 trunked system | P25T | `CONFIG_P25_TRUNK` | [p25-codeplug.md](p25-codeplug.md) |
 | 4 | NXDN conventional system | NXDN | `CONFIG_NXDN` | [nxdn-codeplug.md](nxdn-codeplug.md) |
 | 5 | DMR Capacity Plus system | C+ | `CONFIG_DMR_TRUNK` | [dmr-capacity-plus.md](dmr-capacity-plus.md) |
+| 7 | DMR Connect Plus system (beta) | Con+ | `CONFIG_DMR_TRUNK` | [dmr-connect-plus.md](dmr-connect-plus.md) |
 | 6 | Conventional DMR AES-256 | AES | `CONFIG_DMR_AES` | See below |
 
 A conventional AES channel uses the normal DMR frequencies, contact, color code and timeslot. Its base record is receive-only.

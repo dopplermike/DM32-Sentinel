@@ -32,7 +32,7 @@ The type's block:
 | 1 | 2 | NET |
 | 3 | 1 | Category: 1 A, 2 B |
 | 4 | 1 | Color code, 0-15 |
-| 5 | 2 | Options: 0x0002 follow all-calls, 0x0004 follow emergency calls on any talkgroup, 0x0008 follow every talkgroup's grant, 0x0010 learn the system code from the air (listen only, below), 0x0020 follow private calls, 0x0040 register with the talkgroups, 0x0080 accept Ambient Listening, 0x0100 accept a kill, 0x0200 no roaming, 0x0400 accept a stun, 0x1000 off-net IP through the system's IP gateway. 0x0001 and 0x0800 are reserved (written 0, kept): listen only and authentication are the header's flags |
+| 5 | 2 | Options: 0x0002 follow all-calls, 0x0004 follow emergency calls on any talkgroup, 0x0008 follow every talkgroup's grant, 0x0010 learn the system code from the air (listen only, below), 0x0020 follow private calls, 0x0040 register with the talkgroups, 0x0080 accept Ambient Listening, 0x0100 accept a kill, 0x0200 no roaming, 0x0400 accept a stun, 0x1000 off-net IP through the system's IP gateway, 0x2000 Capacity Max marker (beta, read only in effect: forces listen only, below). 0x0001 and 0x0800 are reserved (written 0, kept): listen only and authentication are the header's flags; other bits are kept as stored and ignored |
 | 7 | 1 | Fallback hold time in seconds, 0 = 30 |
 | 8 | 4 | Fixed plan: MS transmit Hz of the first channel, 0 = no fixed plan |
 | 12 | 2 | Fixed plan: the first channel's LCN |
@@ -52,6 +52,18 @@ codeplug may not set (the reserved ones) are read as 0.
 NET replace the block's, the sites and category still apply. It applies only while the system runs listen only (no
 transmit side, a transmit flag clear in the tag, or a receive-only channel): a radio that can transmit registers on
 the identity its codeplug names, never on whichever system it heard first. With a transmit side the option is ignored.
+
+**Capacity Max marker** (0x2000, beta: [dmr-trunking.md](dmr-trunking.md) 1.1). The bit labels a Tier III system as
+Motorola Capacity Max. On load, `radio_trunk_cp.c` keeps the bit in `cfg.opts` as `T3_OPT_CAPMAX` and adds
+`T3_OPT_LISTEN_ONLY` whatever the header's transmit flag says; `may_send()` in `t3_ms.c` rejects both bits, so the
+radio never registers, requests a call or transmits on it. The editor (mode_t3.js) reads and writes the bit and clears
+the header's transmit flag while it is set. Other option bits a codeplug may not set are read as 0.
+
+**Proof (marker parse and listen only).** Let `o` be the 16-bit options word. The read mask is
+`CP_OPTS | 0x1000 | 0x2000`; every other bit is cleared. If `o & 0x2000 != 0`, the loader sets bit 0x0001 in
+`cfg.opts`. For every send path, `may_send` includes the term `(opts & (0x0001 | 0x2000)) == 0`, so both the raw marker
+and the normalized listen-only bit block transmission. A record shorter than 23 octets is still refused; site,
+channel, key and talkgroup bounds are unchanged.
 
 ## 2. System channels
 

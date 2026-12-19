@@ -21,6 +21,8 @@ void cp_plug_cfg(const cp_plug_t *p, uint32_t radio_id, bool monitor, int16_t le
 	memset(out, 0, sizeof *out);
 	out->nrep = p->nrep;
 	memcpy(out->rep, p->rep, sizeof out->rep);
+	out->nsites = p->nsites > CP_SITES_MAX ? CP_SITES_MAX : p->nsites;
+	memcpy(out->site, p->site, sizeof out->site);
 	out->ntg = p->ntg;
 	memcpy(out->tg, p->tg, sizeof out->tg);
 	// The radio's own ID first: a private call's target is the ID the radio answers to
@@ -52,15 +54,49 @@ bool cp_plug_parse(const codeplug_system_t *h, const uint8_t *block, int len, cp
 	if (h->id_len != 0) {
 		return false;	// this type has no identity: a record with one is another type written over it
 	}
-	if (len < (int)CP_PLUG_HDR || block[0] != CP_PLUG_VER) {
+	if (len < (int)CP_PLUG_HDR || (block[0] != CP_PLUG_VER && block[0] != CP_PLUG_VER_SITES)) {
 		return false;
 	}
 	uint8_t nrep = block[2], ntg = block[3];
 	if (nrep == 0 || nrep > CP_REP_MAX || ntg > CP_TG_MAX) {
 		return false;	// refused whole: a pool the engine cannot hold is not a pool it half follows
 	}
-	if (len < (int)(CP_PLUG_HDR + (uint16_t)nrep * CP_PLUG_REP + (uint16_t)ntg * CP_PLUG_TG)) {
+	uint16_t base = (uint16_t)(CP_PLUG_HDR + (uint16_t)nrep * CP_PLUG_REP + (uint16_t)ntg * CP_PLUG_TG);
+	if (len < (int)base) {
 		return false;	// short
+	}
+	if (block[0] == CP_PLUG_VER_SITES) {
+		if (len < (int)(base + 1u) || block[base] > CP_SITES_MAX) {
+			return false;
+		}
+		uint8_t nsites = block[base];
+		if (len < (int)(base + 1u + (uint16_t)nsites * CP_PLUG_SITE)) {
+			return false;	// site list cut short
+		}
+		bool used[CP_REP_MAX] = { false };
+		for (uint8_t i = 0; i < nsites; i++) {
+			const uint8_t *q = block + base + 1u + i * CP_PLUG_SITE;
+			uint8_t site = q[0], first = q[1], count = q[2];
+			if (site == 0 || site > CP_SITE_NO_MAX || first == 0 || count == 0 ||
+			    (uint16_t)first + count - 1u > nrep) {
+				return false;	// site number or pool slice out of range
+			}
+			for (uint8_t j = 0; j < i; j++) {
+				if (out->site[j].site == site) {
+					return false;	// the same site twice
+				}
+			}
+			for (uint8_t r = first; r < (uint8_t)(first + count); r++) {
+				if (used[r - 1u]) {
+					return false;	// two sites claim one repeater: the slice is ambiguous
+				}
+				used[r - 1u] = true;
+			}
+			out->site[i].site = site;
+			out->site[i].first = first;
+			out->site[i].nrep = count;
+		}
+		out->nsites = nsites;
 	}
 	memcpy(out->name, h->name, sizeof out->name);
 	out->name[CODEPLUG_NAME_LEN] = '\0';

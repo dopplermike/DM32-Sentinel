@@ -54,6 +54,7 @@ extern board_t board;	// what the core's inline helpers read (ref_trim.h): the w
 #include "dmr/fec/dmrCach.h"
 #include "dmr/trunk/t3_pdu.h"
 #include "dmr/trunk/t3_sys.h"
+#include "dmr/trunk/cp_plug.h"
 #endif
 #include "fuzz.h"
 #include "position/position.h"
@@ -13421,6 +13422,286 @@ static void test_t3_dual(void)
 }
 #endif
 
+// Capacity Plus kind 5 dispatch (dmr-capacity-plus.md 7): a kind 5 channel starts the follower, the follower finds the
+// rest channel, a grant of a followed talkgroup is followed and only its voice bursts reach the stack and play;
+// another talkgroup, the other slot and a wrong colour code are consumed; PTT is refused; the call returns to rest;
+// a missing system is unavailable, retried when its record lands. The UI and registry treat kind 5 as trunked.
+static void cp_kind5_record(uint8_t n, uint8_t opts)
+{
+	uint8_t v[CODEPLUG_SYS_HDR + CP_PLUG_HDR + 2 * CP_PLUG_REP + 2 * CP_PLUG_TG];
+	uint8_t *b = &v[CODEPLUG_SYS_HDR];
+
+	memset(v, 0, sizeof v);
+	v[0] = CODEPLUG_SYSTYPE_DMR_CP;
+	v[1] = CODEPLUG_SYS_TX;
+	snprintf((char *)&v[12], 16, "CP Site %u", n);
+	b[0] = CP_PLUG_VER;
+	b[1] = opts;
+	b[2] = 2;
+	b[3] = 2;
+	for (uint8_t i = 0; i < 2; i++) {
+		uint8_t *r = &b[CP_PLUG_HDR + i * CP_PLUG_REP];
+		uint32_t rx = T3_RX_HZ + 12500u * i, tx = T3_TX_HZ + 12500u * i;
+		for (int k = 0; k < 4; k++) {
+			r[k] = (uint8_t)(rx >> (8 * k));
+			r[4 + k] = (uint8_t)(tx >> (8 * k));
+		}
+		r[8] = 2;
+	}
+	b[CP_PLUG_HDR + 2 * CP_PLUG_REP] = 201;
+	b[CP_PLUG_HDR + 2 * CP_PLUG_REP + 2] = 9;
+	kv_t3_set((uint16_t)(CODEPLUG_KEY_SYSTEM + n), v, sizeof v);
+}
+
+static void cp_kind5_tag(uint16_t c, uint8_t n)
+{
+	uint16_t check = codeplug_name_check(chans[c].name);
+	uint8_t t[CODEPLUG_TAG_HDR] = { CODEPLUG_KIND_DMR_CP, n, (uint8_t)check, (uint8_t)(check >> 8), CODEPLUG_TAG_TX };
+	kv_t3_set((uint16_t)(CODEPLUG_KEY_CH_TAG + c - 1u), t, sizeof(t));
+}
+
+static void cp_kind5_burst(uint8_t kind, uint8_t ts, uint8_t cc, const uint8_t lc[DMR_LC_BYTES])
+{
+	dmr_burst_t b;
+	memset(&b, 0, sizeof b);
+	b.kind = kind;
+	b.sync = DMR_SYNC_BS;
+	b.ts = ts;
+	b.cc = cc;
+	b.crc_ok = true;
+	b.in_step = true;
+	b.len = DMR_LC_FULL_BYTES;
+	dmr_lc_encode_full(lc, kind == DMR_BURST_TERMINATOR_LC ? DMR_RS_MASK_TERMINATOR : DMR_RS_MASK_VOICE_HEADER,
+			   b.payload);
+	sim_rx(&b);
+}
+
+static void cp_kind5_grant(uint8_t ts, uint8_t cc, uint8_t group, uint8_t rest_lsn)
+{
+	uint8_t lc[DMR_LC_BYTES] = { 0x04, 0x10, 0x00, 0x00, 0x00, group, rest_lsn, 0x03, 0xE8 };
+
+	cp_kind5_burst(DMR_BURST_VOICE_LC_HEADER, ts, cc, lc);
+}
+
+static void cp_kind5_term(uint8_t ts, uint8_t cc, uint8_t group, uint8_t rest_lsn)
+{
+	uint8_t lc[DMR_LC_BYTES] = { 0x04, 0x10, 0x00, 0x00, 0x00, group, rest_lsn, 0x03, 0xE8 };
+
+	cp_kind5_burst(DMR_BURST_TERMINATOR_LC, ts, cc, lc);
+}
+
+static void cp_kind5_site_status(uint8_t ts, uint8_t cc, uint8_t rest_lsn)
+{
+	dmr_burst_t b;
+	memset(&b, 0, sizeof b);
+	b.kind = DMR_BURST_CSBK;
+	b.sync = DMR_SYNC_BS;
+	b.ts = ts;
+	b.cc = cc;
+	b.crc_ok = true;
+	b.in_step = true;
+	b.len = 12;
+	b.payload[0] = 0x3E;		// CSBKO 62, site status
+	b.payload[1] = 0x10;		// Motorola FID
+	b.payload[2] = (uint8_t)(0xC0 | rest_lsn);	// single segment, rest LSN
+	sim_rx(&b);
+}
+
+static void test_t3_cp(void)
+{
+	dmr_start(true);
+	sim.repeater = true;
+	sim.ticks_only = true;
+	hw.st.rssi_dbm = -70;	// a good rest channel: the roam RSSI leave threshold must not end the call
+	sm.view.rssi_dbm = -70;
+	kv_t3_clear();
+	add(7, "CP A", T3_RX_HZ, RADIO_MODE_DMR, true, CODEPLUG_POWER_DEFAULT);
+	chans[7].tx_hz = T3_TX_HZ;
+	chans[7].color_code = 2;
+	chans[7].contact = 1;
+	add(8, "CP B", T3_RX_HZ, RADIO_MODE_DMR, true, CODEPLUG_POWER_DEFAULT);
+	chans[8].tx_hz = T3_TX_HZ;
+	chans[8].color_code = 2;
+	chans[8].contact = 3;
+	cp_kind5_record(0, 0);
+	cp_kind5_tag(7, 0);
+	cp_kind5_tag(8, 0);
+
+	// Registry, usability and the UI's channel service (radio_trunk_cp.c, ui_svc_trunk.c, codeplug_modes.h)
+	CHECK(codeplug_kind_trunked(CODEPLUG_KIND_DMR_CP) && codeplug_kind_group(CODEPLUG_KIND_DMR_CP));
+	CHECK(radio_cp_usable(0) && !radio_cp_usable(1));
+	char nm[CODEPLUG_NAME_LEN + 1];
+	CHECK(radio_t3_name(0, nm) && strcmp(nm, "CP Site 0") == 0);
+	CHECK(!radio_t3_name(1, nm));
+
+	req(RREQ_ZONE, 2);
+	req(RREQ_ZONE_POS, 0);
+	run(100);
+	CHECK(sm.view.channel_number == 7 && sm.view.ch.kind == CODEPLUG_KIND_DMR_CP);
+	CHECK(sm.cp_on && sm.cp_sys == 0 && sm.t3_tagged == false && !sm.t3_on);
+	CHECK(hw.rx_hz == T3_RX_HZ && radio_t3v.sys == 1 && !radio_t3v.unavail);
+	CHECK(sm.board_mode == RADIO_MODE_DMR && sm.dmr_running);
+#if CONFIG_DUAL_WATCH
+	const ui_dual_ref_t cp = { false, 2, 0 }, conv = { false, 0, 0 };
+	const ui_dual_ref_t cp_a[2] = { cp, conv }, cp_b[2] = { conv, cp };
+	CHECK(!ui_svc_dual(cp_a, 0) && !ui_svc_dual(cp_a, 1) && !ui_svc_dual(cp_b, 0) && !ui_svc_dual(cp_b, 1));
+#endif
+
+	// Rest channel announcement (rest LSN 2 = repeater 1, TS2): the follower settles on the rest channel
+	cp_kind5_site_status(1, 2, 2);
+	run(50);
+	CHECK(sm.cp_on && sm.cp_slot == 0);
+
+	// A grant for a talkgroup the record does not list is consumed: no call starts in the stack
+	dmr_call_stats_t st;
+	dmr_call_get_stats(&st);
+	unsigned calls0 = st.rx_calls, bursts0 = st.rx_voice_bursts;
+	cp_kind5_grant(2, 2, 77, 2);
+	run(100);
+	dmr_call_get_stats(&st);
+	CHECK(st.rx_calls == calls0 && st.rx_voice_bursts == bursts0 && sm.view.dmr.state != RDMR_RX);
+
+	// A listed talkgroup (TG 201) on the rest channel: the follower moves to the call's slot (LSN 2, TS2)
+	cp_kind5_grant(2, 2, 201, 1);
+	run(100);
+	CHECK(sm.view.ch.timeslot == 2 && sm.board_mode == RADIO_MODE_DMR);
+	dmr_call_get_stats(&st);
+	CHECK(st.rx_calls == calls0 + 1);
+	CHECK(sm.view.dmr.state == RDMR_RX && dmr_call_view()->caller.dst == 201 && dmr_call_view()->caller.src == 1000);
+
+	// Voice on the followed slot plays; the other slot and a wrong colour code are consumed
+	burst_ts = 2;
+	unsigned before = st.rx_voice_bursts;
+	burst_voice(0, 2, NULL);
+	run(60);
+	dmr_call_get_stats(&st);
+	CHECK(st.rx_voice_bursts == before + 1);
+	burst_ts = 1;
+	burst_voice(1, 2, NULL);
+	run(60);
+	dmr_call_get_stats(&st);
+	CHECK(st.rx_voice_bursts == before + 1);
+	burst_ts = 2;
+	burst_voice(2, 3, NULL);
+	run(60);
+	dmr_call_get_stats(&st);
+	CHECK(st.rx_voice_bursts == before + 1);
+	burst_voice(2, 2, NULL);
+	run(60);
+	dmr_call_get_stats(&st);
+	CHECK(st.rx_voice_bursts == before + 2);
+
+	// PTT is refused: a Capacity Plus follower never keys on the site
+	unsigned air = sim.air_count;
+	req(RREQ_PTT, 1);
+	run(200);
+	CHECK(sm.view.state != RS_TX && sim.air_count == air);
+	req(RREQ_PTT, 0);
+	run(100);
+
+	// The terminator ends the call; after the hang the follower returns to the rest channel (LSN 1, TS1)
+	cp_kind5_term(2, 2, 201, 1);
+	run(100);
+	CHECK(sm.view.dmr.state != RDMR_RX);
+	run(4200);
+	CHECK(sm.cp_on && sm.cp_slot == 0 && sm.view.ch.timeslot == 1 && hw.rx_hz == T3_RX_HZ);
+
+	// Kind 5 channel with no usable record: unavailable, silent, cannot key; writing the record retries and starts it
+	cp_kind5_tag(8, 1);
+	req(RREQ_ZONE, 0);
+	run(100);
+	req(RREQ_ZONE, 2);
+	req(RREQ_ZONE_POS, 1);
+	run(100);
+	CHECK(sm.view.channel_number == 8 && !sm.cp_on && radio_t3v.sys == 2 && radio_t3v.unavail &&
+	      sm.t3_tagged && sm.view.ch.rx_only);
+	air = sim.air_count;
+	req(RREQ_PTT, 1);
+	run(100);
+	CHECK(sm.view.state != RS_TX && sim.air_count == air);
+	req(RREQ_PTT, 0);
+	run(50);
+	cp_kind5_record(1, 0);
+	run(400);
+	CHECK(sm.view.channel_number == 8 && sm.cp_on && sm.cp_sys == 1 && radio_t3v.sys == 2 && !radio_t3v.unavail);
+
+	req(RREQ_ZONE, 0);
+	run(100);
+	CHECK(!sm.cp_on);
+	burst_ts = 0;
+	kv_t3_clear();
+	sim.repeater = false;
+	sim.ticks_only = false;
+	setup_codeplug();
+}
+
+// Capacity Plus and one-engine dispatch + scan rules: a CP channel never stops a zone scan; scanning from CP stops the
+// follower, visits only conventional channels and cancel returns to CP and restarts it; selecting a CP channel stops a
+// Tier III system and selecting Tier III stops CP, so CP and Tier III are never on together.
+static void test_cp_scan_one_engine(void)
+{
+	dmr_start(true);
+	sim.repeater = true;
+	sim.ticks_only = true;
+	hw.st.rssi_dbm = -70;
+	sm.view.rssi_dbm = -70;
+	t3_cp_zone(T3_OPT_PRIVATE, 0, 0, NULL);	// Tier III system 0, channels 7 and 8, zone "Tones" (index 2)
+	add(9, "CP C", T3_RX_HZ, RADIO_MODE_DMR, true, CODEPLUG_POWER_DEFAULT);
+	chans[9].tx_hz = T3_TX_HZ;
+	chans[9].color_code = 2;
+	chans[9].contact = 1;
+	cp_kind5_record(1, 0);
+	cp_kind5_tag(9, 1);
+	zones[2].channels[2] = 6;
+	zones[2].channels[3] = 9;
+	zones[2].count = 4;
+
+	req(RREQ_ZONE, 0);
+	req(RREQ_ZONE, 2);
+	req(RREQ_ZONE_POS, 0);
+	t3_site_run(600);
+	CHECK(sm.view.channel_number == 7 && radio_t3v.on && !sm.cp_on && sm.t3_on);
+	CHECK(!(sm.cp_on && sm.t3_on));
+
+	// Tier III -> CP: the Tier III engine stops before CP starts
+	req(RREQ_ZONE_POS, 3);
+	run(100);
+	CHECK(sm.view.channel_number == 9 && sm.cp_on && !sm.t3_on && !radio_t3v.on && sm.cp_sys == 1);
+	CHECK(!(sm.cp_on && sm.t3_on));
+
+	// Zone scan from CP: only the conventional channel is visited, CP is off while scanning
+	req(RREQ_SCAN, RSCAN_ZONE);
+	bool saw_cp = false, saw_conv = false, both = false;
+	for (int i = 0; i < 400; i++) {
+		run(5);
+		saw_cp = saw_cp || (sm.view.scan != 0 && hw.rx_hz == T3_RX_HZ);
+		saw_conv = saw_conv || hw.rx_hz == 145500000;
+		both = both || (sm.cp_on && sm.t3_on);
+	}
+	CHECK(sm.view.scan != 0 && saw_conv && !saw_cp && !sm.cp_on && !both);
+
+	// Cancel: back on CP, its follower starts again
+	req(RREQ_SCAN, RSCAN_CANCEL);
+	run(300);
+	CHECK(sm.view.scan == 0 && sm.view.channel_number == 9 && sm.cp_on && !sm.t3_on && sm.cp_sys == 1);
+
+	// CP -> Tier III: the follower stops before the Tier III engine starts
+	req(RREQ_ZONE_POS, 0);
+	t3_site_run(600);
+	CHECK(sm.view.channel_number == 7 && !sm.cp_on && sm.t3_on && radio_t3v.on);
+	CHECK(!(sm.cp_on && sm.t3_on));
+
+	req(RREQ_ZONE, 0);
+	run(100);
+	CHECK(!sm.cp_on && !sm.t3_on);
+	zones[2].count = 2;
+	burst_ts = 0;
+	kv_t3_clear();
+	sim.repeater = false;
+	sim.ticks_only = false;
+	setup_codeplug();
+}
+
 // A trunked channel transmits only when its tag allows it and its system is one the radio runs with a transmit side
 // (channel-modes.md 3 and 4): a receive-only channel and a system without the transmit flag camp and listen, send
 // nothing on the control channel and refuse PTT; a channel that names no system, or one with no record, is unavailable
@@ -14368,6 +14649,8 @@ int main(void)
 	test_t3_short_lc();
 	test_t3_power_save();
 	test_t3_channels();
+	test_t3_cp();
+	test_cp_scan_one_engine();
 	test_t3_never_keys();
 	test_t3_boot();
 	test_t3_no_id();

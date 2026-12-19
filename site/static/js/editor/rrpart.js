@@ -61,8 +61,8 @@ export function openRrImport(api, text = "", zoneName = "RadioReference") {
 	const encRow = h("div", { class: "form-row", hidden: true }, h("label", { for: skipEnc.id }, skipEnc, " ", t("editor.rr.skip_encrypted")));
 	const zoneRow = h("div", { class: "form-row" }, h("label", {}, t("editor.rr.zone")), zoneIn);
 	const hamRow = h("div", { class: "form-row" }, h("label", { for: hamTx.id }, hamTx, " ", t("editor.rr.ham_tx")));
-	// A TMR brand page (Capacity Plus, Connect Plus, XPT): no protocol the radio follows, but its sites' carriers are
-	// DMR channels it hears, so they can come in as those
+	// A TMR brand page this radio doesn't follow (Hytera XPT, unknown brand): its sites' carriers are DMR channels it
+	// hears, so they can come in as those. Capacity Plus and Connect Plus are followed now.
 	const freqCh = h("input", { type: "checkbox", id: "rr-freqs", checked: true });
 	const freqRow = h("div", { class: "form-row", hidden: true }, h("label", { for: freqCh.id }, freqCh, " ", t("editor.rr.freqs")));
 	const preview = h("p", { class: "small" });
@@ -132,7 +132,9 @@ export function openRrImport(api, text = "", zoneName = "RadioReference") {
 			...(!p.phase2 && sp.phase2 && p.talkgroups ? [warn("editor.rr.sys.phase2_fdma", { n: p.talkgroups })] : []),
 			...(!p.phase2 && sp.phase2 && !p.talkgroups ? [line("editor.rr.sys.phase2_label", {}, "small notice")] : []),
 			...(dmr ? [line("editor.rr.sys.dmr_learn")] : []),
+			...(p.capmax ? [line("editor.rr.sys.capmax_beta")] : []),
 			...(cp ? [line("editor.rr.sys.cp_follow", { tgs: CP_TGS })] : []),
+			...(cp && p.sites > 1 ? [line("editor.rr.sys.cp_sites", { n: Math.min(p.sites, 8), max: 8 })] : []),
 			...(cp && p.repsLeft ? [warn("editor.rr.sys.cp_reps_left", { n: p.repsLeft })] : []),
 			...(p.encrypted ? [line(skipEnc.checked ? "editor.rr.sys.encrypted_skip" : "editor.rr.sys.encrypted", { n: p.encrypted })] : []),
 			...(p.partial ? [line("editor.rr.sys.partial", { n: p.partial })] : []),
@@ -179,7 +181,7 @@ export function openRrImport(api, text = "", zoneName = "RadioReference") {
 				return;
 			}
 			system = sp;
-			preview.textContent = t(sp.proto === "dmrt" ? "editor.rr.sys.found_dmr" : sp.proto === "capplus" ? "editor.rr.sys.found_capplus"
+			preview.textContent = t(sp.proto === "dmrt" ? (sp.capmax ? "editor.rr.sys.found_capmax" : "editor.rr.sys.found_dmr") : sp.proto === "capplus" ? "editor.rr.sys.found_capplus" : sp.proto === "cnplus" ? "editor.rr.sys.found_cnplus"
 				: carriers ? "editor.rr.sys.found_brand" : "editor.rr.sys.found");
 			preview.className = "small";
 			encRow.hidden = sysBox.hidden = false;
@@ -196,7 +198,7 @@ export function openRrImport(api, text = "", zoneName = "RadioReference") {
 			if (parsed.kind === "tg" && !trunkPicked) trunkSel.value = String(pickTrunk(m, zoneIn.value));
 			// a P25 system's TDMA talkgroups aren't imported: the preview leaves them out, as the import does
 			const tr = parsed.kind === "tg" ? m.w2systems[Number(trunkSel.value)] : null;
-			const p = previewRr(parsed, { skipDeprecated: skipDep.checked, skipEncrypted: skipEnc.checked, skipPhase2: !PHASE2_RX && tr?.proto === "p25t" });
+			const p = previewRr(parsed, { skipDeprecated: skipDep.checked, skipEncrypted: skipEnc.checked, phase2: tr?.proto === "p25t", skipPhase2: !PHASE2_RX && tr?.proto === "p25t" });
 			if (parsed.kind === "tg") tgNone.hidden = trunks.length > 0;
 			showTgCh();
 			preview.textContent = t(parsed.kind === "tg" ? "editor.rr.found_tg" : "editor.rr.found",

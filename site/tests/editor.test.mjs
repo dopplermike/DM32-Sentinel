@@ -148,7 +148,21 @@ test("a TX frequency typed in the air or broadcast band is refused and the chann
 test("the channel table shows the mode the radio uses in a receive-only band", () => {
 	const mode = columns("channels", empty(), t).find((c) => c.key === "mode");
 	assert.deepEqual([[118100000, "fm"], [98500000, "fm"], [146520000, "fm"], [118100000, "dmr"]].map(([rxHz, m]) => mode.format(m, { rxHz, mode: m })),
-		["editor.mode.air", "editor.mode.bcast", "FM", "DMR"]);
+		["editor.mode.air", "editor.mode.bcast", "FM", "editor.dmr.tier1"]);
+});
+
+test("DMR conventional channels show their tier: Tier I direct on one frequency or Force Direct Mode, Tier II repeater on a split", () => {
+	const mode = columns("channels", empty(), t).find((c) => c.key === "mode");
+	const ch = (rxHz, txHz, dmo = false) => ({ mode: "dmr", rxHz, txHz, dmo });
+	assert.deepEqual([ch(446100000, 446100000), ch(446100000, 446300000), ch(446100000, 446300000, true), ch(446100000, 0)].map((c) => mode.format(mode.get(c), c)),
+		["editor.dmr.tier1", "editor.dmr.tier2", "editor.dmr.tier1", "editor.dmr.tier1"]);
+	// the channel form has the same tier line, from the frequencies and Force Direct Mode in the form
+	const note = field("dmrTierNote");
+	const show = (rx, tx, dmo) => note.text((k) => (k === "rxHz" ? rx : k === "txHz" ? tx : ""), { mode: "dmr", kind: 0, rxHz: 446100000, txHz: 446100000, dmo });
+	assert.equal(show("446.1", "446.1", false), "editor.dmr.tier1: editor.dmr.tier1_help");
+	assert.equal(show("446.1", "446.3", false), "editor.dmr.tier2: editor.dmr.tier2_help");
+	assert.equal(show("446.1", "446.3", true), "editor.dmr.tier1: editor.dmr.tier1_help");
+	assert.equal(note.text(() => "446.1", { mode: "fm", kind: 0 }), "");
 });
 
 test("Tier III channels expose the talk target and RX group list in the grid and form", () => {

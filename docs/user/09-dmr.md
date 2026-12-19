@@ -17,6 +17,8 @@ The [Radio reference](23-radios.md) says which radios have DMR verified. DMR voi
 | Digital monitor | Play every call on this frequency: any talkgroup, timeslot or color code (promiscuous mode) |
 | Timeslot (TS) | One of the two time slots of a DMR channel |
 | Color code (CC) | A number from 0 to 15 that a DMR channel uses, like a tone on FM |
+| DMR Tier I (direct) | A conventional DMR channel on one frequency: RX and TX are the same, or Force Direct Mode is on |
+| DMR Tier II (repeater) | A conventional DMR channel with a separate TX frequency: the radio transmits through a repeater |
 
 ## Ending a call
 
@@ -36,6 +38,9 @@ The radio plays a private call addressed to your DMR ID. It shows every other ca
 played" and treats the channel as busy while it lasts.
 
 Transmitting keeps the channel's color code even while listening on any color code.
+
+The CPS names the two conventional DMR tiers: **DMR Tier I (direct)** on one frequency and **DMR Tier II (repeater)** on a
+split frequency. They use the same DMR engine; the tier name follows the channel's frequencies and Force Direct Mode.
 
 Unless digital monitor is on, a repeater channel hears only its own timeslot. A call the radio joins partway
 through shows that call's caller and talkgroup, never those of a call on the other timeslot or of an earlier call.

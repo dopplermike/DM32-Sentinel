@@ -68,7 +68,7 @@ You want your local FM repeater and a DMR repeater with two talkgroups, in one z
 
 1. **Mode/Channel**: add a system "Ham FM", protocol **Analog**. Add a channel to it for the FM repeater
    ([FM page](03-fm.md)).
-2. Add a system "Club DMR", protocol **DMR Conventional**. Add one channel per talkgroup ([DMR page](04-dmr.md)).
+2. Add a system "Club DMR", protocol **DMR Tier I (direct) / Tier II (repeater)**. Add one channel per talkgroup ([DMR page](04-dmr.md)).
 3. **Zone**: add a zone "Home". Add the three channels.
 4. Check **Problems**. It should be empty.
 5. **Write**.

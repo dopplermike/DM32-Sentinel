@@ -29,6 +29,7 @@
 #include "dmr/call/dmr_call.h"
 #include "dmr/call/dmr_lc.h"	// the Full LC of a voice grant (Capacity Plus)
 #include "dmr/trunk/cp_plug.h"	// a Capacity Plus system record (dmr-capacity-plus.md)
+#include "dmr/trunk/cn_plug.h"	// a Connect Plus system record (dmr-connect-plus.md)
 #include "dmr/ambe/ambeVoice.h"
 #include "codeplug/dmr_iddb.h"
 #endif
@@ -272,6 +273,9 @@ static radio_t3_setup_t t3s;	// the system, copied from the staged one at RADIO_
 // runs beside the Tier III engine
 static cp_ms_t cpm;
 static cp_plug_t cpp;
+static cn_ms_t cnm;
+static cn_cfg_t cnc;
+static cn_plug_t cnp;
 radio_t3_view_t radio_t3v;	// the whole trunking view (view.t3 is its brief: radio_sm_t3_brief); in RAM, not the
 				// CPU-only RAM radio_sm_t may be in
 #endif
@@ -1038,7 +1042,7 @@ static bool parked(const channel_t *ch)
 	if (!codeplug_kind_built(ch->kind)) {
 		return true;
 	}
-	if (ch->kind == CODEPLUG_KIND_DMR_AES)
+	if (ch->kind == CODEPLUG_KIND_DMR_AES || ch->kind == CODEPLUG_KIND_DMR_CP || ch->kind == CODEPLUG_KIND_DMR_CN)
 		return ch->mode != RADIO_MODE_DMR;
 	return ch->kind != CODEPLUG_KIND_DMR_TRUNK && ch->mode != RADIO_MODE_P25 && ch->mode != RADIO_MODE_NXDN;
 }
@@ -1655,6 +1659,8 @@ static bool t3_channel(radio_sm_t *sm, uint16_t number, const channel_t *ch);
 static void t3_off(radio_sm_t *sm);
 static void cp_off(radio_sm_t *sm);
 static bool cp_channel(radio_sm_t *sm, const channel_t *ch);
+static void cn_off(radio_sm_t *sm);
+static bool cn_channel(radio_sm_t *sm, const channel_t *ch);
 #endif
 
 // A channel's own settings into the view, temporary changes dropped (P7)
@@ -1948,7 +1954,13 @@ static void vfo_step(radio_sm_t *sm, int dir, uint32_t now_ms)
 static bool channel_locked(const channel_t *ch)
 {
 #if CONFIG_DMR_TRUNK
-	if (ch->kind != CODEPLUG_KIND_DMR_TRUNK && ch->kind != CODEPLUG_KIND_DMR_CP) {
+	if (ch->kind == CODEPLUG_KIND_DMR_CP) {
+		return !radio_cp_usable(ch->system);
+	}
+	if (ch->kind == CODEPLUG_KIND_DMR_CN) {
+		return !radio_cn_usable(ch->system);
+	}
+	if (ch->kind != CODEPLUG_KIND_DMR_TRUNK) {
 		return false;
 	}
 	if (radio_t3_usable(ch->system)) {
@@ -2533,6 +2545,45 @@ static void dmr_configure(radio_sm_t *sm)
 	if (board_modem_voice())
 		cfg.tx_ahead = MODEM_VOICE_TX_AHEAD;
 #if CONFIG_DMR_TRUNK
+	// A Connect Plus site: receive-only beta follower; the stack hears both slots and only the call's bursts
+	if (sm->cn_on) {
+		bool any_cc = false;
+		if (cnm.site_i < cnc.nsites && cnm.site_i < CN_SITES_MAX)
+			any_cc = cnc.site[cnm.site_i].cc == CN_CC_ANY;
+		cfg.rmo = true;
+		cfg.sfr_user = false;
+		cfg.both_slots = true;
+		cfg.cp_lc = true;
+		cfg.ts = 1;
+		cfg.listen.any_cc = any_cc;
+		cfg.listen.both_ts = true;
+		cfg.listen.hear_all = true;
+		cfg.listen.ts_auto = false;
+		cfg.listen.groups = NULL;
+		cfg.listen.group_count = 0;
+		cfg.reply_window_s = cfg.reply_window_private_s = 0;
+	}
+	// A Capacity Plus site: the follower chose the repeater and slot, the stack hears both slots and only the
+	// bursts the tap lets through (the followed call's), and never keys (PTT is refused in t3_ptt_down)
+	if (sm->cp_on) {
+		bool any_cc = (cpp.opts & CP_OPT_ANY_CC) != 0;
+		for (uint8_t i = 0; i < cpp.nrep && !any_cc; i++) {
+			any_cc = cpp.rep[i].cc == CP_CC_ANY;
+		}
+		cfg.own_id = cpp.own_id != 0 ? cpp.own_id : cfg.own_id;
+		cfg.rmo = true;
+		cfg.sfr_user = false;
+		cfg.both_slots = true;
+		cfg.cp_lc = true;
+		cfg.ts = 1;		// stable through rest/call moves: both_ts hears the call's own slot
+		cfg.listen.any_cc = any_cc;
+		cfg.listen.both_ts = true;
+		cfg.listen.hear_all = true;
+		cfg.listen.ts_auto = false;
+		cfg.listen.groups = NULL;
+		cfg.listen.group_count = 0;
+		cfg.reply_window_s = cfg.reply_window_private_s = 0;
+	}
 	// A trunked system: both slots on the control channel; on a payload channel the engine chose the call, so it
 	// plays whatever its talkgroup, and PTT talks to it
 	if (sm->t3_on) {
@@ -4734,6 +4785,8 @@ void radio_sm_t3_brief(radio_sm_t *sm)
 // RADIO_T3_START: the debug link's staged system, on whatever channel the radio is on
 static void t3_start(radio_sm_t *sm, uint32_t now_ms)
 {
+	cp_off(sm);		// one engine only: the debug link's Tier III system never starts beside Capacity Plus
+	cn_off(sm);
 	t3_off(sm);
 	t3s = *radio_t3_staged();
 	radio_t3_fix(&t3s);
@@ -4789,15 +4842,41 @@ static bool t3_channel(radio_sm_t *sm, uint16_t number, const channel_t *ch)
 {
 	if (sm->safe_start) {
 		cp_off(sm);		// a crash that repeated: no trunk engine starts, the channel tunes as it is
+		cn_off(sm);
 		t3_off(sm);
 		return false;
 	}
-	// A Capacity Plus system channel: its own follower engine, not the Tier III one
-	if (number != 0 && ch->kind == CODEPLUG_KIND_DMR_TRUNK && ch->system < CODEPLUG_SYSTEM_NONE &&
-	    cp_plug_load(ch->system, &cpp)) {
+	// A Connect Plus system channel (kind 7): its own receive-only control-channel follower (beta)
+	if (number != 0 && ch->kind == CODEPLUG_KIND_DMR_CN && ch->system < CODEPLUG_SYSTEM_NONE &&
+	    cn_plug_load(ch->system, &cnp)) {
+		return cn_channel(sm, ch);
+	}
+	cn_off(sm);
+	// A Capacity Plus system channel (kind 5): its own follower engine, not the Tier III one
+	if (number != 0 && (ch->kind == CODEPLUG_KIND_DMR_TRUNK || ch->kind == CODEPLUG_KIND_DMR_CP) &&
+	    ch->system < CODEPLUG_SYSTEM_NONE && cp_plug_load(ch->system, &cpp)) {
 		return cp_channel(sm, ch);
 	}
 	cp_off(sm);
+	if (number != 0 && ch->kind == CODEPLUG_KIND_DMR_CN) {
+		t3_off(sm);
+		radio_t3v.sys = (uint8_t)(ch->system < CODEPLUG_SYSTEM_NONE ? ch->system + 1u : CODEPLUG_SYSTEM_NONE);
+		radio_t3v.unavail = true;
+		sm->t3_tagged = true;
+		sm->t3_kv = codeplug_kv_serial();
+		sm->t3_fb_number = 0;
+		return false;
+	}
+	if (number != 0 && ch->kind == CODEPLUG_KIND_DMR_CP) {
+		// A kind 5 channel with no usable record: silent and cannot key, retried when the codeplug changes
+		t3_off(sm);
+		radio_t3v.sys = (uint8_t)(ch->system < CODEPLUG_SYSTEM_NONE ? ch->system + 1u : CODEPLUG_SYSTEM_NONE);
+		radio_t3v.unavail = true;
+		sm->t3_tagged = true;
+		sm->t3_kv = codeplug_kv_serial();
+		sm->t3_fb_number = 0;
+		return false;
+	}
 	if (number == 0 || ch->kind != CODEPLUG_KIND_DMR_TRUNK) {
 		t3_off(sm);
 		return false;
@@ -5023,8 +5102,8 @@ static uint8_t t3_why_now(uint32_t now_ms, uint8_t result)
 // PTT on a trunked system. True: handled here (a request on the control channel; PTT stays held while it runs)
 static bool t3_ptt_down(radio_sm_t *sm, uint32_t now_ms)
 {
-	if (sm->cp_on) {
-		t3_deny(sm, RADIO_TRUNK_WHY_OFF);	// a Capacity Plus follower never keys on the site
+	if (sm->cp_on || sm->cn_on) {
+		t3_deny(sm, RADIO_TRUNK_WHY_OFF);	// a Capacity Plus or Connect Plus follower never keys
 		return true;
 	}
 	if (!sm->t3_on) {
@@ -5136,8 +5215,25 @@ static void t3_emergency_tick(uint32_t now_ms)
 // retunes where it says. A Capacity Plus site has no control channel: the radio follows the rest channel and the calls
 // on it, and never transmits there ---
 
-// The burst tap: the same stream the Tier III engine sees, but every burst still goes on to the stack, so the voice of
-// the call being followed plays
+// The burst tap: the Capacity Plus engine sees every burst; the stack (dmr_call.c) sees only the followed call's
+// voice bursts on its slot and colour code. Hunting, rest-channel PDUs and every other slot are consumed here, so
+// they are never played as calls. The stack's cp_lc option reads the Motorola FLCO 4/7 FID 0x10 grant LC as a call
+static bool cp_tap_cc_ok(const dmr_burst_t *b)
+{
+	if ((cpp.opts & CP_OPT_ANY_CC) != 0) {
+		return true;
+	}
+	for (uint8_t i = 0; i < cpp.nrep; i++) {
+		if (cpp.rep[i].cc == CP_CC_ANY) {
+			return true;
+		}
+	}
+	if (!cpm.tuned || cpm.tuned > cpp.nrep) {
+		return true;
+	}
+	return cpp.rep[cpm.tuned - 1].cc == b->cc;
+}
+
 static bool cp_tap(const dmr_burst_t *b, uint32_t now_ms, void *ctx)
 {
 	radio_sm_t *sm = ctx;
@@ -5183,6 +5279,11 @@ static bool cp_tap(const dmr_burst_t *b, uint32_t now_ms, void *ctx)
 	default:
 		break;
 	}
+	bool voice = b->kind == DMR_BURST_VOICE || b->kind == DMR_BURST_VOICE_LC_HEADER ||
+		     b->kind == DMR_BURST_TERMINATOR_LC;
+	if (!voice || cpm.state != CP_STATE_CALL || slot != cpm.call.slot || !cp_tap_cc_ok(b)) {
+		return true;
+	}
 	return false;
 }
 
@@ -5199,7 +5300,7 @@ static void cp_retune(radio_sm_t *sm, const cp_act_t *a, uint32_t now_ms)
 	ch->tx_hz = r->tx_hz != 0 ? r->tx_hz : r->rx_hz;
 	ch->mode = RADIO_MODE_DMR;
 	ch->dmo = false;
-	ch->color_code = r->cc;
+	ch->color_code = r->cc == CP_CC_ANY ? 0 : r->cc;
 	ch->timeslot = a->slot == 2 ? 2 : 1;
 	sm->cp_slot = a->slot;
 	sm->temp_ts = 0;
@@ -5243,10 +5344,12 @@ static void cp_begin(radio_sm_t *sm, uint32_t now_ms)
 static bool cp_channel(radio_sm_t *sm, const channel_t *ch)
 {
 	if (sm->cp_on && sm->cp_sys == ch->system) {
+		radio_t3v.sys = (uint8_t)(ch->system + 1u);
 		return true;		// another channel of the system running: the same site
 	}
 	t3_off(sm);			// never beside the Tier III engine
 	sm->cp_sys = ch->system;
+	radio_t3v.sys = (uint8_t)(ch->system + 1u);
 	cp_begin(sm, sm->t3_now);
 	return false;
 }
@@ -5270,9 +5373,135 @@ static void cp_tick(radio_sm_t *sm, uint32_t now_ms)
 	}
 }
 
+// --- Connect Plus receive-only follower (beta, docs/spec/dmr-connect-plus.md) ---
+static bool cn_tap_cc_ok(const dmr_burst_t *b)
+{
+	if (cnm.call_site >= cnc.nsites || cnm.call_site >= CN_SITES_MAX)
+		return false;
+	uint8_t cc = cnc.site[cnm.call_site].cc;
+	return cc == CN_CC_ANY || cc == b->cc;
+}
+
+static bool cn_tap(const dmr_burst_t *b, uint32_t now_ms, void *ctx)
+{
+	radio_sm_t *sm = ctx;
+	if (!sm->cn_on)
+		return false;
+	uint8_t slot = (b->ts == 1 || b->ts == 2) ? (uint8_t)b->ts : sm->cn_slot;
+	if (slot == 0)
+		slot = 1;
+	switch (b->kind) {
+	case DMR_BURST_CSBK:
+		if (b->len >= 12)
+			cn_ms_csbk(&cnm, now_ms, slot, b->cc, b->payload);
+		return true;
+	case DMR_BURST_VOICE_LC_HEADER:
+		cn_ms_burst(&cnm, now_ms, slot, b->cc, false);
+		break;
+	case DMR_BURST_VOICE:
+		cn_ms_burst(&cnm, now_ms, slot, b->cc, false);
+		break;
+	case DMR_BURST_TERMINATOR_LC:
+		cn_ms_burst(&cnm, now_ms, slot, b->cc, true);
+		break;
+	default:
+		return true;
+	}
+	if (cnm.state != CN_STATE_CALL || slot != cnm.call.slot || !cn_tap_cc_ok(b))
+		return true;
+	return false;
+}
+
+static void cn_retune(radio_sm_t *sm, const cn_act_t *a, uint32_t now_ms)
+{
+	if (!a->hz)
+		return;
+	channel_t *ch = &sm->view.ch;
+	bool rf = ch->rx_hz != a->hz || sm->board_mode != RADIO_MODE_DMR || !sm->dmr_running;
+	ch->rx_hz = a->hz;
+	ch->tx_hz = a->hz;
+	ch->mode = RADIO_MODE_DMR;
+	ch->dmo = false;
+	uint8_t cc = 0;
+	if (a->site && a->site - 1 < cnc.nsites && a->site - 1 < CN_SITES_MAX) {
+		uint8_t w = cnc.site[a->site - 1].cc;
+		cc = w == CN_CC_ANY ? 0 : w;
+	}
+	ch->color_code = cc;
+	ch->timeslot = a->slot == 2 ? 2 : 1;
+	sm->cn_slot = a->slot;
+	sm->temp_ts = 0;
+	if (rf)
+		tune(sm, now_ms);
+	else
+		dmr_reconfigure(sm);
+	changed(sm);
+}
+
+static void cn_off(radio_sm_t *sm)
+{
+	if (!sm->cn_on)
+		return;
+	cn_ms_stop(&cnm);
+	sm->cn_on = false;
+	sm->cn_sys = CODEPLUG_SYSTEM_NONE;
+	dmr_call_set_rx_tap(NULL, NULL);
+	changed(sm);
+}
+
+static void cn_begin(radio_sm_t *sm, uint32_t now_ms)
+{
+	cn_off(sm);
+	cn_plug_cfg(&cnp, sm->own_id, hear_all_on(sm), sm->set.roam_rssi_dbm, &cnc);
+	cn_ms_start(&cnm, &cnc, now_ms);
+	sm->cn_on = true;
+	sm->cn_slot = 0;
+	sm->cp_slc_n = 0;
+	dmr_call_set_rx_tap(cn_tap, sm);
+	changed(sm);
+}
+
+static bool cn_channel(radio_sm_t *sm, const channel_t *ch)
+{
+	if (sm->cn_on && sm->cn_sys == ch->system) {
+		radio_t3v.sys = (uint8_t)(ch->system + 1u);
+		return true;
+	}
+	cp_off(sm);
+	t3_off(sm);
+	sm->cn_sys = ch->system;
+	radio_t3v.sys = (uint8_t)(ch->system + 1u);
+	radio_t3v.unavail = false;
+	cn_begin(sm, sm->t3_now);
+	return false;
+}
+
+static void cn_tick(radio_sm_t *sm, uint32_t now_ms)
+{
+	sm->t3_now = now_ms;
+	uint32_t slc, bad;
+	uint32_t n = dmr_call_short_lc(&slc, &bad);
+	if (n != sm->cp_slc_n) {
+		sm->cp_slc_n = n;
+		const uint8_t p[3] = { (uint8_t)((slc >> 16) & 0xFFu), (uint8_t)((slc >> 8) & 0xFFu), (uint8_t)(slc & 0xFFu) };
+		cn_ms_slc(&cnm, now_ms, (uint8_t)((slc >> 24) & 0x0Fu), p);
+	}
+	cn_ms_level(&cnm, sm->view.rssi_dbm);
+	// Encryption is learned from the voice LC/PI after tuning: mark the call and return to the control channel.
+	if (cnm.state == CN_STATE_CALL && !cnm.last_encrypted && dmr_call_view()->caller.encrypted)
+		(void)cn_ms_encrypted(&cnm, now_ms);
+	cn_act_t a = cn_ms_poll(&cnm, now_ms);
+	if (a.kind == CN_ACT_TUNE)
+		cn_retune(sm, &a, now_ms);
+}
+
 // Each radio tick while a system is selected: the slots since the last tick, then the engine's actions
 static void t3_tick(radio_sm_t *sm, uint32_t now_ms)
 {
+	if (sm->cn_on) {
+		cn_tick(sm, now_ms);	// the Connect Plus follower: no TSCC, no slots to pace, no transmissions
+		return;
+	}
 	if (sm->cp_on) {
 		cp_tick(sm, now_ms);	// the Capacity Plus follower: no TSCC, no slots to pace, no transmissions
 		return;

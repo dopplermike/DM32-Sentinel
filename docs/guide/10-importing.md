@@ -29,7 +29,15 @@ What comes in:
 | `CC 1` | A DMR channel |
 | `RAN 5` | An NXDN channel |
 | FM, FMN, DMR, P25, NXDN48, NXDN96 | The mode and bandwidth |
+| `DMR Tier I`, `DMR Tier 1`, `DMR Tier I (direct)`, `DMR Conventional Tier I` | A **DMR Tier I (direct)** channel: TX is on RX, Force Direct Mode is on |
+| `DMR Tier II`, `DMR Tier 2`, `DMR Tier II (repeater)`, `DMR Conventional Tier II` | A **DMR Tier II (repeater)** channel when the row has an Input frequency |
+| `DMR Conventional`, `MOTOTRBO` | A conventional DMR channel: a split Input makes Tier II (repeater), no Input makes Tier I (direct) |
 | AM, and modes this radio can't use | Skipped and counted |
+
+A DMR row with no Input frequency is simplex, so it becomes **DMR Tier I (direct)**. A DMR repeater row (Input different
+from Frequency, and no Tier I label) becomes **DMR Tier II (repeater)**. RadioReference's frequency tables have no Timeslot
+column, so the importer sets a repeater channel's Timeslot to **Auto**: the radio learns the slot from the first call it
+hears. Direct channels keep their fixed slot. The import does not change contacts, RX group lists or scan settings.
 
 **Transmit:** a channel can transmit only if RadioReference tags it **Ham** and both frequencies are in a ham band (not
 420-430 MHz). Everything else comes in **receive only**.
@@ -70,8 +78,16 @@ RadioReference's system page doesn't say the network's ID, the sites' color code
 system is set to **Learn the system from the air**: the radio takes the first site it hears and learns the channel
 numbers from it. That is what a scanner does; it stays listen only.
 
-RadioReference's DMR **Connect Plus** systems and Hytera **XPT** are a different control channel again, and are refused
-with the type named.
+A page whose type is **DMR Tier 3 Capacity Max** makes a **Capacity Max (beta)** system. It reuses the Tier III follower
+for standard control and grants, ignores Motorola FID 0x10 control messages, and is always listen only. A real
+on-air capture is still needed to prove Capacity Max registration and any vendor messages.
+
+RadioReference's DMR **Connect Plus** systems (beta, receive only) import as their own kind 7/type 7 system: multiple
+site cards become programmed sites, LCN/Ctrl rows become each site's LCN table, `T` talkgroups become 24-bit
+talkgroup channels and `T Enc` rows are skipped by default. The radio hunts the control channels, follows calls and
+skips encrypted calls (shown as encrypted), and never transmits. Field layouts follow public protocol notes and need a
+real capture to confirm. Hytera **XPT** is still refused as a trunked system; the CPS can bring its sites' frequencies
+in as plain DMR channels.
 
 ## A DMR Capacity Plus site
 
@@ -80,12 +96,15 @@ with the type named.
 
 It makes a **Capacity Plus** system, listen only: the site's frequencies become its repeaters, taken in pairs (the first
 frequency a repeater's receive side, the next its transmit side), and one receive-only channel per talkgroup. The radio
-finds the site's rest channel, moves with it and plays the calls of the talkgroups it was given. It never registers,
-affiliates or transmits, so the site does not know it is there.
+finds the site's rest channel, moves with it and plays the calls of the talkgroups it was given. On a Linked Capacity
+Plus page with several sites, the sites become an explicit site list in the system: the radio roams only to listed
+neighbour sites named by the site's neighbour report. It never registers, affiliates or transmits, so the site does
+not know it is there.
 
 RadioReference's site table doesn't say the repeaters' color codes, so the system accepts any of them. Capacity Plus
 talkgroups are 8 bits wide: a talkgroup numbered above 255 can't be followed, and the **Problems** tab says so instead
-of keeping the wrong group.
+of keeping the wrong group. A zone holds at most 64 talk groups and 100 channels in all: a big category is split into
+more zones ("Name", "Name 2", ...), and the import says how many talk groups were split off.
 
 ## Talkgroups only
 
@@ -101,7 +120,7 @@ or paste it in the **EZ Importer**.
 | Column | What goes in it |
 |---|---|
 | Name | The channel name (16 characters) |
-| Mode | FM or DMR |
+| Mode | FM or DMR (DMR Tier I and Tier II are the same conventional DMR engine) |
 | RX Frequency, TX Frequency | In MHz. TX the same as RX for simplex |
 | Color Code, Timeslot | DMR |
 | Talkgroup | The DMR talkgroup number. The contact is made if you don't have it |

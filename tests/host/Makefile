@@ -243,6 +243,23 @@ run-cp: cpTest cpPlugTest
 	./cpPlugTest
 .PHONY: run-cp
 
+# The Connect Plus receive-only follower (core/dmr/trunk/cn_ms.c, docs/spec/dmr-connect-plus.md)
+TESTS   += cnTest
+cnTest: cnTest.c $(CORE)/dmr/trunk/cn_ms.c $(CORE)/dmr/trunk/cn_ms.h
+	$(CC) $(CFLAGS) -Wshadow -o $@ cnTest.c $(CORE)/dmr/trunk/cn_ms.c
+
+TESTS   += cnPlugTest
+CNPLUG  = $(CPTAG) $(CORE)/codeplug/codeplug_records.c $(CORE)/codeplug/codeplug_tag.c \
+           $(CORE)/codeplug/codeplug_talk.c $(CORE)/dmr/trunk/cn_plug.c
+cnPlugTest: cnPlugTest.c $(CNPLUG) $(wildcard $(CORE)/codeplug/*.h $(CORE)/dmr/trunk/*.h)
+	$(CC) $(CFLAGS) -I$(ROOT)/hal -I. -Wshadow -DCONFIG_DMR_TRUNK=1 -o $@ cnPlugTest.c $(CNPLUG)
+
+run: run-cn
+run-cn: cnTest cnPlugTest
+	./cnTest
+	./cnPlugTest
+.PHONY: run-cn
+
 TESTS   += pagerTest
 pagerTest: pagerTest.c $(CORE)/radio/pager.c $(CORE)/radio/pager.h $(CORE)/radio/beep.h $(ROOT)/hal/hal_audio.h
 	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -o $@ pagerTest.c $(CORE)/radio/pager.c -lm
@@ -366,6 +383,7 @@ TESTS   += radioCoreTest inputTest switchFollowTest quadratureTest serialmicTest
 T3RADIO := $(CORE)/radio/radio_trunk.c $(CORE)/radio/radio_trunk_cp.c $(CORE)/codeplug/codeplug_tag.c $(CORE)/codeplug/codeplug_records.c \
            $(CORE)/dmr/trunk/t3_ms.c $(CORE)/dmr/trunk/t3_pdu.c $(CORE)/dmr/trunk/t3_sys.c \
            $(CORE)/dmr/trunk/cp_ms.c $(CORE)/dmr/trunk/cp_plug.c \
+           $(CORE)/dmr/trunk/cn_ms.c $(CORE)/dmr/trunk/cn_plug.c \
            $(CORE)/dmr/trunk/t3_plan.c sim/codeplug_copy_stub.c $(RXSEEN)
 # With the DMR call stack, the AMBE voice glue and the simulated modem behind board.dmr
 RFEAT   := $(CORE)/radio/scan.c $(CORE)/radio/beep.c $(CORE)/radio/spk_aux.c $(CORE)/radio/sigtone.c $(CORE)/radio/battery.c $(CORE)/radio/roam.c $(CORE)/radio/radio_am.c $(CORE)/radio/radio_bcast.c \
@@ -2138,7 +2156,7 @@ run-t3pdu: t3PduTest
 TESTS   += t3MsTest
 # Tier III systems from the codeplug (core/radio/radio_trunk_cp.c) and DL_CMD_CPKV, on a simulated flash
 T3CP    := t3CodeplugTest.c $(CORE)/radio/radio_trunk.c $(CORE)/radio/radio_trunk_cp.c $(CORE)/codeplug/codeplug_records.c \
-	   $(CORE)/debuglink/debuglink_cpkv.c $(CPEDIT)
+	   $(CORE)/dmr/trunk/cp_plug.c $(CORE)/dmr/trunk/cn_plug.c $(CORE)/debuglink/debuglink_cpkv.c $(CPEDIT)
 TESTS   += t3CodeplugTest
 
 t3CodeplugTest: $(T3CP) $(wildcard $(CORE)/codeplug/*.h $(CORE)/radio/radio_trunk.h $(CORE)/debuglink/*.h sim/sim_flash.h)

@@ -21,7 +21,7 @@ export const siteMax = (model) => 2 ** (12 - NET_BITS[model & 3]) - 1;
 export const OPTS = {
 	allCalls: 0x0002, emergencyAny: 0x0004, followAll: 0x0008, learnSystem: 0x0010, privateCalls: 0x0020,
 	registerTalkgroups: 0x0040, acceptAls: 0x0080, acceptKill: 0x0100, noRoaming: 0x0200, acceptStun: 0x0400,
-	ipGateway: 0x1000,
+	ipGateway: 0x1000, capacityMax: 0x2000,
 };
 const OPT_MASK = Object.values(OPTS).reduce((a, b) => a | b, 0);
 
@@ -45,6 +45,10 @@ function decodeBlock(v) {
 	for (let i = 0; i < Math.min(u8(v, 22), T3_SITES); i++) s.sites.push(u16(v, 23 + 2 * i));
 	return s;
 }
+
+// A Capacity Max system (beta, docs/spec/dmr-trunking.md 1.1): standard Tier III control and grants, listen only
+// until standard Tier III registration on Capacity Max is proven on air
+const capmaxNote = (f) => (f?.capacityMax ? { key: "editor.t3.capmax_no_tx" } : null);
 
 function encodeBlock(s, prev) {
 	const v = grow(prev, T3_BLOCK);
@@ -85,10 +89,10 @@ export const validKey = (k) => /^[0-9A-Fa-f]{32}$/.test(String(k ?? "").replace(
 
 const range = (lo, hi) => ({ type: "int", min: lo, max: hi });
 // Each option's section in the system form, and its help (editor.t3.opt.<key>_help) where it has one
-const OPT_SECTION = { learnSystem: "identity", allCalls: "calls", emergencyAny: "calls", followAll: "calls", privateCalls: "calls",
+const OPT_SECTION = { learnSystem: "identity", capacityMax: "identity", allCalls: "calls", emergencyAny: "calls", followAll: "calls", privateCalls: "calls",
 	registerTalkgroups: "radio", ipGateway: "radio", acceptAls: "commands", acceptKill: "commands", acceptStun: "commands",
 	noRoaming: "roaming" };
-const OPT_HELP = new Set(["learnSystem", "allCalls", "followAll", "registerTalkgroups", "ipGateway", "acceptAls", "acceptKill",
+const OPT_HELP = new Set(["learnSystem", "capacityMax", "allCalls", "followAll", "registerTalkgroups", "ipGateway", "acceptAls", "acceptKill",
 	"acceptStun", "noRoaming"]);
 const optionFields = (section) => Object.keys(OPTS).filter((k) => OPT_SECTION[k] === section).map((k) =>
 	({ key: k, label: `editor.t3.opt.${k}`, type: "bool", section, help: OPT_HELP.has(k) ? `editor.t3.opt.${k}_help` : undefined }));
@@ -114,7 +118,10 @@ export const t3System = {
 	encode: encodeBlock,
 	// the header's flag bit 0: the system authenticates
 	needsKeyField: "authenticates",
-	identity: (s) => `${["tiny", "small", "large", "huge"][s.model]} · NET ${s.net} · ${s.category.toUpperCase()}`,
+	identity: (s) => `${["tiny", "small", "large", "huge"][s.model]} · NET ${s.net} · ${s.category.toUpperCase()}${s.capacityMax ? " · Capacity Max (beta)" : ""}`,
+	// Capacity Max is receive only: standard Tier III registration on it is not proven on air
+	noTx: (f) => f.capacityMax === true,
+	noTxNote: capmaxNote,
 	// The system form's sections, in order (the editor adds its own fields to identity, radio, fallback and sharing)
 	sections: [
 		{ id: "identity", intro: "editor.t3.intro.identity" },

@@ -162,6 +162,9 @@ typedef struct {
 	// Receive both slots through a repeater (rmo): a trunked control channel (CONFIG_DMR_TRUNK). The stack still
 	// takes calls on ts only; the other slot reaches the RX tap (dmr_call_set_rx_tap)
 	bool both_slots;
+	// Capacity Plus grant LC: FLCO 4 (group) or 7 (private) with FID 0x10 is a voice grant whose 8-bit group / 24-bit
+	// target and 16-bit source are read (dmr-capacity-plus.md 7)
+	bool cp_lc;
 } dmr_call_config_t;
 
 // Caller info for the UI

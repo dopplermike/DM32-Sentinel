@@ -53,7 +53,7 @@ const char *t3_reg_name(t3_reg_t r)
 // is one the radio can only listen to
 static bool may_send(const t3_ms_t *ms)
 {
-	return CONFIG_DMR_TRUNK_TX && !(ms->cfg->opts & T3_OPT_LISTEN_ONLY) && !ms->unverified;
+	return CONFIG_DMR_TRUNK_TX && !(ms->cfg->opts & (T3_OPT_LISTEN_ONLY | T3_OPT_CAPMAX)) && !ms->unverified;
 }
 
 static uint32_t my_id(const t3_ms_t *ms)

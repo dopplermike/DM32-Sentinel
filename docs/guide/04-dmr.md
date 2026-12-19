@@ -19,6 +19,15 @@ DMR is where most people get stuck, because every brand handles **who you hear**
 | **RX group list** | Extra talkgroups this channel listens to. **Group ID scan** (on the channel) hears every group instead |
 | **DMR ID** | Your radio's ID number from RadioID.net. Set it on the Radio tab |
 
+## Tier I (direct) and Tier II (repeater)
+
+The CPS uses the same conventional DMR engine for both, and shows which one a channel is:
+
+- **DMR Tier I (direct)**: RX and TX are the same frequency (simplex), or **Force Direct Mode** is on. Radios talk to each other with no repeater.
+- **DMR Tier II (repeater)**: RX and TX are different frequencies and **Force Direct Mode** is off. The radio transmits to a repeater.
+
+The Codeplug Editor shows the tier in the channel dialog, the channel table and the system channel list. In **Mode/Channel** the system protocol is **DMR Tier I (direct) / Tier II (repeater)**. Changing the frequencies or **Force Direct Mode** changes the tier name at once; the codeplug stores the same DMR channel fields as before.
+
 ## Who you hear
 
 This is the most important part of this page.
@@ -56,7 +65,7 @@ Home shows where PTT will go after **PTT→**.
 Your club repeater is 443.450 MHz, +5 MHz, color code 1. Statewide is TG 3100 on slot 1. Local is TG 9 on slot 2.
 
 1. **Contacts**: add `Statewide`, group, ID `3100`, mode DMR. Add `Local`, group, ID `9`, mode DMR.
-2. **Mode/Channel**: system "Club DMR", protocol **DMR Conventional**.
+2. **Mode/Channel**: system "Club DMR", protocol **DMR Tier I (direct) / Tier II (repeater)**.
 3. Add channel `CLUB 3100`: RX `443.450`, TX `448.450`, CC `1`, TS `1`, TX contact `Statewide`.
 4. Add channel `CLUB LOCAL`: same frequencies, CC `1`, TS `2`, TX contact `Local`.
 5. Put both in a zone and write.
@@ -100,7 +109,7 @@ Editor (Channels).
 - Read the radio back: the Timeslot column shows what it learned, such as **Auto (TS2)**. Export Channels to CSV to
   keep the list.
 - Pick 1 or 2 to fix the slot again.
-- The EZ Importer sets Auto on the DMR repeater channels of a spreadsheet that has no timeslot column.
+- The EZ Importer sets Auto on the DMR repeater channels of a RadioReference table or spreadsheet that has no timeslot column. Direct DMR Tier I channels keep their fixed slot.
 
 Digital monitor calls don't teach it anything. It learns from a repeater; in direct mode the radio can't tell the slot.
 
@@ -120,17 +129,24 @@ Digital monitor calls don't teach it anything. It learns from a repeater; in dir
 
 RadioWorks can follow two kinds of trunked system, and both are made in **Mode/Channel**:
 
-* **ETSI Tier III** systems, as protocol **DMR Trunked (Tier III)**.
+* **ETSI Tier III** systems, as protocol **DMR Trunked (Tier III)**. Motorola **Capacity Max** is included as a
+  **beta** system: it uses the Tier III follower, listens only, and ignores Motorola's own FID 0x10 control messages
+  until a real capture proves them.
 * **Capacity Plus** and **Linked Capacity Plus** sites, as a system of their own kind. Paste a RadioReference page for
 the site into **Imports** and it becomes that system, with the site's repeaters and its talkgroups.
 
 A Capacity Plus site is **listened** to, not used: the radio finds the site's rest channel, moves with it, plays the
 calls of the talkgroups you gave it, and never registers, affiliates or transmits, so the site does not know the radio
-is there. Capacity Plus talkgroups are 8 bits wide, so an address above 255 cannot be followed; the CPS says so on
-the **Problems** tab rather than quietly keeping the wrong group.
+is there. On a Linked Capacity Plus system with an explicit site list, the radio moves to a listed neighbour site when
+its rest channel is lost or weak and the neighbour report names one. Capacity Plus talkgroups are 8 bits wide, so an
+address above 255 cannot be followed; the CPS says so on the **Problems** tab rather than quietly keeping the wrong
+group.
 
-Connect Plus, Linked Capacity Plus's roaming between sites, and Hytera XPT are not followed. One-step import for DMR
-Tier III systems is the next goal on [Ko-fi](https://ko-fi.com/w2wfp).
+Connect Plus has its own receive-only beta mode: paste its RadioReference page (multiple site cards, LCN/Ctrl rows,
+`T` and `T Enc` talkgroups) and the radio hunts its control channels, follows calls and skips encrypted ones (shown as
+encrypted). It never transmits. Field layouts need a real capture to confirm. Hytera XPT is not followed. One-step
+import for DMR Tier III systems is the next goal on
+[Ko-fi](https://ko-fi.com/w2wfp).
 
 ## FRS and GMRS are FM only
 

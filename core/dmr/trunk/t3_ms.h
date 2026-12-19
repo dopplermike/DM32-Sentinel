@@ -64,6 +64,9 @@
 // same block failed recently (fec/rx_seen.h), so a system whose PDUs all fail the standard check can be listened to. While the
 // last PDU taken failed it the radio is listen-only (may_send): it never answers or asks on the strength of one
 #define T3_OPT_ACCEPT_BAD_CRC	0x0800
+// A Capacity Max system marker (docs/spec/dmr-trunking.md 1.1): follow standard Tier III control and grants, never
+// transmit (standard Tier III registration on Capacity Max is not proven on air), and ignore manufacturer FID CSBKs
+#define T3_OPT_CAPMAX		0x2000
 
 // Timers and limits (TS 102 361-4 Annex A ranges in the comments). Fixed, but for the few t3_cfg_t overrides
 // (T_Awake, T_ALS, T_ALS_E, the Vote Now sample)

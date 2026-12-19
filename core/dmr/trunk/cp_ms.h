@@ -29,6 +29,8 @@
 #define CP_ACT_MAX_BLOCKS	8	// CSBKs of one site status
 #define CP_ACT_OCTETS		7	// activity octets per site status block
 #define CP_NEIGHBORS		6
+#define CP_SITES_MAX		8	// explicit Linked Capacity Plus site list entries
+#define CP_SITE_NO_MAX		15	// site number in a neighbour report (4 bits, 0 = single site)
 #define CP_CC_ANY		0xFF	// colour code: accept any
 
 // Slot and opcode values of the air interface
@@ -46,6 +48,7 @@
 #define CP_WHY_HUNT		1
 #define CP_WHY_REST		2
 #define CP_WHY_CALL		3
+#define CP_WHY_ROAM		4	// moved to a neighbour site from the explicit site list
 
 // States
 #define CP_STATE_HUNT		0
@@ -74,6 +77,14 @@ typedef struct {
 	uint8_t cc;
 } cp_rep_t;
 
+// One explicit site of a Linked Capacity Plus system: its 4-bit site number and its contiguous slice of the one
+// repeater pool (first is 1-based, nrep is 1..8, first + nrep - 1 <= the pool's repeater count)
+typedef struct {
+	uint8_t site;
+	uint8_t first;
+	uint8_t nrep;
+} cp_site_t;
+
 // A followed call: the logical slot, its repeater and timeslot, the caller and the address called
 typedef struct {
 	uint8_t lsn;
@@ -98,6 +109,8 @@ typedef struct {
 typedef struct {
 	cp_rep_t rep[CP_REP_MAX];
 	uint8_t nrep;
+	cp_site_t site[CP_SITES_MAX];	// explicit sites; none means the whole pool is one site
+	uint8_t nsites;
 	uint8_t tg[CP_TG_MAX];	// 8-bit group addresses to follow; none listed means all
 	uint8_t ntg;
 	uint32_t own_id;	// the radio's 16-bit ID, for private calls
@@ -120,8 +133,9 @@ typedef struct {
 typedef struct {
 	cp_cfg_t cfg;
 	uint8_t state;
-	uint8_t rest_lsn;	// the rest channel the site names
+	uint8_t rest_lsn;	// the rest channel the site names (site-local LSN)
 	uint8_t site;		// Linked Capacity Plus site number
+	uint8_t site_i;		// active entry of cfg.site, 0xFF when the pool is one site
 	bool has_rest;
 	bool has_site;
 	uint8_t hunt;		// repeater being sampled while hunting, 0 = none yet
@@ -151,7 +165,9 @@ typedef struct {
 	int16_t dbm;
 	uint32_t pdus;
 	uint32_t grants;
-	uint32_t unmapped;
+	uint32_t unmapped;	// LSN/repeater not in the active site's pool
+	uint32_t offlist;	// neighbour or announcement for a site not in the explicit list
+	uint32_t roams;		// moves to a neighbour site
 } cp_ms_t;
 
 // --- the field decoders, for the engine and for tests

@@ -3,8 +3,9 @@
 // W2WFP (docs/spec/w2wfp.md 7): the KPG-style screens of the Codeplug Editor.
 //   System/Personality: the System List; the selected system's General (name, protocol, shared TOT and squelch) and
 //     its Personality List. A personality is a channel record of the system; Edit opens the channel dialog. A trunked
-//     system (P25, DMR Tier III) adds Trunking (control channels, listen only, the full settings in the Systems tab's
-//     dialog) and lists talkgroups: each a personality of the trunked kind calling one group contact, or every call.
+//     system (P25, DMR Tier III, Capacity Plus) adds Trunking (control channels or repeater pool, listen only, the full
+//     settings in the Systems tab's dialog) and lists talkgroups: each a personality of the trunked kind calling one
+//     group contact, or every call.
 //   Zone/Channel: the Zone List, the selected zone's Channel List, and for the selected entry Personality Assignment
 //     (System, Personality), Personality Information (read only) and Channel Information (Channel Name, Scan Add).
 //     An entry that differs from its personality (its own name or Scan Add) is a linked copy (codeplug/kpg.js).
@@ -15,21 +16,21 @@ import { newChannel, newContact, remove, numberAll, isTalkGroupChannel, zoneTalk
 import { setKind, newSystem, syncModes } from "../codeplug/channelmodes.js";
 import { typeRow } from "../codeplug/modes.js";
 import { LIMITS } from "../codeplug/records.js";
-import { PROTOS, TRUNK, LINKED, SYSTEMS_MAX, followPersonality, fits, protoFor } from "../codeplug/kpg.js";
+import { PROTOS, TRUNK, LINKED, SYSTEMS_MAX, followPersonality, fits, protoFor, dmrTierKey } from "../codeplug/kpg.js";
 import { systemDialog } from "./modesview.js";
 import { powerOptions } from "./views.js";
 import { openRrImport } from "./rrpart.js";
 
-const KIND = { nxdn: 4, p25: 2, p25t: 3, dmrt: 1 };
-const LETTER = { fm: "A", dmr: "D", nxdn: "N", p25: "P", p25t: "PT", dmrt: "DT", mixed: "M" };
-const SHORT = { fm: "FM", dmr: "DMR", nxdn: "NXDN", p25: "P25", p25t: "P25 TRK", dmrt: "DMR TRK", mixed: "MIXED" };
+const KIND = { nxdn: 4, p25: 2, p25t: 3, dmrt: 1, capplus: 5, cnplus: 7 };
+const LETTER = { fm: "A", dmr: "D", nxdn: "N", p25: "P", p25t: "PT", dmrt: "DT", capplus: "CP", cnplus: "CN", mixed: "M" };
+const SHORT = { fm: "FM", dmr: "DMR", nxdn: "NXDN", p25: "P25", p25t: "P25 TRK", dmrt: "DMR TRK", capplus: "CP", cnplus: "CON+", mixed: "MIXED" };
 // The highest talkgroup a trunked protocol calls
-const TG_MAX = { p25t: 0xFFFF, dmrt: 0xFFFFFF };
+const TG_MAX = { p25t: 0xFFFF, dmrt: 0xFFFFFF, capplus: 255, cnplus: 0xFFFFFF };
 const sel = { sys: 0, per: null, zone: 0, entry: 0 };
 
 const personalities = (m, i) => m.channels.filter((c) => c.w2sys === i && !c.w2link);
 const mhz = (hz) => (hz ? (hz / 1e6).toFixed(6) : "");
-const protoOf = (c) => (c.kind === 4 ? "nxdn" : c.kind === 2 ? "p25" : c.kind === 3 ? "p25t" : c.kind === 1 ? "dmrt" : c.mode);
+const protoOf = (c) => (c.kind === 4 ? "nxdn" : c.kind === 2 ? "p25" : c.kind === 3 ? "p25t" : c.kind === 1 ? "dmrt" : c.kind === 5 ? "capplus" : c.kind === 7 ? "cnplus" : c.mode);
 // Transmit allowed: a channel of a kind keeps it in its tag (its record is the receive-only stand-in)
 const txOk = (c) => (c.kind ? !!c.tagTx : !c.rxOnly);
 const powerText = (t, c) => powerOptions(t, c.power).find(([n]) => n === c.power)?.[1] ?? String(c.power);
@@ -293,7 +294,7 @@ export function personalityTab(ctx) {
 	}
 	// Simple mode's talkgroup / group ID line for every channel of the system at once (each channel keeps the setting)
 	let showTg = null;
-	if (["dmr", "nxdn", "p25", "p25t", "dmrt", "mixed"].includes(s.proto)) {
+	if (["dmr", "nxdn", "p25", "p25t", "dmrt", "capplus", "cnplus", "mixed"].includes(s.proto)) {
 		const mine = personalities(m, sel.sys);
 		showTg = h("input", { type: "checkbox", id: "w2-showtg" });
 		showTg.checked = mine.length ? mine.some((c) => !c.hideTg) : s.proto !== "nxdn";
@@ -310,6 +311,7 @@ export function personalityTab(ctx) {
 			frameSel ? row(t("editor.nxdn.frame_type"), frameSel) : null,
 			showTg ? h("div", { class: "form-row" }, h("label", { for: "w2-showtg" }, showTg, " ", t(s.proto === "nxdn" ? "editor.w2k.show_gid" : "editor.w2k.show_tg"))) : null),
 		nxIdIn ? h("p", { class: "small muted" }, t("editor.w2k.nxdn_id_help")) : null,
+		s.proto === "dmr" ? h("p", { class: "small muted" }, t("editor.w2k.dmr_tier_help")) : null,
 		h("p", { class: "small muted" }, t("editor.w2k.shared_help")));
 	const trunking = TRUNK[s.proto] ? trunkBox(ctx, s, edit) : null;
 
@@ -360,9 +362,10 @@ export function personalityTab(ctx) {
 		: [t("editor.w2k.no"), t("editor.w2k.personality_name"), t("editor.w2k.rx"), t("editor.w2k.tx"), t("editor.w2k.type")];
 	// a trunked system's analog channels: their frequency where a talk group shows its group
 	const isTg = (c) => trunked && c.kind === TRUNK[s.proto].kind;
+	const typeText = (c) => (protoOf(c) === "dmr" ? t(dmrTierKey(c)) : SHORT[protoOf(c)] ?? (protoOf(c) || "").toUpperCase());
 	const cells = (c, i) => trunked
 		? [String(i + 1), c.name, isTg(c) ? tgText(t, c) : mhz(c.rxHz), SHORT[protoOf(c)] ?? "?"]
-		: [String(i + 1), c.name, mhz(c.rxHz), txOk(c) ? mhz(c.txHz) : "—", (SHORT[protoOf(c)] ?? (protoOf(c) || "").toUpperCase()) + (fits(s, c) ? "" : "  ⚠")];
+		: [String(i + 1), c.name, mhz(c.rxHz), txOk(c) ? mhz(c.txHz) : "—", typeText(c) + (fits(s, c) ? "" : "  ⚠")];
 	const misfits = list.filter((c) => !fits(s, c));
 	const pers = h("div", { class: "w2-box" }, h("h4", {}, t(trunked ? "editor.w2k.tg_list" : "editor.w2k.personality_list"),
 		h("span", { class: "small muted" }, `  ${t("editor.w2k.total")} ${list.length}`)),
@@ -400,7 +403,14 @@ function trunkBox(ctx, s, edit) {
 	const rows = [];
 	const row = (label, el) => h("div", { class: "form-row" }, h("label", {}, label), el);
 	if (mod?.identity) rows.push(row(t("editor.w2k.trunk_identity"), h("input", { type: "text", value: mod.identity(tr.fields), disabled: true })));
-	if (s.proto === "p25t") {
+	if (s.proto === "capplus" || s.proto === "cnplus") {
+		// Capacity Plus has no control channel: the pool of repeaters is its whole site description.
+		// Connect Plus is beta and receive only: sites with LCN/Ctrl rows are its description.
+		if (s.proto === "cnplus") {
+			const ns = tr.fields?.sites?.length ?? 0;
+			rows.push(row(t("editor.cn.sites"), h("input", { type: "text", value: t("editor.w2k.trunk_cn_sites", { n: ns }), disabled: true })));
+		} else rows.push(row(t("editor.w2k.trunk_reps"), h("input", { type: "text", value: t("editor.w2k.trunk_rep_count", { n: tr.fields?.repeaters?.length ?? 0 }), disabled: true })));
+	} else if (s.proto === "p25t") {
 		// the control channels as one list of frequencies: the first site's, the rest as they are
 		const freqs = ctl.filter((e) => e.cls === 0).map((e) => (e.rxHz / 1e6).toFixed(5).replace(/0+$/, "").replace(/\.$/, "")).join(", ");
 		const ctlIn = h("input", { type: "text", value: freqs, placeholder: "851.01250, 851.26250" });
@@ -427,9 +437,11 @@ function trunkBox(ctx, s, edit) {
 	} else {
 		rows.push(row(t("editor.w2k.trunk_ctl"), h("input", { type: "text", value: t("editor.w2k.trunk_ctl_count", { n: ctl.length }), disabled: true })));
 	}
-	if (!ctl.length) rows.push(h("p", { class: "small w2-err" }, t("editor.w2k.trunk_no_ctl")));
+	if (!ctl.length && s.proto !== "capplus" && s.proto !== "cnplus") rows.push(h("p", { class: "small w2-err" }, t("editor.w2k.trunk_no_ctl")));
 	const listen = h("input", { type: "checkbox", id: "w2-listen" });
-	listen.checked = !tr.tx;
+	const restricted = !!mod?.noTx?.(tr.fields);
+	listen.checked = !tr.tx || restricted;
+	listen.disabled = restricted;
 	listen.addEventListener("change", () => edit(null, () => {
 		tr.tx = !listen.checked;
 		if (mod?.noRegField && listen.checked) tr.fields = { ...tr.fields, [mod.noRegField]: false };
@@ -654,7 +666,7 @@ export function zoneChannelTab(ctx) {
 			[t("editor.w2k.trunk_ctl"), tr.entries.filter((e) => e.control && e.rxHz).map((e) => mhz(e.rxHz)).join(", ") || "—"]] : []),
 		[t("editor.w2k.power"), powerText(t, p)],
 	] : [
-		[t("editor.w2k.protocol"), t("editor.w2k.proto_" + ((TRUNK[proto] || proto === "mixed" ? protoOf(p) : proto) || "fm"))],
+		[t("editor.w2k.protocol"), protoOf(p) === "dmr" ? t(dmrTierKey(p)) : t("editor.w2k.proto_" + ((TRUNK[proto] || proto === "mixed" ? protoOf(p) : proto) || "fm"))],
 		[t("editor.w2k.rx_mhz"), mhz(p.rxHz)], [t("editor.w2k.tx_mhz"), txOk(p) ? mhz(p.txHz) : t("editor.w2k.rx_only")],
 		[t("editor.w2k.spacing"), spacingText(p)],
 		...(p.kind === 4 && p.params ? [[t("editor.w2k.ran"), `${p.params.rxRan} / ${p.params.txRan}`]] : []),
