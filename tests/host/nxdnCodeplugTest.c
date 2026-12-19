@@ -350,6 +350,21 @@ static void test_traffic_keys(void)
 	CHECK(nxdn_system_key(2, NXDN_CIPHER_SCRAMBLE, 63) == 0x1234);
 	for (uint8_t id = 2; id <= 4; id++)
 		CHECK(!nxdn_system_key(2, NXDN_CIPHER_SCRAMBLE, id));
+	// Bounds: key ID < NXDN_KEY_IDS, cipher is NXDN_CIPHER_SCRAMBLE, seed is 1 to NXDN_SCRAMBLE_KEY_MAX
+	CHECK(NXDN_KEY_IDS == 64u && NXDN_SCRAMBLE_KEY_MAX == 32767u);
+	CHECK(!nxdn_system_key(2, NXDN_CIPHER_SCRAMBLE, NXDN_KEY_IDS));
+	CHECK(!nxdn_system_key(2, 2, 63));
+	key[1] = NXDN_CIPHER_SCRAMBLE;
+	key[2] = 5;
+	key[5] = 0;
+	key[6] = 0;
+	CHECK(codeplug_kv_set(CODEPLUG_KEY_TRAFFIC + 5, key, sizeof key));
+	CHECK(!nxdn_system_key(2, NXDN_CIPHER_SCRAMBLE, 5));
+	system[0] = CODEPLUG_SYSTYPE_DMR_CP;
+	CHECK(codeplug_kv_set(CODEPLUG_KEY_SYSTEM + 2, system, sizeof system));
+	CHECK(!nxdn_system_key(2, NXDN_CIPHER_SCRAMBLE, 63));
+	system[0] = CODEPLUG_SYSTYPE_NXDN;
+	CHECK(codeplug_kv_set(CODEPLUG_KEY_SYSTEM + 2, system, sizeof system));
 	system[1] = 0;
 	CHECK(codeplug_kv_set(CODEPLUG_KEY_SYSTEM + 2, system, sizeof system));
 	CHECK(!nxdn_system_load(2, &own_id) && own_id == 0x1337);

@@ -208,16 +208,17 @@ the per-zone values, so write the codeplug again from the editor after you do.
 The NXDN Scrambler is a 15-bit algorithm with 32,767 possible keys. The NXDN standard defines it for voice and
 data calls, but RadioFoundry currently supports it for conventional voice calls only. It deters casual listening,
 but does not provide dependable security, and the receiver cannot verify who sent a scrambled call. Use scrambling
-only in licensed services that permit it. Most countries prohibit using codes or ciphers that obscure the meaning of amateur
-radio messages ([Encryption on amateur frequencies](#encryption-on-amateur-frequencies)). The Amateur firmware variant
-disables the NXDN Scrambler.
+only in licensed services that permit it. The NXDN Scrambler is a voice privacy feature, not encryption. Most countries
+prohibit using codes or ciphers that obscure the meaning of amateur radio messages
+([Encryption on amateur frequencies](#encryption-on-amateur-frequencies)).
 
 To use the NXDN scrambler:
 
 1. In **Systems**, choose **Add System** and set the type to **NXDN Conventional**. Leave **Radio ID on this system**
    blank to use the **NXDN unit ID** from the **Radio** tab on channels without their own **Own ID**.
-2. Under **Traffic keys**, select **Add key**. Enter a **Key ID** from 0 to 63 and a **Scrambler seed** from
-   1 to 32767. Use each key ID once per system. Radios exchanging scrambled calls need the same key ID and seed.
+2. Under **Scrambler keys**, select **Add scrambler key**. Enter a **Scrambler key ID** from 0 to 63 and a
+   **Scrambler seed** from 1 to 32767. Use each scrambler key ID once per system. Radios exchanging scrambled calls
+   need the same scrambler key ID and seed.
 3. Edit an NXDN channel, select the **System**, and choose a **Transmit key**. Choose **Clear** to transmit without
    scrambling while still receiving scrambled calls with matching system keys. Save the channel and write the
    codeplug to the radio.

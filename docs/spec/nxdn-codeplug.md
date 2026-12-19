@@ -84,7 +84,7 @@ record keeps its own mode. A copy takes its source's tag first. A plain channel 
 with a new tag and block: 9600 bit/s, RAN 1 both ways (unless edited), squelch by RAN, its talk target as the editor
 shows it.
 
-## 3. Conventional system and traffic keys
+## 3. Conventional system and scrambler keys
 
 System type 4 has an empty parameter block and no identity bytes for matching during a zone import.
 Its common radio ID field overrides the radio-wide NXDN unit ID when the channel supplies no valid unit ID.
@@ -98,4 +98,4 @@ configured key and puts its cipher and ID in the VCALL. A listen-only system sti
 
 A zone share carries an NXDN channel's tag as it is ([zone-share.md](zone-share.md) 4.2): the block is 3 octets, inside
 the share's limit of 64. The length is 5 with a transmit key selected. The tag can carry the selected key ID,
-but zone sharing does not carry NXDN traffic-key records.
+but zone sharing does not carry NXDN scrambler-key records.
