@@ -579,7 +579,7 @@ test("AES: Generate fills a key from the CSPRNG", () => {
 	assert.match(col.generate(), /^[0-9A-F]{64}$/);
 });
 
-test("NXDN: traffic keys round-trip, resolve per system, and preserve opaque records", () => {
+test("NXDN: scrambler keys round-trip, resolve per system, and preserve opaque records", () => {
 	const { m, a, b } = nxdnSample();
 	const system = newSystem(m, 4, "Operations");
 	system.trafficKeys = [{ id: 0, seed: 32767 }, { id: 63, seed: 1 }];

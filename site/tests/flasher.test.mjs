@@ -663,6 +663,8 @@ test("a la carte selection keeps dependencies and finds prebuilt variants", () =
 	s.useVariant("amateur");
 	assert.equal(s.matches(), "amateur");
 	assert.ok(!s.on.has("DMR_PRIVACY"));
+	assert.ok(!s.on.has("DMR_AES"));
+	assert.ok(s.on.has("NXDN_SCRAMBLER"), "the amateur preset keeps NXDN Scrambler");
 	s.set("FONT_XL", true);
 	assert.ok(!s.on.has("FONT_XL"), "unsupported on this radio");
 	// the MD-380's DTMF: the hardware can, the code isn't written (BOARD_NOT_WRITTEN), so it isn't offered either
