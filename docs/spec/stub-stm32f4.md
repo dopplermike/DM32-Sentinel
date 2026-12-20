@@ -112,7 +112,7 @@ shared engine with CONFIG and the board record (section 5), 5 the SPI flash's se
 before version 3 have no header: those bytes are code. While its IWDG runs, RadioFoundry enters a stub only when all three hold:
 the magic, a version of at least 3 and the feed flag (`f4stub_image_ok`). Otherwise ENTER is refused with reason 1
 ([debuglink.md](debuglink.md) 3.18). With the IWDG not running any stub is entered. `stubtool.py --rfoundry-enter` and the
-web flasher print the version from the header before they send the image.
+CPS flasher print the version from the header before they send the image.
 
 ## 4. USB in the stub
 
@@ -257,9 +257,9 @@ The other way considered: RadioFoundry passes a pointer to a board record in a r
 The HR_C7000 stub made the same choice.
 
 `stubtool.Radio` holds the shared parts (frames, retries, the debug link loader, the READ record decoder) and
-`f4stub.F4Radio` subclasses it. The web flasher splits the same way: `f4stub.js` extends `stub.js`, and the flasher
-updates and backs up a radio running RadioFoundry with stub entry through it ([website.md](../dev/website.md)). It sends the
-records `config_record()` makes, carried in the site's `data/flash-boards.json`, and builds none itself.
+`f4stub.F4Radio` subclasses it. The CPS flasher splits the same way: `f4stub.js` extends `stub.js`, and the flasher
+updates and backs up a radio running RadioFoundry with stub entry through it. It sends the
+records `config_record()` makes, carried in the app's `data/flash-boards.json`, and builds none itself.
 
 ## 6. Safety rules
 
@@ -483,12 +483,12 @@ same for every target; only the HELLO name, the op magic and the board record's 
 
 The flash size register can read less than the flash the chip has. On one field radio it read 512 KB on a part whose
 top sectors hold the codec (seen 2026-10). The stub then refuses READ, SUMS and writes past that size with status
-0x0D. INFO_CHIP's flash size over the debug link is the same register, so the web flasher's backup compares it with
+0x0D. INFO_CHIP's flash size over the debug link is the same register, so the CPS flasher's backup compares it with
 the board's flash end before the hand-over. When it reads short, or INFO_CHIP goes unanswered twice, RadioFoundry reads
 the internal flash in place, up to the board's `rom_size`, and the loader reads only the SPI flash
-(`site/static/js/flasher/backup.js`). An install whose firmware flash (the board's `owned` ranges) reaches past the
+(`desktop/cps/static/js/flasher/backup.js`). An install whose firmware flash (the board's `owned` ranges) reaches past the
 register's size needs the bootloader route: the flasher reads INFO_CHIP at its "now" step and then offers update mode
-only, with a notice (`registerShort` in `site/static/js/flasher/f4stub.js`). The page's own check refuses such a write
+only, with a notice (`registerShort` in `desktop/cps/static/js/flasher/f4stub.js`). The page's own check refuses such a write
 before the first erase. A firmware flash that fits under the register is still written through the loader.
 
 The engine checks the application base `configure` returns: a sector start, not sector 0, at or above

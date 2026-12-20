@@ -2,11 +2,11 @@
 
 # The Codeplug Editor
 
-The browser tool for editing a codeplug, hosted on the site ([website.md](website.md)). For users it is the recommended
+The browser tool for editing a codeplug, inside the desktop CPS program. For users it is the recommended
 way to edit a codeplug ([Programming the radio](../user/04-programming.md)); this page is for people who change it.
 
-`site/templates/codeplug.html` and `site/static/js/editor/` make the page (`codeplug/index.html`).
-`site/static/js/codeplug/` holds what doesn't depend on the page, so the Tools page, the flasher and the tests can
+`desktop/cps/templates/codeplug.html` and `desktop/cps/static/js/editor/` make the page (`codeplug/index.html`).
+`desktop/cps/static/js/codeplug/` holds what doesn't depend on the page, so the Tools page, the flasher and the tests can
 use it too. Both are plain ES modules that also run in Node. The user's view is in
 [Programming the radio](../user/04-programming.md#the-codeplug-editor).
 
@@ -98,15 +98,15 @@ C database written to a radio that doesn't is converted to N, with a warning whe
 ## RadioID.net
 
 RadioID.net's API sends no CORS headers. `radioid.js` tries a request directly, then through a public CORS proxy
-(`PROXIES`), until RadioID allows the site's origin. The user's own API key (optional) is sent only on direct requests
+(`PROXIES`), until RadioID allows the app's origin. The user's own API key (optional) is sent only on direct requests
 (`X-API-Token`), never through a proxy, and is kept in the browser's `localStorage` with the user's choices. Pages
 come 200 users at a time, one request after another. Larger selections use a `user.csv` the user downloads. No user
-data is in the repository or on the site: `regions.js` holds only country and state names
-(`site/rfoundrysite/radioid_regions.py`).
+data is in the repository or on the app: `regions.js` holds only country and state names
+(`desktop/buildlib/radioid_regions.py`).
 
 ## Tests
 
-`site/tests/codeplug.test.mjs` checks the decoder and encoder against the radio's own codeplug code: `fixtures.py`
+`desktop/test/codeplug.test.mjs` checks the decoder and encoder against the radio's own codeplug code: `fixtures.py`
 builds `tests/host/cpsSim`, stores a populated codeplug, and records what the radio reads back (`--detail`). The JS
 decode must match it, and the encode must store what the radio then reads. `csv.test.mjs` covers the CSV round trips and
 import problems; `sources.test.mjs` covers the RadioID parser, the API client against a fake `fetch` (the key never sent

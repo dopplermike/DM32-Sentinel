@@ -93,7 +93,7 @@ Each row reaches its whole band with channel numbers of 12 bits, on the band's u
 **Add Recommended Ham System** on the Systems tab adds a system of the type picked beside the button with the radio's side of
 2 or 3 filled in. The button asks for the name, the control channel's frequencies and, for Tier III, the site's
 number (which gives the control channel's logical channel number). The system form then opens with every setting to
-check before the system is added. The values are the mode modules' (`ham` in `site/static/js/codeplug/mode_t3.js` and
+check before the system is added. The values are the mode modules' (`ham` in `desktop/cps/static/js/codeplug/mode_t3.js` and
 `mode_p25.js`).
 
 The templates are qdmr YAML files with the `radioFoundry` block ([qdmr-yaml.md](qdmr-yaml.md) 3.7): a radio ID, the
@@ -104,5 +104,5 @@ BrandMeister talkgroups, an RX group list, the system and one channel on the sys
 | [ham-tier3.yaml](../examples/ham-tier3.yaml) | Tier III (2) |
 | [ham-p25-trunked.yaml](../examples/ham-p25-trunked.yaml) | P25 trunked (3) |
 
-Tests: `site/tests/modes.test.mjs` (the recommended systems), `site/tests/qdmr.test.mjs` (each template opens without
+Tests: `desktop/test/modes.test.mjs` (the recommended systems), `desktop/test/qdmr.test.mjs` (each template opens without
 notes, holds the recommended system, validates and encodes).

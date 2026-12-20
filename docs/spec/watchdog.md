@@ -109,7 +109,7 @@ be): ENTER answers refused (7) with reason 1
 write. `stubtool.py` says to use a current stub; the page says to reload.
 
 The web flasher has no stub of its own: the site's build takes the image from `stub/f4stub.py` (`f4_stub()` in
-`site/rfoundrysite/repo.py`, served as `data/f4-stub.json`), so the page and the repository can't drift apart. The site's
+`desktop/buildlib/repo.py`, served as `data/f4-stub.json`), so the page and the repository can't drift apart. The site's
 tests and `f4stub.py --self-test` check the served and embedded images' headers (magic, version at least 3, the
 flag), and that their copies of the numbers match `stub/stm32f4/f4stub_header.h`, the one definition the stub and RadioFoundry
 both include.
@@ -130,7 +130,7 @@ before `SYS_SOFT_RSTN`; the soft reset turns it off anyway (3). RadioFoundry sta
 RadioFoundry needs no version check here. Every older HR_C7000 stub turns the watchdog off at its start-up, so it runs as before,
 without the watchdog: never reset part way through a write. A watchdog build with no stub that feeds is the STM32 case
 (3.1) only. The web flasher takes this stub from
-`stub/stubtool.py` (`c7000_stub()` in `site/rfoundrysite/repo.py`); the site's tests check it carries the feed.
+`stub/stubtool.py` (`c7000_stub()` in `desktop/buildlib/repo.py`); the site's tests check it carries the feed.
 
 ## 4. Long operations
 

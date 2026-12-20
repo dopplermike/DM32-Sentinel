@@ -270,7 +270,7 @@ def test_zone_and_channel_between_radios(radio, pytestconfig, backup_dir):
             peer_after = cps_session(peer, lambda c: c.read_image(QDMR))
             kept = os.path.join(str(backup_dir), f"codeplug-zs_peer_imported-{time.strftime('%Y%m%d-%H%M%S')}.bin")
             with open(kept, "wb") as f:
-                f.write(peer_after)     # for the Codeplug Editor check (site/tests, docs/spec/zone-share.md 5.3)
+                f.write(peer_after)     # for the Codeplug Editor check (desktop/test, docs/spec/zone-share.md 5.3)
             print("peer codeplug after the imports:", kept)
             zones_after = _zones(peer_after)
             print("sender zone:", zone_name, sender_zones[zone_name])

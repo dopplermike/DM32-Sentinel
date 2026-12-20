@@ -44,45 +44,45 @@ tools/rfoundry/rfoundry/stockfw.py per-radio flash routes, stock formats and the
 tools/rfoundry/tests/test_rfoundry.py per-radio flash routes, stock formats and their tests; to read from registry.json
 tools/rfoundry/tests/test_serialflash.py per-radio flash routes, stock formats and their tests; to read from registry.json
 
-# Web flasher and editor: per-radio routes and stock formats; to read from the generated registry.
-site/i18n/en.json per-radio route or stock format data
-site/i18n/es.json per-radio route or stock format data (en.json's keys, translated)
-site/i18n/it.json per-radio route or stock format data (en.json's keys, translated)
-site/i18n/zh.json per-radio route or stock format data (en.json's keys, translated)
-site/static/js/codeplug/detect.js per-radio route or stock format data
-site/static/js/codeplug/fakecps.js per-radio route or stock format data
-site/static/js/codeplug/image.js per-radio route or stock format data
-site/static/js/codeplug/stock_baofeng.js per-radio route or stock format data
-site/static/js/codeplug/stock_tyt.js per-radio route or stock format data
-site/static/js/codeplug/transport.js per-radio route or stock format data
-site/static/js/editor/app.js per-radio route or stock format data
-site/static/js/editor/files.js per-radio route or stock format data
-site/static/js/flasher/app.js per-radio route or stock format data
-site/static/js/flasher/backup.js per-radio route or stock format data
-site/static/js/flasher/c7000.js per-radio route or stock format data
-site/static/js/flasher/c7000ui.js per-radio route or stock format data
-site/static/js/flasher/codeplug.js per-radio route or stock format data
-site/static/js/flasher/f4stub.js per-radio route or stock format data
-site/static/js/flasher/fake.js per-radio route or stock format data
-site/static/js/flasher/fakec7000.js per-radio route or stock format data
-site/static/js/flasher/iap.js per-radio route or stock format data
-site/static/js/flasher/iapui.js per-radio route or stock format data
-site/static/js/flasher/migrate.js per-radio route or stock format data
-site/static/js/flasher/select.js per-radio route or stock format data
-site/static/js/flasher/stockfw.js per-radio route or stock format data
-site/static/js/flasher/stub.js per-radio route or stock format data
-site/static/js/flasher/usmart.js per-radio route or stock format data
-site/tests/backends.test.mjs per-radio route or stock format data
-site/tests/c7000.test.mjs per-radio route or stock format data
-site/tests/c7000v1.test.mjs per-radio route or stock format data
-site/tests/codeplug.test.mjs per-radio route or stock format data
-site/tests/diag.test.mjs per-radio route or stock format data
-site/tests/f4stub.test.mjs per-radio route or stock format data
-site/tests/fixtures.py per-radio route or stock format data
-site/tests/flasher.test.mjs per-radio route or stock format data
-site/tests/iap.test.mjs per-radio route or stock format data
-site/tests/stock.test.mjs per-radio route or stock format data
-site/tests/stock_baofeng.test.mjs per-radio route or stock format data
+# CPS flasher and editor: per-radio routes and stock formats; to read from the generated registry.
+desktop/cps/i18n/en.json per-radio route or stock format data
+desktop/cps/i18n/es.json per-radio route or stock format data (en.json's keys, translated)
+desktop/cps/i18n/it.json per-radio route or stock format data (en.json's keys, translated)
+desktop/cps/i18n/zh.json per-radio route or stock format data (en.json's keys, translated)
+desktop/cps/static/js/codeplug/detect.js per-radio route or stock format data
+desktop/cps/static/js/codeplug/fakecps.js per-radio route or stock format data
+desktop/cps/static/js/codeplug/image.js per-radio route or stock format data
+desktop/cps/static/js/codeplug/stock_baofeng.js per-radio route or stock format data
+desktop/cps/static/js/codeplug/stock_tyt.js per-radio route or stock format data
+desktop/cps/static/js/codeplug/transport.js per-radio route or stock format data
+desktop/cps/static/js/editor/app.js per-radio route or stock format data
+desktop/cps/static/js/editor/files.js per-radio route or stock format data
+desktop/cps/static/js/flasher/app.js per-radio route or stock format data
+desktop/cps/static/js/flasher/backup.js per-radio route or stock format data
+desktop/cps/static/js/flasher/c7000.js per-radio route or stock format data
+desktop/cps/static/js/flasher/c7000ui.js per-radio route or stock format data
+desktop/cps/static/js/flasher/codeplug.js per-radio route or stock format data
+desktop/cps/static/js/flasher/f4stub.js per-radio route or stock format data
+desktop/cps/static/js/flasher/fake.js per-radio route or stock format data
+desktop/cps/static/js/flasher/fakec7000.js per-radio route or stock format data
+desktop/cps/static/js/flasher/iap.js per-radio route or stock format data
+desktop/cps/static/js/flasher/iapui.js per-radio route or stock format data
+desktop/cps/static/js/flasher/migrate.js per-radio route or stock format data
+desktop/cps/static/js/flasher/select.js per-radio route or stock format data
+desktop/cps/static/js/flasher/stockfw.js per-radio route or stock format data
+desktop/cps/static/js/flasher/stub.js per-radio route or stock format data
+desktop/cps/static/js/flasher/usmart.js per-radio route or stock format data
+desktop/test/backends.test.mjs per-radio route or stock format data
+desktop/test/c7000.test.mjs per-radio route or stock format data
+desktop/test/c7000v1.test.mjs per-radio route or stock format data
+desktop/test/codeplug.test.mjs per-radio route or stock format data
+desktop/test/diag.test.mjs per-radio route or stock format data
+desktop/test/f4stub.test.mjs per-radio route or stock format data
+desktop/test/fixtures.py per-radio route or stock format data
+desktop/test/flasher.test.mjs per-radio route or stock format data
+desktop/test/iap.test.mjs per-radio route or stock format data
+desktop/test/stock.test.mjs per-radio route or stock format data
+desktop/test/stock_baofeng.test.mjs per-radio route or stock format data
 
 # Host tests built on one radio's recorded data (stock vectors, memory maps, measured values). To move each under boards/<id>/tests/ or name the data by its source.
 tests/host/Makefile uses one radio's recorded data
@@ -135,7 +135,7 @@ tests/hil/test_split_duplex.py per-radio skip reasons and bench notes
 # codec placement of the same files exists, so the names now match a board).
 boards/dm1701/board.toml the codec donor list names the other radio's stock files it merges from
 boards/dm1701/vocoder_dm1701.c the codec donor builds' placed CRCs, named by the stock file each comes from
-site/tests/stocklayouts.test.mjs a build named by its stock file in a comment
+desktop/test/stocklayouts.test.mjs a build named by its stock file in a comment
 
 # Generic docs that still name radios (AGENTS.md, generic docs). Exact paths only: a glob can't excuse a generic doc.
 # Each is to rewrite: say what a board provides (CAP_*, board_t) and link feature-matrix.md; move the radio's facts to

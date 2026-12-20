@@ -11,9 +11,9 @@ radios have this layout: [feature-matrix.md](../feature-matrix.md) and each radi
 
 Everything here is untested on a radio. (I) marks an inferred value.
 
-Code: `site/static/js/codeplug/stock_anytone.js` (the tables), `site/static/js/flasher/anytone.js` (`AnytoneProgram`,
-the PC mode), `site/static/js/flasher/migrate.js` (`readAnytone`, `convertAnytone`), `tools/rfoundry/rfoundry/anytone.py`
-(`Program`); tests in `site/tests/stock_anytone.test.mjs`, `site/tests/anytone.test.mjs` and
+Code: `desktop/cps/static/js/codeplug/stock_anytone.js` (the tables), `desktop/cps/static/js/flasher/anytone.js` (`AnytoneProgram`,
+the PC mode), `desktop/cps/static/js/flasher/migrate.js` (`readAnytone`, `convertAnytone`), `tools/rfoundry/rfoundry/anytone.py`
+(`Program`); tests in `desktop/test/stock_anytone.test.mjs`, `desktop/test/anytone.test.mjs` and
 `tools/rfoundry/tests/test_anytone.py`.
 
 ## 1. PC mode

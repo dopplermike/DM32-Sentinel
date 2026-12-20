@@ -11,7 +11,7 @@ SPDX-FileCopyrightText = "2017 STMicroelectronics"
 SPDX-License-Identifier = "BSD-3-Clause"
 
 [[annotations]]
-path = ["site/templates/**", "site/**/*.json", "site/**/*.png", "site/**/*.svg"]
+path = ["desktop/cps/templates/**", "desktop/cps/**/*.json", "desktop/cps/**/*.png", "desktop/cps/**/*.svg"]
 SPDX-FileCopyrightText = "2026 The RadioFoundry Authors"
 SPDX-License-Identifier = "MIT"
 
@@ -30,8 +30,8 @@ path = ["tests/data/voice/**", "tests/host/data/**", "tools/rfoundry/rfoundry/co
 SPDX-FileCopyrightText = "2026 The RadioFoundry Authors"
 SPDX-License-Identifier = "MIT"
 
-# Tom Select, copied unchanged from its npm package (site/static/vendor/tom-select/README.md)
+# Tom Select, copied unchanged from its npm package (desktop/cps/static/vendor/tom-select/README.md)
 [[annotations]]
-path = ["site/static/vendor/tom-select/tom-select.complete.min.js", "site/static/vendor/tom-select/tom-select.default.css"]
+path = ["desktop/cps/static/vendor/tom-select/tom-select.complete.min.js", "desktop/cps/static/vendor/tom-select/tom-select.default.css"]
 SPDX-FileCopyrightText = "2013-2026 Tom Select contributors"
 SPDX-License-Identifier = "Apache-2.0"

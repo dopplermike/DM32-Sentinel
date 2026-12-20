@@ -61,7 +61,7 @@ line, add the user's copyright below ours, never in place of it, and tell the us
 8. **No hardware without the owner.** Don't touch a connected radio (debug link, DFU, MMDVM port), the SDR bench or any
    service unless the task says so. Nothing transmits unless the test run passes `--allow-rf`
    ([tests/hil/README.md](tests/hil/README.md)).
-9. **No web CPS or web flasher. Users only download the desktop build for their OS.** Nothing publishes the CPS,
+9. **No CPS or flasher on the web. Users only download the desktop build for their OS.** Nothing publishes the CPS,
    the flasher or a build on the web: no GitHub Pages or other site, no public "Test build" pre-release, and no release
    except from a version tag. Test builds stay in the run's artifacts or the private lab repository.
    `tools/w2wfp/check_no_web.py` fails a pull request that adds one; don't weaken it.
@@ -115,21 +115,21 @@ The source tree is in [README.radiofoundry.md, Layout](README.radiofoundry.md#la
   `tools/ci.sh --board <b> --matrix --steps firmware` for all of them. Remove the `build/t-*` trees afterwards.
 - Match the file you're editing: tabs, naming, comment density. Comments say why.
 - Keep RTOS calls and blocking waits out of protocol engines and UI behavior code, so the host tests can run them.
-- **Languages.** The radio and the site are translated ([docs/dev/translating.md](docs/dev/translating.md)). Mark text
+- **Languages.** The radio and the desktop CPS are translated ([docs/dev/translating.md](docs/dev/translating.md)). Mark text
   a user reads with a key and its English, `TR(KEY, "English")` (`TRN(KEY, ...)` in a static table or struct field,
   `tr()` where it is shown; `TRX(KEY, ...)` for untranslated text in such a table), never debug link or protocol text,
   and run `python3 tools/i18n.py --sync`. Name the key `AREA_ROLE_MEANING` ([Key
   names](docs/dev/translating.md#key-names)); rename one only with `tools/i18n.py --rename`. One key, one English. A
   `tr_id_t` is opaque: pass it to `tr()` or `tr_en()`, compare it with `TR_NONE`, nothing else (it is a number in a
   translated build, the text itself in an English-only one); text crossing tasks travels as its `tr_id_t`. Code must
-  work with any translation missing: `tr()` returns the English, a site key falls back to `en.json`; build text with
+  work with any translation missing: `tr()` returns the English, an app key falls back to `en.json`; build text with
   `sbuf_t`/`str_copy` (a translation can be longer) and never compare shown text. Translate new or rewritten strings
-  into every catalog (`core/ui/lang/*.po`, `site/i18n/*.json`) when you can; otherwise add an open task to the PR
+  into every catalog (`core/ui/lang/*.po`, `desktop/cps/i18n/*.json`) when you can; otherwise add an open task to the PR
   description (`- [ ] translations: es, it`). CI fails on a missing translation, so they are done before the merge.
   English you changed with a translation left the same is a CI warning (`tools/i18n_changes.py`): say in the PR
   whether each language still fits.
 - Docs read like technical documentation: short sentences, tables, no filler.
-- **Text a user reads** (the site, the radio's screens, error messages, user docs) is natural, professional English, as
+- **Text a user reads** (the desktop CPS, the radio's screens, error messages, user docs) is natural, professional English, as
   a native technical writer would write it. "No filler" means no padding, never dropping words a native speaker would
   use. Don't copy the clipped style of older strings.
   - Write full sentences with normal connectives (so, then, to, because). Don't join two clauses with a colon to save
@@ -138,7 +138,7 @@ The source tree is in [README.radiofoundry.md, Layout](README.radiofoundry.md#la
     detail in a trailing phrase, not a second clause: "This installation includes the radio's DMR voice codec,
     previously saved in this browser", not "This browser saved this radio's codec earlier, and the installation uses
     it". A last step joins with a comma: "Hold SK1 until the screen shows IAP_B, then select Continue".
-  - Use active verbs and say who acts. The user gets the imperative ("Select Continue"), and the site calls itself
+  - Use active verbs and say who acts. The user gets the imperative ("Select Continue"), and the app calls itself
     "this page". Avoid vague passives and states ("is transferred", "goes on by itself", "keep X as it is").
   - An instruction names the action and when it ends ("Keep the cable plugged in until this page says the installation
     is complete").

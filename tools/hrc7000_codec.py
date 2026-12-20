@@ -41,8 +41,8 @@ CODEC_SIG = (0x152514D8, 0x74C776CD)
 
 # Per radio, from the board registry (the __codec_* symbols of the board's linker script, its [flash.stub]): the codec
 # slot in program flash, the codec window at the top of SRAM (the slot's code runs at its start; sized for the largest
-# code among the board's maps), the modem SRAM table window (docs/spec/codec-placement.md), and what the web flasher
-# needs beyond the codec (site/rfoundrysite/repo.py c7000_flash): the program flash size, whether the SPI0 chip select the
+# code among the board's maps), the modem SRAM table window (docs/spec/codec-placement.md), and what the CPS flasher
+# needs beyond the codec (desktop/buildlib/repo.py c7000_flash): the program flash size, whether the SPI0 chip select the
 # data flash sits on has one (not on a radio with the SPI NAND there), and where a NAND radio keeps its calibration
 # copies. The image starts at app_base. codec_boards: the boards whose stock files and program flash reads give this
 # board its codec, preferred first: the boards its [codec] from names (a second SoC that runs the first SoC's codec,
@@ -381,7 +381,7 @@ PROFILES.update({
 # program flash dump, before the SHA-256. Not a codec byte, only a fingerprint
 TABLES_HEAD_CRC = 0x11475389
 PROGMEM_SIZE = 0x100000
-# A read of a whole 2 MB program flash (the RT10's backup) is searched in its first 1 MB, as the web flasher does
+# A read of a whole 2 MB program flash (the RT10's backup) is searched in its first 1 MB, as the CPS flasher does
 # (c7000.js lowPart): every profile's addresses lie there
 PROGMEM_SIZES = {PROGMEM_SIZE} | {b["progmem_size"] for b in BOARDS.values()}
 
@@ -446,7 +446,7 @@ def carve(stock, prof):
 
 def locate(dump, profiles=None, board=None):
     """A known codec anywhere in a program flash dump (1 MB from 0x03000000, or a board's whole 2 MB, searched in its
-    first 1 MB, where the application lies, as the web flasher does: c7000.js lowPart). Each firmware version links the
+    first 1 MB, where the application lies, as the CPS flasher does: c7000.js lowPart). Each firmware version links the
     codec to its own flash addresses (DM-32 047 and 049 hold the same code, 0x3C bytes apart), so it is found by
     content: the code starts with the signature words and the tables by TABLES_HEAD_CRC, both 4-byte aligned, and each
     window must match a profile's SHA-256. Returns the profile with the addresses found (kind "progmem"), else None."""

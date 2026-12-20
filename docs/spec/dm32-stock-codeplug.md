@@ -14,7 +14,7 @@ Method (clean room, [CLEANROOM.md](../CLEANROOM.md)): data only. Data flash read
 after a single change in the stock radio's menu. No vendor or qdmr source was read. (R) marks a field proven by such
 an on-radio change; (D) one that matches dmrconf's decode on both radios; (O) one seen in the data only.
 
-Code: `site/static/js/codeplug/stock_baofeng.js`, tests in `site/tests/stock_baofeng.test.mjs`.
+Code: `desktop/cps/static/js/codeplug/stock_baofeng.js`, tests in `desktop/test/stock_baofeng.test.mjs`.
 
 ## 1. Pages and logical blocks
 

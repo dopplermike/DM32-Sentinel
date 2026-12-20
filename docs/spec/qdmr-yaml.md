@@ -12,8 +12,8 @@ Sources: qdmr's published manual (the "Extensible Codeplug File Format" chapter)
 `dmrconf encode` run on test files, with the binary it writes decoded by the editor's own decoder. qdmr's source is
 GPL and was not read ([CLEANROOM.md](../CLEANROOM.md)).
 
-Code: `site/static/js/codeplug/yaml.js` (the YAML subset), `site/static/js/codeplug/qdmr.js` (the mapping),
-`site/static/js/codeplug/qdmrmodes.js` (the `radioFoundry` block, 3.7), `site/static/js/editor/qdmrpart.js` (the editor's Open and Save), tests in `site/tests/qdmr.test.mjs`.
+Code: `desktop/cps/static/js/codeplug/yaml.js` (the YAML subset), `desktop/cps/static/js/codeplug/qdmr.js` (the mapping),
+`desktop/cps/static/js/codeplug/qdmrmodes.js` (the `radioFoundry` block, 3.7), `desktop/cps/static/js/editor/qdmrpart.js` (the editor's Open and Save), tests in `desktop/test/qdmr.test.mjs`.
 
 ## 1. Syntax
 
@@ -215,7 +215,7 @@ CRC either. The editor carries all of them in a block named `radioFoundry`, one 
 any channel element, the way qdmr carries its own blocks for some radios. `dmrconf` reads past keys it doesn't know, so a
 file with the block still opens in qdmr. qdmr never writes the block.
 
-Fields carry the names the editor's mode modules give them (`site/static/js/codeplug/mode_*.js`), one per field of
+Fields carry the names the editor's mode modules give them (`desktop/cps/static/js/codeplug/mode_*.js`), one per field of
 the type's or the kind's codeplug spec. A key a module doesn't know is ignored. A key left out takes the default of a
 new system, entry or channel of that kind, so a hand-written file names only what it sets. Values:
 
@@ -346,7 +346,7 @@ as none). A codeplug written by the editor carries the symbol characters.
 
 ## 6. Tests
 
-`site/tests/qdmr.test.mjs` covers the YAML subset, the value formats, an import of a file written in qdmr's form, the
+`desktop/test/qdmr.test.mjs` covers the YAML subset, the value formats, an import of a file written in qdmr's form, the
 round trips YAML to model to YAML and cpsSim's codeplug to YAML to model, the `radioFoundry` block for every kind
 (round trip through YAML and the image, keys never written, unknown names, a file without the block), and the Tools
 page converters. When

@@ -497,7 +497,7 @@ static void index_zones(void)
 }
 
 // The rest of the open-firmware evidence (codeplug-stock-tyt.md 2, step 1, the web editor's rule in
-// site/static/js/codeplug/detect.js) for what the radio shows from the codeplug: the zones and the RX group lists. Not
+// desktop/cps/static/js/codeplug/detect.js) for what the radio shows from the codeplug: the zones and the RX group lists. Not
 // the contacts or the general settings: another firmware's contacts left beside a codeplug edited on the radio
 // mustn't hide it, and the checks cost flash
 static void index_evidence(void)

@@ -6,8 +6,8 @@ docs/spec/codec-placement.md ("Codec maps"). One JSON file per stock build in co
 format "rfoundry-codec-map/1". A map holds addresses, lengths, offsets and hashes, never codec bytes. The merge tools use it
 to move the codec as one block: a word that held an address inside the old block gets the same offset in the new one.
 
-Used by rfoundry, tools/hrc7000_codec.py and (exported through site/rfoundrysite/repo.py) the web flasher's codecmap.js,
-which is a port of this file: the two must move a codec to the same bytes (tools/rfoundry/tests and site/tests share the
+Used by rfoundry, tools/hrc7000_codec.py and (exported through desktop/buildlib/repo.py) the CPS flasher's codecmap.js,
+which is a port of this file: the two must move a codec to the same bytes (tools/rfoundry/tests and desktop/test share the
 vectors in codec_maps/test_vectors.json).
 """
 import hashlib

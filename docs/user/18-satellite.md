@@ -20,7 +20,7 @@ AO-91 start selected when present. Search does not clear checked selections. The
 before each push or bundle download; a selected file is used as supplied. A push replaces checked satellites' existing
 TLEs and verifies their epochs. The page can push directly over USB/serial or create a JSON bundle for the PC utility.
 Direct push requires a supported browser and a secure context (HTTPS or localhost).
-After an install or update, the web flasher offers this page when the installed build reports satellite support.
+After an install or update, the CPS flasher offers this page when the installed build reports satellite support.
 
 Install only the catalog IDs you choose. Repeat `--id` or separate IDs with commas:
 
@@ -37,7 +37,7 @@ python tools/satellite_tle.py install satellites.json
 ```
 
 The utility checks both TLE lines, their identity and checksums, and element age before transferring the selected set.
-The website replaces the satellite TLE inventory and selected frequency profiles. Command-line `sync` and `install`
+The satellite page replaces the satellite TLE inventory and selected frequency profiles. Command-line `sync` and `install`
 also replace the entire TLE inventory with the selected records; an orbital-only bundle leaves frequency profiles
 unchanged. Neither workflow creates, modifies, or removes codeplug zones or channels. Check the [AMSAT live FM satellite list](https://www.amsat.org/live-fm-satellites/)
 for current operating status before transmitting. The built-in frequency snapshot reflects that page's October 31,
@@ -50,7 +50,7 @@ python tools/satellite_tle.py read
 
 Frequency profiles are separate from orbital elements. The daily TLE bulletin contains no frequencies; the page uses
 the known entries in AMSAT's live FM table, which currently covers all listed FM satellites. Non-FM objects are omitted.
-A profile list has a maximum of 10 entries. A website push replaces the radio's satellite TLE and frequency tables with
+A profile list has a maximum of 10 entries. A satellite page push replaces the radio's satellite TLE and frequency tables with
 the selected satellites, so unselected satellites disappear from the tracking list. The codeplug is left unchanged.
 The PC utility also reads or changes the built-in profile ID list directly:
 
@@ -80,7 +80,7 @@ current date and time. Computer fixes and UTC do not survive a restart: send fre
 date/time. The list is ordered by time to AOS and shows each pass's maximum elevation. When prediction finishes, the
 first pass is highlighted. Up and Down select a pass; **OK** opens its details and starts tracking. The selected
 satellite is remembered across power cycles.
-The firmware image contains no TLEs. Load selected records into the radio's flash store from the site's Satellite TLE
+The firmware image contains no TLEs. Load selected records into the radio's flash store from the app's Satellite TLE
 Update page or with `tools/satellite_tle.py sync`. With an empty store, Satellite shows **No TLEs: load from site**.
 The pass list shows the age of the oldest installed TLE when current UTC is available. Ages can differ even when
 satellites are refreshed together. At 14 days, it warns once per inventory update to refresh the set and improve

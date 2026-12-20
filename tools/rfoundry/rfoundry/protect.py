@@ -13,7 +13,7 @@ memory and an offset range in it:
 
 A write that overlaps one is refused before anything is erased (check). A restore that puts a whole memory back keeps
 the radio's own bytes there and writes around them (carve). A whole-chip erase is refused on a memory with any
-protected region (check_whole). site/static/js/flasher/protect.js is the same check for the web flasher.
+protected region (check_whole). desktop/cps/static/js/flasher/protect.js is the same check for the CPS flasher.
 """
 
 MEMS = ("progmem", "data", "nand", "secreg")

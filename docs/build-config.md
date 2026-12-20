@@ -54,13 +54,12 @@ without a reason, or on a switch in both). Either one turns the switch off by de
 `CONFIG_X ?= n` needed), keeps it out of ci's maximal configuration, and satisfies a hardware switch's check. A platform's `config.mk` can
 list switches for all of its radios, and `config/features.mk` lists the ones a build rules out by itself: `FONT_BIG` on a
 panel under 220 px wide, the width taken from the `hardware.gallery` class in `board.toml`, so a new small-panel board
-needs no line for it. The feature matrix and the web site show the mark. Say "untested" in bring-up
+needs no line for it. The feature matrix and the desktop CPS show the mark. Say "untested" in bring-up
 records and pull requests, never in `config.mk`.
 
 ## Variants
 
-A variant is a named preset of switches for the prebuilt release images and the web flasher's build picker
-([website.md](dev/website.md)): `config/variants/<name>.mk`, read after the board's `board.mk` and before its
+A variant is a named preset of switches for the prebuilt release images and the flasher's build picker: `config/variants/<name>.mk`, read after the board's `board.mk` and before its
 `config.mk`, so it wins over the board's defaults and the command line wins over it. A variant only turns switches
 off (`CONFIG_X ?= n`); the board's own limits still apply. Without `VARIANT` the build is the full default.
 
@@ -76,7 +75,7 @@ make BOARD=<id> VARIANT=commercial       # build/<id>-commercial/
 | `commercial` | the MMDVM hotspot (and split duplex), APRS (and KISS, APRS-IS), satellite tracking |
 
 Each variant file starts with `## title:` and `## summary:` lines, and the comment above each switch says why it is
-left out; the site shows both. The lists are a draft for the project lead to settle.
+left out; the app shows both. The lists are a draft for the project lead to settle.
 
 The firmware version (`RFOUNDRY_GIT`) is the commit plus `-dirty` when the tree differs from it (tracked changes, or
 untracked sources in the built directories). The release name (`RFOUNDRY_RELEASE`, for example `v26.11`) is the
@@ -178,7 +177,7 @@ below are for an STM32F4 radio.
 | `CONFIG_CRASH_SCREEN` | = `CRASH_LOG` | **Settings > Advanced > Crash log**: the record's summary and Clear, and the controls of the crash report (`docs/spec/crash-log.md` 5.2). Needs `CONFIG_CRASH_LOG`. About 1.9 KB flash. Off, the debug link still shows the record |
 | `CONFIG_CRASH_REPORT` | = `CRASH_SCREEN` with DMR | sends the crash log's packed record as one UDP datagram (port 4090) over DMR to a codeplug contact, from the Crash log screen or after the restart (Off, Ask, Auto) (`docs/spec/crash-log.md` 5). Needs `CONFIG_CRASH_SCREEN` and `CONFIG_DMR`; brings in the DMR data core. About 1.5 KB flash |
 | `CONFIG_WATCHDOG` | y | the hardware watchdog: `main()` starts it (the STM32 IWDG, about 5 s; the HR_C7000's, 4 s) and the idle task feeds it, so a hang or a starved system resets the radio (`docs/spec/watchdog.md`). With the debug link, command 0x1D and the `watchdog` view section test it on the bench. Needs no other feature. About 0.6-1.2 KB flash, 1.4 KB on the HR_C7000 radios. Off: no watchdog runs |
-| `CONFIG_SUPPORT_INFO` | y | the support info (`docs/spec/support-info.md`): About shows the build's source, the firmware image's hash and the radio's chips, and debug link command 0x25 gives the same to the web site's support download. Worked out only when About opens or a host asks, never at start-up. Needs no other feature. About 2.5-3 KB flash and 515 bytes RAM. Off: VERSION keeps source= and repo=, command 0x25 answers status 4 |
+| `CONFIG_SUPPORT_INFO` | y | the support info (`docs/spec/support-info.md`): About shows the build's source, the firmware image's hash and the radio's chips, and debug link command 0x25 gives the same to the desktop CPS's support download. Worked out only when About opens or a host asks, never at start-up. Needs no other feature. About 2.5-3 KB flash and 515 bytes RAM. Off: VERSION keeps source= and repo=, command 0x25 answers status 4 |
 | `CONFIG_FAULT_TRACE` | y (n where the one UART is not free) | the fault trace: a CPU fault prints its registers on the host UART, three framed lines a second apart, then the record and the restart (`docs/spec/crash-log.md` 2.3, `tools/rfoundry_fault_trace.py`); without the crash log the radio restarts too. Needs a host port on a UART: the HR_C7000 radios. About 600 B flash. Off: straight to the record and the restart |
 | `CONFIG_NAND_STORAGE` | n (y on a radio with SPI NAND) | the core's storage (settings, sector journal, codeplug areas) on SPI NAND: the NOR-like 4 KB sector layer over the board's own block range (`drivers/flash/nand_sectors`, `docs/spec/nand-sectors.md`) and the NAND driver's write side. Off, a NAND radio runs on the default settings and stores nothing. Radios with SPI NOR don't use it. About 6.6 KB flash and 1.5 KB RAM where used (no page buffer). A board may add a block-mapped range for the ID database (`drivers/flash/nand_blocks`, `docs/spec/nand-blocks.md`): about 3.8 KB flash and 3 bytes of RAM per 128 KB block |
 | `CONFIG_CHANNEL_LIST` | y | the hub's Channels list: every codeplug channel by number, and a channel's settings (`docs/spec/ui.md` 2) |
@@ -253,7 +252,7 @@ Not feature switches: they pick the hardware variant or set bench knobs, and `pr
 | `MAXIMAL_VARS` | a board's own | set in a board's `config.mk`: make variables `tools/ci.sh` adds to that board's maximal build (`make print-maximal-vars`) |
 | `BOARD_UNSUPPORTED` | a board's own | set in a board's or platform's `config.mk`, one switch a line with the reason in its comment: switches the radio's hardware can't do ([above](#unsupported-not-written-unconfirmed)); the maximal build leaves them off (`make print-unsupported`) |
 | `BOARD_NOT_WRITTEN` | a board's own | the same form: switches the hardware can do but whose driver or glue isn't written for the radio yet; the maximal build leaves them off too (`make print-not-written`), and every switch that needs one of them |
-| `BOARD_DEFAULT_OFF` | a board's own | the same form: switches that work but carry a risk on this radio. The switch stays off by default (`CONFIG_X ?= n` next to it) and stays selectable in a custom build; the web flasher shows the comment by its checkbox, so write it for users |
+| `BOARD_DEFAULT_OFF` | a board's own | the same form: switches that work but carry a risk on this radio. The switch stays off by default (`CONFIG_X ?= n` next to it) and stays selectable in a custom build; the CPS flasher shows the comment by its checkbox, so write it for users |
 | `BOARD_REQUIRED` | a board's own | set in a board's `config.mk`: switches the board can't build without; ci.sh builds no `no-` configuration for them (`make print-required`) |
 | `BOARD_NO_PCM` | a board's own | `y` in a board's `config.mk`: the MCU has no PCM path to the speaker (the modem plays the voice itself). The full-rate voice codec (`CONFIG_IMBE`) is left out: P25 receives and shows calls without voice, and PTT on P25 is refused ([p25.md](spec/p25.md) 7). Also a hardware trait (below): beeps go through the radio's tone hook |
 | `BOARD_MODEM_PCM` | a board's own | `y` in a board's `config.mk`, beside `BOARD_NO_PCM`: the DMR modem carries the microphone and the speaker as PCM (`hal_dmr_modem_t.pcm_start`, [modem-sct.md](spec/modem-sct.md) 7.3). The full-rate voice codec stays in, and P25 voice runs on that stream |
@@ -281,8 +280,8 @@ most boards are `CONFIG_AUDIO_PROBE` (a bench diagnostic) and the ones that need
 1. Add the switch with a comment and its default to `config/features.mk`, to `FEATURES`, and to the dependency checks.
 2. Add the default and the checks to `core/config.h`.
 3. Guard the code, and leave a directory out in the Makefile when the whole directory belongs to the feature.
-4. Add a row here and in [feature-matrix.md](feature-matrix.md) (the web site takes the feature's group, title and
-   size from it; `site/build.py --strict` fails without the row), and check the build links with the switch off (`make BOARD=<b> CONFIG_X=n BUILD=build/test-x`).
+4. Add a row here and in [feature-matrix.md](feature-matrix.md) (the desktop CPS takes the feature's group, title and
+   size from it; `desktop/build_app.py --strict` fails without the row), and check the build links with the switch off (`make BOARD=<b> CONFIG_X=n BUILD=build/test-x`).
    `tools/ci.sh` builds every board with each default-on switch off alone, an FM-minimal and a maximal
    configuration, all with zero warnings, and reports the image sizes (`docs/testing/README.md`). The maximal
    configuration leaves out the switches a board lists in `BOARD_UNSUPPORTED` (its `config.mk`: what its hardware

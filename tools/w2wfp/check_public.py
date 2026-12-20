@@ -76,7 +76,7 @@ def check(root):
 
 
 def self_test():
-    for good in ("core/dmr/dmrAes.c", "core/radio/radio_sm.c", "site/static/js/editor/app.js", "core/radio/encoder.c"):
+    for good in ("core/dmr/dmrAes.c", "core/radio/radio_sm.c", "desktop/cps/static/js/editor/app.js", "core/radio/encoder.c"):
         assert not e_path(good), good
     for bad in ("core/crypto/x.c", "core/p25/p25_crypt.c", "tools/keystore_dump.py", "docs/spec/Encryption.md"):
         assert e_path(bad), bad

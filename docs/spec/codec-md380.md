@@ -233,7 +233,7 @@ so a copy read from a radio is checked by taking it back to the original windows
   the copy the flashing tools keep: rfoundry and the web flasher read the codec from a radio running RadioFoundry over the
   debug link (READ_MEM), in the original, the placed or the earlier placed layout, check it against the profile and
   save it on the computer (rfoundry's config directory, the browser's IndexedDB; `rfoundry/codecsave.py`,
-  `site/static/js/flasher/codecsave.js`).
+  `desktop/cps/static/js/flasher/codecsave.js`).
 * **Boot check, D002.032 (`platform/stm32f4/hrc/vocoder.c`, the profiles in `boards/md380/vocoder_md380.c`).** Once,
   before the first call: the descriptor (its own CRC, tag 0x2032, the code and every table window at the addresses
   and with the CRCs above), then the signature word 0x4FF0E92D at 0x080E0004, then the CRC-32 of every window (about

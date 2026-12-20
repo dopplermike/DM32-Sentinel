@@ -74,7 +74,7 @@ Let `S` be programmed sites, `|S| <= 4`, each with `L <= 15` LCN rows. All loops
 
 ## 5. CPS and RadioReference import
 
-- `site/static/js/codeplug/mode_cn.js`: kind 7/type 7 fields, site/LCN/Ctrl table, 24-bit talkgroup table,
+- `desktop/cps/static/js/codeplug/mode_cn.js`: kind 7/type 7 fields, site/LCN/Ctrl table, 24-bit talkgroup table,
   always `noTx`, validation, block encode/decode.
 - `mode_cn.js` is registered in `modes.js` and `kpg.js`; the editor shows the site table, talkgroup table,
   beta label, locked listen-only box and CPS protocol help.

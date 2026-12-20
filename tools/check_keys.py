@@ -7,7 +7,7 @@
 
 A key is named in four places: the spec's table (section 3), the firmware's defines (core/codeplug/codeplug_kv.h,
 CODEPLUG_KEY_*), the firmware's tables of keyed settings (CODEPLUG_KEY_ROW rows under core/) and the Codeplug Editor's
-table (site/static/js/codeplug/kv.js, KEYS). This checks that
+table (desktop/cps/static/js/codeplug/kv.js, KEYS). This checks that
 
 - every key is unique in each place and inside 0x0001-0x7FFF (0x8000 up is for development, never committed),
 - the spec's table and the firmware's defines hold the same keys,
@@ -24,7 +24,7 @@ import sys
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SPEC = "docs/spec/codeplug-settings.md"
 HEADER = "core/codeplug/codeplug_kv.h"
-EDITOR = "site/static/js/codeplug/kv.js"
+EDITOR = "desktop/cps/static/js/codeplug/kv.js"
 SCALARS = ("uint", "int", "bool", "enum", "id")
 
 

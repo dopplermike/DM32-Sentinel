@@ -8,9 +8,9 @@
 OUT_DIR/keys.json maps each key's name to its bit: the board's KEY_* enum (key_header: boards/BOARD/BOARD.h, else the
 header of a board family directory its BOARD_DIRS builds), in order from 0, named in lower case without KEY_
 ("fn_left": 16). OUT_DIR/radio.svg is the radio's drawing,
-site/static/img/radios/src/BOARD.svg, whose key-<name>, encoder and led ids the page makes clickable
-(docs/dev/website.md "Radio images"); a radio without one gets no radio.svg and the page draws its keys as buttons.
-OUT_DIR/mic.svg is its hand microphone, site/static/img/radios/src/BOARD-mic.svg, when it has a drawing of one; the
+desktop/cps/static/img/radios/src/BOARD.svg, whose key-<name>, encoder and led ids the page makes clickable
+(docs/dev/adding-a-radio.md); a radio without one gets no radio.svg and the page draws its keys as buttons.
+OUT_DIR/mic.svg is its hand microphone, desktop/cps/static/img/radios/src/BOARD-mic.svg, when it has a drawing of one; the
 page shows it below the radio.
 A file is rewritten only when its content changes. The script prints the files' paths, for make: a $(wildcard) of a
 directory made while make reads the Makefile can miss them.
@@ -82,7 +82,7 @@ def main():
     files = [os.path.join(out, "keys.json")]
     write(files[0], json.dumps(keys, separators=(",", ":")).encode())
     for src, name in ((board + ".svg", "radio.svg"), (board + "-mic.svg", "mic.svg")):
-        svg = os.path.join(ROOT, "site", "static", "img", "radios", "src", src)
+        svg = os.path.join(ROOT, "desktop", "cps", "static", "img", "radios", "src", src)
         dst = os.path.join(out, name)
         if os.path.exists(svg):
             with open(svg, "rb") as f:

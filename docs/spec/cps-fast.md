@@ -15,7 +15,7 @@ bytes: the open-firmware image of `open-firmware-cps.md` 7, as the CPS shows it.
 - At the end the radio re-reads its codeplug, as after a CPS `C 5`. No restart.
 
 The CPS stays: qdmr and the open-firmware CPS speak it. The fast protocol is for our own tools: `tools/cps_fast.py`
-and the web Codeplug Editor (`site/static/js/codeplug/fastlink.js`), which use it when the radio's VERSION features
+and the web Codeplug Editor (`desktop/cps/static/js/codeplug/fastlink.js`), which use it when the radio's VERSION features
 list `CPS_FAST`.
 
 - Firmware: `core/cps/cps_fast.c` (the engine, no RTOS), `core/cps/cps_lz4.c` (the codec), the hooks in
@@ -25,7 +25,7 @@ list `CPS_FAST`.
   Built without it, the command answers status 4 (unavailable).
 - Hosts: `tools/cps_fast.py`, the editor's `fastlink.js` and `transport.js`.
 - Tests: `tests/host/cpsFastTest.c` (the engine), `tests/host/cpsFastClientTest.py` (the client against `cpsSim`),
-  `site/tests/codeplug.test.mjs` (the editor's client against `cpsSim`).
+  `desktop/test/codeplug.test.mjs` (the editor's client against `cpsSim`).
 
 ## 1. Transport
 
@@ -234,7 +234,7 @@ comparing.
 
 Streams are LZ4 blocks: the public LZ4 block format (sequences of a token, literals, a 2-byte offset and a match
 length), one block per 4 KB, no frame header. The stub's sector reads use the same format, so the host decoders exist
-already: `stub/stubtool.py` (`lz4_block`, `lz4_encode`) and `site/static/js/flasher/lz4.js`.
+already: `stub/stubtool.py` (`lz4_block`, `lz4_encode`) and `desktop/cps/static/js/flasher/lz4.js`.
 
 ### 5.1 Which direction compresses on the radio
 
@@ -441,5 +441,5 @@ The stub stays the tool for firmware and whole-flash work.
 
 - Not yet run on a radio: the HIL test (a read against the CPS, a staged write, a power cut during a commit) is to be
   written once the owner flashes a build with the switch. The web editor speaks the protocol
-  (`site/static/js/codeplug/fastlink.js`) and is tested against the host simulator only; it keeps the CPS for
+  (`desktop/cps/static/js/codeplug/fastlink.js`) and is tested against the host simulator only; it keeps the CPS for
   radios that don't list `CPS_FAST`.

@@ -42,7 +42,7 @@ received in AM too: `tune()` sets `view.ch.mode` to FM in the air band and the b
 `core/radio/radio_bands.h`), the VFO's own mode with it, and RREQ_MODE refuses DMR there. The codeplug keeps the stored mode. Against a stored AM flag: it would need the native codeplug first, and an AM
 channel outside the air band has no use on these radios.
 
-The Codeplug Editor follows the same rule (`listenBand()` in `site/static/js/codeplug/model.js`, with the air band and
+The Codeplug Editor follows the same rule (`listenBand()` in `desktop/cps/static/js/codeplug/model.js`, with the air band and
 65-108 MHz for broadcast): a channel with its RX frequency in either band is RX Only with TX on RX, whether RX was
 typed, read from the radio or imported (`followListen()`), so the channel list, the exports and the image written show no
 other TX frequency. No radio transmits there: a TX frequency typed in either band (channel list, Bulk Edit or channel

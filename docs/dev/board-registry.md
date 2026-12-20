@@ -56,7 +56,7 @@ neighbor on the same platform.
 | `aprs_tocall` | one character, `1`-`9` or `A`-`Z` | The sixth character of the radio's APRS tocall `APRDF?` ([aprs.md](../spec/aprs.md) 4.2). Unique, except that a `part_of` board has its radio's; `0` is the host tests'. Never change or reuse one: it is meant to name the radio's model in the device identifier list |
 | `part_of` | string, optional | The radio this board is part of: a second SoC of the radio (`[flash.stub] bridge`), or another build of the same radio (with `variant_of`). The generated tables and the site list only that radio. A second SoC is flashed through the radio's own stub, keeps no codeplug and draws no screen, so the flash map and frame buffer checks are the radio's |
 | `debuglink_aliases` | list, optional | Names older firmware reported on the debug link |
-| `looks` | list of tables, optional | Other bodies the board ships in that look too different to share its picture: `{ id, name, also }`. Each is its own radio card on the site, drawn in `site/static/img/radios/src/<id>-<look id>.svg` (the site build refuses a missing drawing), and links to the board's page. `name` and every entry of `also` (the radios in that body) must be in the board's `also`; the board's own card lists the rest |
+| `looks` | list of tables, optional | Other bodies the board ships in that look too different to share its picture: `{ id, name, also }`. Each is its own radio card on the site, drawn in `desktop/cps/static/img/radios/src/<id>-<look id>.svg` (the site build refuses a missing drawing), and links to the board's page. `name` and every entry of `also` (the radios in that body) must be in the board's `also`; the board's own card lists the rest |
 | `variant_of` | string, optional | The board whose radio this board's image is one hardware variant of (its `runs.board` names this board). Only that board is listed on the site, in the README and in the manual's index. The web flasher reads what differs per board from the card (`variant_boards` in `radios.json`: id, flash entry, switches) and switches to it once the variant is picked or detected, or once a running radio reports one of this board's debug link names (Update, Detect Radio). The pick stays with the card (Back to the radio list and the same card again) and goes when another card is picked. A pick or detection at an install's Connect step that changes the board returns to the build step, so the image is built again. Those names are never the card's `debuglink_aliases` |
 | `iddb_small` | string, optional | Why the DMR ID database's room (area 1 and area 2 up to the flash map's `openfw_end`, [iddb-compact.md](../spec/iddb-compact.md) 2) is under half the data memory and under 16 MB. `check` refuses such a board without a reason, and a reason on a board whose room is large enough. Checked before a release: a radio isn't held to a database far smaller than its memory |
 
@@ -100,7 +100,7 @@ A variant is `{ code, name, level, notice, runs }`:
 | `notice` | Required below `supported`: what doesn't work yet. The flasher shows it as a warning when it reads or the user picks the variant |
 
 The web flasher reads the code before it writes (the stock console, the vendor identify reply) or asks the user, and
-refuses an image the variant doesn't run (`site/static/js/flasher/variant.js`). `check` requires a supported board
+refuses an image the variant doesn't run (`desktop/cps/static/js/flasher/variant.js`). `check` requires a supported board
 to have a supported variant that runs its own image.
 
 ### [status]
@@ -154,13 +154,13 @@ to the build directory and the image: `make BOARD=<id> BAND=vhf` writes `build/<
 |---|---|
 | `steps` | How to enter the bootloader, one step per item, for the web flasher and the manual |
 | `keys` | Optional: the short form the tools print |
-| `hold` | Optional: the keys held to enter it, by key name (the board's `KEY_*` in lower case, `["ptt", "sk1"]`). The web flasher marks them on the radio's picture and names them under it; `steps` stays the instructions. Each must be a key of the board (`tools/boards.py check`) and tagged in its drawing or listed in `data-undrawn` ([Radio images](website.md#radio-images)) |
+| `hold` | Optional: the keys held to enter it, by key name (the board's `KEY_*` in lower case, `["ptt", "sk1"]`). The web flasher marks them on the radio's picture and names them under it; `steps` stays the instructions. Each must be a key of the board (`tools/boards.py check`) and tagged in its drawing or listed in `data-undrawn` (Radio images) |
 | `banner` | Optional, default `true`. `false`: the radio's loader prints nothing when it starts in update mode. The web flasher then asks it with a read-only request until it answers, instead of listening for a banner |
 | `id` | Optional: the string the loader answers, also the magic of its files (`serial-loader`) |
 | `sign` | Optional: what the radio shows in the bootloader |
 
-The web flasher's radio picture can show what the screen looks like: `site/static/img/update/<board>.svg` in update mode,
-`site/static/img/normal/<board>.svg` with the original firmware running (320 × 240 or the display's size). `tools/boards.py`
+The web flasher's radio picture can show what the screen looks like: `desktop/cps/static/img/update/<board>.svg` in update mode,
+`desktop/cps/static/img/normal/<board>.svg` with the original firmware running (320 × 240 or the display's size). `tools/boards.py`
 lists them in radios.json (`flash.update_screen`, `flash.stock_screen`) when the file exists.
 
 `[flash.dfu]` (`usb-dfu`): `vid`, `pid`, `string1`, `product` (the USB identity) and `key_sha256`, `key_prefix` (the
@@ -253,7 +253,7 @@ so is one that sits at the top of a NAND the radios carry in more than one size 
 registry carries the list as `protect` (`registry.json`, `radios.json` `flash`, `flash-boards.json` `boards`, `c7000`
 and `f4stub`).
 
-What the tools do with it. `tools/rfoundry/rfoundry/protect.py` and `site/static/js/flasher/protect.js` hold the one
+What the tools do with it. `tools/rfoundry/rfoundry/protect.py` and `desktop/cps/static/js/flasher/protect.js` hold the one
 check each language uses:
 
 | Write | Behavior |

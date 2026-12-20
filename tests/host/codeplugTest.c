@@ -264,7 +264,7 @@ static void put_contact(uint16_t n, const char *name, uint32_t id, uint8_t type,
 	c[0x17] = ts_byte;
 }
 
-// The pseudo-random bytes site/tests/stock.test.mjs classifies, from the same generator in JavaScript's arithmetic (a
+// The pseudo-random bytes desktop/test/stock.test.mjs classifies, from the same generator in JavaScript's arithmetic (a
 // double product, then ToUint32): the web editor counts 0 good and 624 bad open-firmware records in them, the radio
 // the same less the general settings and the contacts it doesn't count. The product is rounded on its own (volatile):
 // a compiler that fuses the multiply and add (clang on arm64 does) gives other bytes

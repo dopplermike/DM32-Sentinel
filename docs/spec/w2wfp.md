@@ -69,7 +69,7 @@ nine roles. The DM-32UV's roles: SK1, SK2, then the home keys P1 and P2 (`boards
 the radio's own settings. When a codeplug lands (the key slots' reload, `ui_svc_storage.c` `w2_ui_keys`) a present key
 is set over them through the menu's own setter, so the menu shows it and can still change it until the next codeplug.
 
-Tests: `site/tests/w2wfp.test.mjs` (the slots both layouts, the function list against `keyfn_t`).
+Tests: `desktop/test/w2wfp.test.mjs` (the slots both layouts, the function list against `keyfn_t`).
 
 ## 4. Simple mode
 
@@ -113,11 +113,11 @@ no boot text it falls back to RadioFoundry's. Simulator token: `w2splash`.
 
 ## 6. W2WFP CPS, the desktop program
 
-`desktop/` wraps the site (the Codeplug Editor, the flasher and the manual) as a desktop program for Windows and macOS,
+`desktop/` wraps the app (the Codeplug Editor, the flasher and the manual) as a desktop program for Windows and macOS,
 the way a vendor's CPS installs. Electron, not the system WebView: Web Serial and WebUSB, which reach the radio, are
 Chromium's. `main.js`
-serves the built site (`site/build.py --out desktop/app`) on 127.0.0.1 and a free port only, a secure context for Web
-Serial that nothing on the network reaches; a path outside the site is refused. It grants the page serial, USB and HID
+serves the built app pages (`desktop/build_app.py --out build/desktop-app`, copied to `desktop/app`) on 127.0.0.1 and a free port only, a secure context for Web
+Serial that nothing on the network reaches; a path outside the app is refused. It grants the page serial, USB and HID
 devices only, and picks the device itself (`select-serial-port`, `select-usb-device`): one candidate is taken, several
 are listed by name and port. Links off the program open in the browser. Menu: File (Codeplug Editor, Install Firmware,
 Quit), View, Help (Manual, About). On macOS the program also has the system's own app menu, keeps running when its last
@@ -144,8 +144,8 @@ programming cable's USB-serial chip is supported by macOS 11 and later (CH340, C
 
 ## 7. KPG-style System/Personality and Zone/Channel (editor)
 
-Two Codeplug Editor tabs that program the radio the way Kenwood's KPG-D1/D3 do (`site/static/js/editor/kpg.js`, the
-data in `site/static/js/codeplug/kpg.js`). The radio sees none of it: it reads plain channels and zones.
+Two Codeplug Editor tabs that program the radio the way Kenwood's KPG-D1/D3 do (`desktop/cps/static/js/editor/kpg.js`, the
+data in `desktop/cps/static/js/codeplug/kpg.js`). The radio sees none of it: it reads plain channels and zones.
 
 - **System/Personality.** The System List (add, delete, move); a system's General: name, protocol (Analog, DMR, NXDN,
   P25 conventional), and the Time-out Timer and Squelch Level its personalities share (Per personality: each keeps its
@@ -166,7 +166,7 @@ data in `site/static/js/codeplug/kpg.js`). The radio sees none of it: it reads p
 - **Storage** (settings area): 0x8008 the systems (protocol, squelch, TOT, name), 0x8009 each channel's system, 0x800A the
   links. A system's TOT and squelch go onto its personalities at each save. Undo covers the systems too.
 
-Tests: `site/tests/w2wfp.test.mjs` (systems, membership and links through a save and a read; a copy following its
+Tests: `desktop/test/w2wfp.test.mjs` (systems, membership and links through a save and a read; a copy following its
 personality; a personality removed; no systems, no keys).
 
 ## 8. Trunked systems in System/Personality (editor)
@@ -195,7 +195,7 @@ the radio: the firmware's P25, DMR Tier III and Capacity Plus followers do the w
   (receive only, kind 7). Hytera XPT and a non-standard Tier III are not followed. A zone holds at most 64 talk group channels (the radio's P25 scan and follower tables
   hold 64); the rest of its 100 channels are conventional.
 
-Tests: `site/tests/w2wfp.test.mjs` (a P25 trunked system, its control channel and talkgroups through a save and a read,
+Tests: `desktop/test/w2wfp.test.mjs` (a P25 trunked system, its control channel and talkgroups through a save and a read,
 the link kept after its system is renamed).
 
 ## 9. One protocol per system; Group ID scan; no Channels tab (editor)
@@ -222,7 +222,7 @@ the link kept after its system is renamed).
   channel hears beyond its TX contact. (Channels written by an earlier version already carry their list in their own
   record, so nothing is lost.) A DMR channel with neither hears only its TX contact's group.
 
-Tests: `site/tests/w2wfp.test.mjs` (the box's byte in the record, the list lock and the channel's own list through a
+Tests: `desktop/test/w2wfp.test.mjs` (the box's byte in the record, the list lock and the channel's own list through a
 save and a read; which modes fit which protocol).
 
 ## 10. NXDN: radio ID per system, group ID display, receive diagnosis
@@ -328,7 +328,7 @@ later look.
   radio's fonts, the owner's boot lines small under them, and the board, version and "RadioFoundry" along the foot.
   Key 0x8005: 0 (or absent) this screen, 1 the boot text large, 2 RadioFoundry's. `tools/w2wfp/logo_c.py` makes the
   header from `tools/w2wfp/w2wfp-mark.svg`.
-- The editor and the Windows program: the mark as the site icon (icon.svg, icon-32.png, apple-touch-icon.png), the
+- The editor and the Windows program: the mark as the app icon (icon.svg, icon-32.png, apple-touch-icon.png), the
   window and installer icon (desktop/icon.png, desktop/icon.ico; 16-32 px drop the outer waves), "W2WFP
   RadioWorks" in the header, and the Reverse-on-Navy lockup over the program's pages.
 
@@ -446,7 +446,7 @@ talkgroup table. Unlike Open File's CSV, which replaces the whole table, the row
 Cells that don't read are left at their defaults and counted. The **DMR ID Database** (RadioID.net) is no longer a tab:
 it sits folded under the Contacts tab's contacts, opened by anything that used to show its tab.
 
-Tests: `site/tests/w2wfp.test.mjs` (a channel sheet with talkgroups, zones and RX Only added beside a channel already
+Tests: `desktop/test/w2wfp.test.mjs` (a channel sheet with talkgroups, zones and RX Only added beside a channel already
 there; one without RX Only; a contact sheet with a duplicate; RadioReference columns are not a sheet).
 
 ### 17.3 A DMR Tier III system page
@@ -686,7 +686,7 @@ Two settings-area keys ([codeplug-settings.md](codeplug-settings.md) 3):
 | 17 | n | the name |
 | 17 + n | 2 × entries | the channels |
 
-The editor writes both keys (`site/static/js/codeplug/scanlists.js`); a list it removes takes its entry with it, and
+The editor writes both keys (`desktop/cps/static/js/codeplug/scanlists.js`); a list it removes takes its entry with it, and
 zone map bytes after the last zone that names a list are cut. The radio reads a list when a scan starts and its
 entries a chunk of 16 at a time (`codeplug_kv_get_at`), so a list is never held whole (18.6).
 
@@ -744,7 +744,7 @@ channel it was put on without a call, which this engine has no use for, and the 
 
 Tests: `tests/host/radioFeaturesTest.c` (`test_scan_list`: a zone's list, its priority channel's look-back (the short
 check, the 2000 ms default, Look-back B while holding), the revert channels, and a list drawn from two zones),
-`tests/host/uiFlowTest.c` (the strip's name and P), and `site/tests/w2wfp.test.mjs` (the editor's round trip and its
+`tests/host/uiFlowTest.c` (the strip's name and P), and `desktop/test/w2wfp.test.mjs` (the editor's round trip and its
 Problems).
 
 ## 19. Scan, update 20
@@ -954,7 +954,7 @@ something else. A contact can now belong to one trunked system:
   table with a system picked) become that system's contacts, apart from a conventional contact of the same ID. With
   "Also make a receive-only channel for each talkgroup" off, they are the system's contacts only.
 
-Tests: `site/tests/w2wfp.test.mjs` (an import ties the talkgroups, a conventional contact of the same ID left alone, the
+Tests: `desktop/test/w2wfp.test.mjs` (an import ties the talkgroups, a conventional contact of the same ID left alone, the
 key's round trip, contacts only); `radioCoreTest.c` (a trunked contact doesn't name a conventional call).
 
 ## 29. P25 trunked: a short look on the updates of a call just left
@@ -1052,7 +1052,7 @@ in `ui_svc_storage.c` `w2_ui_keys`.
 Tests: `tests/host/uiFlowTest.c` (the W2 flows: each style's Home, its call, transmit, scan and emergency, the clock with
 and without GPS time, high contrast's fallback, the key in each direction and locked), `radioCoreTest.c`
 `test_w2_style_keys` (the keys, out of range, the mode taken only when it changes), `keyassignTest.c` (the function's
-value), `site/tests/w2wfp.test.mjs` (the keys' round trip, the function's place). The simulator's tokens: `style:`,
+value), `desktop/test/w2wfp.test.mjs` (the keys' round trip, the function's place). The simulator's tokens: `style:`,
 `utcoff:`, `w2opt:`, `w2toast:`, `night:`, `zonename:`, `p25ch:`, `nxdnch:`, `brightdarkkey`; `uiSim --batch` draws a
 list of scripts to PNGs and one contact sheet.
 ### 30.1 A short screen (160x128 class)
@@ -1156,39 +1156,36 @@ with, so Install and Update need no build service and no custom build.
   RadioFoundry's copyright, as MIT asks. What tools and the flasher recognize the firmware by (the host link's
   description, the image's marker) is unchanged.
 - **Support line** (`W2_SUPPORT_URL`): About's "Support the project:" line, left out while it is empty.
-- **The shipped firmware** (`.github/workflows/w2wfp-dm32.yml`): the site job takes the firmware job's image as
-  `static/firmware/radioworks_dm32.bin` with `static/firmware/bundled.json` (`tools/w2wfp/bundle_firmware.py`: name,
+- **The shipped firmware** (`.github/workflows/w2wfp-dm32.yml`): the desktop-app job takes the firmware job's image as
+  `desktop/cps/static/firmware/radioworks_dm32.bin` with `desktop/cps/static/firmware/bundled.json` (`tools/w2wfp/bundle_firmware.py`: name,
   board, version from `git describe`, commit, size, SHA-256). Neither is committed (`.gitignore`).
-- **Flasher** (`site/static/js/flasher/app.js`): `bundledFor` reads `bundled.json` once. For its radio the build
+- **Flasher** (`desktop/cps/static/js/flasher/app.js`): `bundledFor` reads `bundled.json` once. For its radio the build
   step has nothing to choose ("This program comes with RadioWorks Firmware ... Select Next"), and `requestBuild`
   (Install and Update) loads the shipped image, checks its size and SHA-256 and the board's checks (`verify`), instead
   of asking the build service. A version link, or "Use my own firmware build", still works as before.
 - **Releases**: a `v*` tag runs the workflow and publishes a GitHub release with `radioworks_dm32.bin` and the CPS
   installer and portable program.
 
-Tests: `site/tests/buildfit.test.mjs` (the shipped firmware's failure shows like a build's); `tools/w2wfp/
+Tests: `desktop/test/buildfit.test.mjs` (the shipped firmware's failure shows like a build's); `tools/w2wfp/
 bundle_firmware.py` is run by the workflow.
 
 **The public page** (34, continued): `README.md` is RadioWorks' front page (what it does, how to install and update,
 legal notes, the Ko-fi link and RadioFoundry's credit), with screenshots in `docs/w2wfp/img`; the original front page
 is `README.radiofoundry.md` (`tools/registry_docs.py` keeps its radio table there). Ko-fi (`ko-fi.com/w2wfp`) is on the
 radio's About page (`W2_SUPPORT_URL`), every CPS page's header and footer (`SUPPORT_URL` in
-`site/rfoundrysite/build.py`), GitHub's Sponsor button (`.github/FUNDING.yml`) and the issue chooser. The site's links
-point at `github.com/w2wfp/radioworks` (`site/build.py` DEFAULT_REPO). The site is published only inside the desktop
-CPS: there is no web CPS or web flasher, and no GitHub Pages site (`tools/w2wfp/check_no_web.py`).
+`desktop/buildlib/build.py`), GitHub's Sponsor button (`.github/FUNDING.yml`) and the issue chooser. The CPS's links
+point at `github.com/w2wfp/radioworks` (`desktop/build_app.py` DEFAULT_REPO). There is no web site, no web CPS and no web
+flasher, and no GitHub Pages site: the CPS is only the desktop program for the user's computer (`tools/w2wfp/check_no_web.py`).
 
-## 35. The web site as RadioWorks'
+## 35. The desktop CPS as RadioWorks'
 
-The site (inside the CPS, which wraps it) is RadioWorks':
+The CPS program (Electron, `desktop/main.js`) wraps the app pages built from `desktop/cps/` and `desktop/buildlib/`:
 
-- **Home** (`site/templates/home.html`, `w2home.*` strings): the lockup, what RadioWorks is, Download for Windows (the
-  latest release), Install in your browser, Ko-fi; the three styles' screens (`site/static/img/w2wfp`); what it does;
-  four steps to start and how to update; a Ko-fi card with the next goal; good to know (the radio, the codec, amateur
-  use, RadioFoundry's credit). The hero's radio drawing shows a RadioWorks screen (`hero-screen.png`, `W2_RADIO` in
-  `site/rfoundrysite/build.py`).
-- **Navigation**: Download (the latest release), Install, Codeplug, Docs, Features, Support. The other pages (radios,
-  screenshots, tools) are still built and linked from the docs.
-- **Name**: the site's text says RadioWorks where it named the product (every language). The footer says "RadioWorks
+- **Pages**: the Codeplug Editor (`/codeplug/index.html`), the flasher (`/flash/index.html`), Tools
+  (`/tools/index.html`), Support and FAQ (`/support/`), and the manual (`/docs/`). There is no home page, radio
+  catalogue or screenshots page.
+- **Navigation**: Download (the latest release), Install, Codeplug, Docs, Tools, Support.
+- **Name**: the text says RadioWorks where it named the product (every language). The footer says "RadioWorks
   is MIT licensed, built on RadioFoundry"; RadioFoundry's community card is replaced by Ko-fi's.
 
 ## 36. Audio: mic and receive sensitivity, EQ styles
@@ -1284,7 +1281,7 @@ write of the same codeplug. Mic AGC and noise reduction stay radio settings.
 Tests: `tests/host/voiceAudioTest.c` (each style's gain at 150 Hz, 1 kHz and 3.4 kHz on both paths, saturation, the
 gate, the floors), `micGainTest.c` (sensitivity plus gain), `radioFeaturesTest.c` test_rx_sens (FM),
 `radioCoreTest.c` test_dmr_rx (a weak and a strong DMR call with Local), `uiFlowTest.c` (the Audio group),
-`site/tests/w2wfp.test.mjs` (the keys round-trip).
+`desktop/test/w2wfp.test.mjs` (the keys round-trip).
 
 ## 37. Talkgroups and Contacts: folders
 
@@ -1390,7 +1387,7 @@ luma, and the band still says RX, so the color is never the only sign.
 
 Tests: `uiFlowTest.c` (Tactical's clock and SQ, Zulu on both styles, the band amber, the caller's and the talkgroup's
 color, the emergency's red: the simulator's `w2color:` token and `paper=` check), `radioCoreTest.c` `test_w2_style_keys`
-(the Zulu bit, the table, a radio and a talkgroup of one ID kept apart, past 32), `site/tests/w2wfp.test.mjs` (the key's
+(the Zulu bit, the table, a radio and a talkgroup of one ID kept apart, past 32), `desktop/test/w2wfp.test.mjs` (the key's
 round trip, at most 32, the Zulu bit).
 
 ## 39. Auto timeslot
@@ -1578,7 +1575,7 @@ editor says so (`editor.bcast_removed`) and marks the codeplug changed, so the n
 An import's go the same way (`change`).
 
 Tests: `radioListenBandsTest` (test_bcast_channel, test_bcast_dead, test_bcast_vfo), `aprsRadioTest`
-test_bcast_channel, `uiFlowTest` (W FM radio flows), `site/tests/w2wfp.test.mjs` and `editor.test.mjs`.
+test_bcast_channel, `uiFlowTest` (W FM radio flows), `desktop/test/w2wfp.test.mjs` and `editor.test.mjs`.
 
 The same update: the page's sidetone plays once the carrier is down (paging.md 6), and the settings area's continuation
 holds about 500 trunked talkgroups (codeplug-settings.md 2.4; 1.9.11).
@@ -1589,12 +1586,12 @@ holds about 500 trunked talkgroups (codeplug-settings.md 2.4; 1.9.11).
   (`ADVANCED_TABS`). Every channel, whatever its mode, kind, system or zone; filter, sort, edit in place and bulk edit
   as in any table. A read-only **Zones** column (`inZones`) names the zones that hold the channel, or "(no zone)".
   **Add to zone** puts the checked channels (or the focused one) at the end of a zone, each once, refused whole when
-  the zone would pass `LIMITS.zoneChannels`; one undo step. Tests: `site/tests/w2wfp.test.mjs`.
+  the zone would pass `LIMITS.zoneChannels`; one undo step. Tests: `desktop/test/w2wfp.test.mjs`.
 - **Experimental receive** ([radio-features.md](radio-features.md) 6.2, the radio's hardware page): the board's
   receive-only ranges reach 700/800 MHz public safety, the US cellular bands left out. Every receive mode works there;
   the setting is turned on past a disclaimer screen (`rxext`). The CPS warns on such a channel (`ext_rx`) and imports
   rows there receive only (`EXT_RX_HZ` in `codeplug/model.js`). Tests: `radioCoreTestP25` (`test_rx_ext_digital`),
-  `uiFlowTest` (the disclaimer flows), `site/tests/w2wfp.test.mjs`.
+  `uiFlowTest` (the disclaimer flows), `desktop/test/w2wfp.test.mjs`.
 
 ## 49. P2.1: Modern's menu as a grid of tiles
 
@@ -1616,7 +1613,7 @@ it draws, Down and OK, a number).
 
 Each mode's own ID, and the DMR and NXDN talk alias, is global or set per zone (Will, 2026-12-14). The Codeplug Editor's
 Radio tab has an Identity section with a sub-tab per mode (DMR, NXDN, P25, MDC-1200). Keys 0x8050-0x8057
-([codeplug-settings.md](codeplug-settings.md) 3); code `core/codeplug/codeplug_ident.c`, `site/static/js/codeplug/ident.js`.
+([codeplug-settings.md](codeplug-settings.md) 3); code `core/codeplug/codeplug_ident.c`, `desktop/cps/static/js/codeplug/ident.js`.
 
 | Value | Global (as before) | Per zone |
 |---|---|---|
@@ -1692,7 +1689,7 @@ Dual watch is out of RadioWorks, P and E (Will, 2026-12-17). The DM-32's build s
 | Settings from an older build | A dual watch that was running at power off doesn't come back |
 | CPS | A/B and Dual watch aren't offered on the Buttons page; a codeplug that has one shows Default (`KEY_FN_RETIRED`, `records.js`). The radio ignores the value either way |
 
-Tests: `keyassignTestNoDual` (a stored A/B or Dual watch key reads as Default), the site's keys tests (the two
+Tests: `keyassignTestNoDual` (a stored A/B or Dual watch key reads as Default), the app's keys tests (the two
 functions retired).
 
 ## 53. P2.3.0: FRS/GMRS in FM only
@@ -1710,7 +1707,7 @@ private E line keeps digital there. Build switch `CONFIG_PART95_FM_ONLY`, on in 
 Open: whether a receive-only digital channel there stays allowed (it is now).
 
 Tests: radioListenBandsTest (`test_part95`: the band's ends, DMR refused, FM keys, a TX frequency just outside keys),
-the site's w2wfp tests (the editor's check).
+the app's w2wfp tests (the editor's check).
 
 ## 54. 2.3.0: no satellite passes
 
@@ -1722,10 +1719,10 @@ builds with the switch on.
 |---|---|
 | Radio | No TLE storage, pass prediction or tracking. Tools has no Satellite row, so no pass list, satellite detail or TLE editor. The 12 KB of update staging the feature kept is free |
 | Debug link | The satellite command (0x26) answers as for any build without the feature |
-| CPS | No Satellite TLE Update page and no card for it on the Tools page (the site builds them only when a radio it lists has the feature). After a firmware update the CPS doesn't offer to load TLEs, since the radio doesn't report the feature |
+| CPS | No Satellite TLE Update page and no card for it on the Tools page (the app builds them only when a radio it lists has the feature). After a firmware update the CPS doesn't offer to load TLEs, since the radio doesn't report the feature |
 | TLEs from an older build | Unused: the radio no longer reads them |
 
-Tests: `uiFlowTest` (Tools has no Satellite row), the site's `i18n_test` (no TLE page or card).
+Tests: `uiFlowTest` (Tools has no Satellite row), the app's `i18n_test` (no TLE page or card).
 
 ## 55. 2.3.0: Modern in Bright mode is the standard display
 
@@ -1760,7 +1757,7 @@ firmware uses, and the EZ Importer accepts RadioReference conventional tables th
 
 A conventional DMR channel is **DMR Tier I (direct)** when `txHz` is absent or equals `rxHz`, or when Force Direct Mode
 (`dmo`) is on. It is **DMR Tier II (repeater)** when `txHz` is a separate frequency and Force Direct Mode is off. The
-rule is `dmrDirect(c) = !(c.txHz && c.rxHz !== c.txHz && !c.dmo)` in `site/static/js/codeplug/kpg.js`; it is the
+rule is `dmrDirect(c) = !(c.txHz && c.rxHz !== c.txHz && !c.dmo)` in `desktop/cps/static/js/codeplug/kpg.js`; it is the
 firmware's `cfg.rmo = ch->tx_hz != 0 && ch->rx_hz != ch->tx_hz && !ch->dmo` in `core/radio/radio_sm.c` (`dmr_configure`).
 
 | Place in the CPS | What it shows |
@@ -1771,11 +1768,11 @@ firmware's `cfg.rmo = ch->tx_hz != 0 && ch->rx_hz != ch->tx_hz && !ch->dmo` in `
 | System/Personality list Type column and Zone/Channel Personality Information Protocol row | The channel's tier |
 
 `dmrTierKey(c)` is the one function behind all four places, so the text the user reads always agrees with the engine. The
-strings live in `site/i18n/en.json`.
+strings live in `desktop/cps/i18n/en.json`.
 
 ### 56.2 RadioReference conventional and Tier I/II tables
 
-`rrMode()` in `site/static/js/codeplug/rr.js` accepts, besides `FM`/`FMN`/`P25`/`NXDN`:
+`rrMode()` in `desktop/cps/static/js/codeplug/rr.js` accepts, besides `FM`/`FMN`/`P25`/`NXDN`:
 
 | Mode text (case, spaces, `_`, `-` and parentheses ignored) | Result |
 |---|---|
@@ -1825,7 +1822,7 @@ limits are unchanged.
    (w2wfp.md 9). A learned `tsAuto = 3` (Auto TS2) and a fixed slot 2 survive the round trip, and Scan Add off
    (`zoneSkip = true`) survives. No encryption path is involved: DMR privacy/AES stays off and no key is added.
 
-Tests: `site/tests/w2wfp.test.mjs` ("DMR conventional: Tier I (direct) and Tier II (repeater) names, RR Tier I/II table
-import, Auto timeslot, contacts and group lists") and `site/tests/editor.test.mjs` ("DMR conventional channels show their
+Tests: `desktop/test/w2wfp.test.mjs` ("DMR conventional: Tier I (direct) and Tier II (repeater) names, RR Tier I/II table
+import, Auto timeslot, contacts and group lists") and `desktop/test/editor.test.mjs` ("DMR conventional channels show their
 tier..."), with the existing mode, editor, i18n and w2wfp tests. Bounds checked there: 64 talk groups and 100 channels
 per zone (`LIMITS`), 16-character names, radio band filtering, 1024-channel cap and the existing key map.

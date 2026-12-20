@@ -717,7 +717,7 @@ class OtherRadioStock(unittest.TestCase):
 
 class NoCodecFile(unittest.TestCase):
     """A file known to hold no codec (stockfw.NO_CODEC_FILES) is named and refused, as the flasher does
-    (site/tests/flasher.test.mjs). The real file is never in the repository: a stand-in registered under its hash."""
+    (desktop/test/flasher.test.mjs). The real file is never in the repository: a stand-in registered under its hash."""
     REAL = "a09ab4d364d199853204ebdf068ba0886d7e7bb99689f08437aae52104474a7e"
 
     def stand_in(self):

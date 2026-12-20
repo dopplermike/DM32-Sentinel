@@ -8,7 +8,7 @@ the open-firmware layout has no field for. A new setting gets a key, not a place
 that don't know a key keep it. Firmware and tools that don't know the area don't see it.
 
 Code: `core/codeplug/codeplug_kv.c` (the area), `core/codeplug/codeplug_keys.c` (tables of keyed settings),
-`site/static/js/codeplug/kv.js` (Codeplug Editor).
+`desktop/cps/static/js/codeplug/kv.js` (Codeplug Editor).
 
 ## 1. Where
 

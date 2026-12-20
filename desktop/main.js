@@ -2,7 +2,7 @@
 // Copyright (c) 2026 The RadioFoundry Authors
 // W2WFP RadioWorks CPS: the Codeplug Editor and the flasher as a Windows program (docs/spec/w2wfp.md 6). Electron, because it
 // carries Chromium, the browser engine whose Web Serial and WebUSB reach the radio (the system WebView doesn't).
-// The site the build made (site/build.py) is in app/ and is served on 127.0.0.1 only: localhost is a secure context,
+// The app pages the build made (desktop/build_app.py) are in app/ and are served on 127.0.0.1 only: localhost is a secure context,
 // so Web Serial works, and nothing is reachable from the network. Pages from anywhere else open in the browser.
 "use strict";
 const { app, BrowserWindow, Menu, dialog, shell, session, net } = require("electron");
@@ -30,32 +30,19 @@ const TYPES = {
 	".webmanifest": "application/manifest+json", ".xml": "application/xml",
 };
 
-// The satellite page's AMSAT bulletin (tletool.js): the site's own server fetches it for the page (site/build.py
-// --serve), because AMSAT's server doesn't let a page from another origin read it. Without this route the program
-// answered 404 and the page's Push and Create buttons stayed greyed out. Through Electron's net, so the system's proxy
-// settings apply; capped at 1 MB and 20 s, as the site's server is
-const AMSAT_TLE = "https://www.amsat.org/tle/daily-bulletin.txt";
-const TLE_MAX = 1000000;
-let tleCache = null;	// { at, body }: an hour, as the site's Cache-Control says
+// The satellite page's AMSAT bulletin (tletool.js): tle.js fetches it through Electron's net, so the system's
+// proxy settings apply. Cached for an hour, as the old server's Cache-Control said; replies are never cached.
+const { fetchAmsatTle } = require("./tle.js");
+let tleCache = null;	// { at, body }: an hour
 async function amsatTle(res) {
 	try {
 		if (tleCache === null || Date.now() - tleCache.at > 3600 * 1000) {
-			const ctl = new AbortController();
-			const timer = setTimeout(() => ctl.abort(), 20000);
-			let body;
-			try {
-				const r = await net.fetch(AMSAT_TLE, { headers: { Accept: "text/plain", "User-Agent": "W2WFP RadioWorks CPS TLE updater" },
-					signal: ctl.signal });
-				if (!r.ok) throw new Error(`AMSAT answered ${r.status}`);
-				body = Buffer.from(await r.arrayBuffer());
-			} finally {
-				clearTimeout(timer);
-			}
-			if (body.length > TLE_MAX) {
-				res.writeHead(502, { "Content-Type": TYPES[".txt"] }).end("AMSAT bulletin exceeds the size limit");
+			const r = await fetchAmsatTle(net.fetch);
+			if (r.status !== 200) {
+				res.writeHead(502, { "Content-Type": TYPES[".txt"] }).end(r.body);
 				return;
 			}
-			tleCache = { at: Date.now(), body };
+			tleCache = { at: Date.now(), body: r.body };
 		}
 		res.writeHead(200, { "Content-Type": TYPES[".txt"], "Cache-Control": "no-store" }).end(tleCache.body);
 	} catch {
@@ -63,7 +50,7 @@ async function amsatTle(res) {
 	}
 }
 
-// The site on 127.0.0.1, a free port: resolves to its origin
+// The app pages on 127.0.0.1, a free port: resolves to its origin
 function serve() {
 	const server = http.createServer((req, res) => {
 		let rel;
@@ -120,7 +107,7 @@ function devices(win) {
 	if (wired === s) return;
 	wired = s;
 	const here = () => BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0] || null;
-	// The radio's ports, for the program's own pages only. The site uses no WebHID, so HID is never granted
+	// The radio's ports, for the program's own pages only. The program uses no WebHID, so HID is never granted
 	s.setPermissionCheckHandler((wc, permission, requestingOrigin) =>
 		["serial", "usb"].includes(permission) && sameOrigin(requestingOrigin, origin));
 	s.setDevicePermissionHandler((d) => ["serial", "usb"].includes(d.deviceType) && sameOrigin(d.origin, origin));
@@ -146,7 +133,7 @@ function createWindow(origin) {
 		webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
 	});
 	devices(win);
-	// A program, not a web page: the site's header, footer and community boxes go; the title stays the program's
+	// A program, not a web page: the app's header, footer and community boxes go; the title stays the program's
 	win.on("page-title-updated", (e, title) => {
 		e.preventDefault();
 		win.setTitle(`${APP} · ${title.replace(/ · RadioFoundry$/, "")}`);
