@@ -28,7 +28,7 @@ registry: $(REGISTRY_JSON)
 .DEFAULT_GOAL := all
 
 # The standalone /ws demo page carries a copy of the radio page's screen and audio decoders; this brings the copy up
-# to date (site/tests/wsdemo.test.mjs fails until it is)
+# to date (desktop/test/wsdemo.test.mjs fails until it is)
 ws-demo:
 	python3 -I tools/sync_ws_demo.py
 .PHONY: ws-demo

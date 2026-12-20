@@ -156,7 +156,7 @@ and the code works when its translation is missing: the English shows.
 
 - Mark new text, run `python3 tools/i18n.py --sync`, and commit the catalogs with the code.
 - Translate new and rewritten strings into every language when you can (radio `core/ui/lang/*.po`, site
-  `site/i18n/*.json`). When you can't, list them as an open task in the pull request
+  `desktop/cps/i18n/*.json`). When you can't, list them as an open task in the pull request
   (`- [ ] translations: es, it`); CI fails on a missing translation, and they are done before the merge.
 - English you changed while a translation stayed the same is a CI warning, not a failure: check each language and
   update it when the meaning changed.

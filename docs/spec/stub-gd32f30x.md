@@ -16,7 +16,7 @@ cycle. Which radios are on this platform: [feature-matrix.md](../feature-matrix.
 | The target's facts and the board record check (portable) | `stub/gd32f30x/gd32stub.h`, `gd32stub_board.c`, `gd32stub_header.h` |
 | Host test | `tests/host/gd32stubTest.c`: the sector map, the record, the image header, the engine's rules at a bootloader end that is not on an STM32F4 sector |
 | Host tool | `stub/f4stub.py` (through `stub/stubtool.py`) and the web flasher's `f4stub.js`, shared with the STM32F4 stub; each embeds or serves this image (section 8) |
-| Host tool test | `tests/host/gd32stubSim.c` with `f4stub_wire_check.py --gd32`: the host tool against the real engine; `f4stub.py --self-test`; `site/tests/f4stub.test.mjs` |
+| Host tool test | `tests/host/gd32stubSim.c` with `f4stub_wire_check.py --gd32`: the host tool against the real engine; `f4stub.py --self-test`; `desktop/test/f4stub.test.mjs` |
 | Switch | `CONFIG_STUB_ENTRY`, on by default (`config/features.mk`) |
 
 Status (2026-10-31): built and host tested, host tools included. Nothing has run on a radio.
@@ -183,7 +183,7 @@ other target before it sends anything that writes.
 | Protect list | every erase and program is checked against the board's `[[flash.protect]]` before it is sent |
 
 The flash after the application (a board's codec slot, if any) is written only from an image merged with it, as on
-the STM32F4 radios. The web flasher's driver (`site/static/js/flasher/f4stub.js`) has the same target table and
+the STM32F4 radios. The web flasher's driver (`desktop/cps/static/js/flasher/f4stub.js`) has the same target table and
 `data/f4-stub.json` carries each target's image (`targets.<target>`), but no flasher route offers the stub on a radio of
 this platform yet.
 

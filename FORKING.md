@@ -95,7 +95,7 @@ What a feature gains by living in this tree:
 | Radios | Available on every supported radio whose hardware can run it, and on radios ported later ([feature matrix](docs/feature-matrix.md)) | The radios you port and maintain |
 | Upkeep | Changes to the core are made with your code in the tree, so it keeps building and working. Fixes from every contributor reach it. | You merge upstream changes yourself, and the merges get harder as the trees diverge |
 | Testing | CI builds every radio with your switch on and off and runs the host tests under sanitizers. Maintainers run the HIL tests on real radios against the SDR bench ([testing](docs/dev/testing.md)). | Your own test setup |
-| Users | One install, with the web flasher, the Codeplug Editor, the manual and the translations. Users get your feature together with everyone else's. | Users choose between firmwares |
+| Users | One desktop program, with the flasher, the Codeplug Editor, the manual and the translations. Users get your feature together with everyone else's. | Users choose between firmwares |
 | Review | Review by people who work on these chips every day ([gotchas](docs/spec/gotchas.md)) | Your own review |
 | Credit | Your name on your commits, in [CONTRIBUTORS](CONTRIBUTORS), in the [contributors list](https://github.com/radiofoundry/radiofoundry/graphs/contributors) and in the release notes. You keep the copyright in the code you wrote and are credited among "The RadioFoundry Authors". | Your project's own credits |
 | Direction | Changes go through review and the project's rules | You decide everything |

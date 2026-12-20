@@ -2379,7 +2379,7 @@ check-run:
 # The web control page's set (CONFIG_NET_WEBCTL) in its own table: its index.html replaces the plain one, so the two
 # can't share a table. A radio with a drawing, and a hand mic's if one has it, gives it its keys.json, radio.svg and
 # mic.svg
-WEBCTL_SVGS   := $(wildcard $(ROOT)/site/static/img/radios/src/*.svg)
+WEBCTL_SVGS   := $(wildcard $(ROOT)/desktop/cps/static/img/radios/src/*.svg)
 WEBCTL_MIC    := $(firstword $(filter %-mic.svg,$(WEBCTL_SVGS)))
 WEBCTL_BOARD  := $(if $(WEBCTL_MIC),$(notdir $(WEBCTL_MIC:-mic.svg=)),$(notdir $(basename $(firstword $(WEBCTL_SVGS)))))
 WEBCTL_ASSETS := $(sort $(wildcard $(ROOT)/core/net/webctl_assets/*)) gen/webctl/keys.json gen/webctl/radio.svg \

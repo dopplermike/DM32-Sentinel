@@ -2,8 +2,8 @@
 # Copyright (c) 2026 The RadioFoundry Authors
 """The AnyTone update mode (boards.py family "anytone-update"): the radio's own firmware update protocol on the
 radio's USB serial port, which the bootloader runs when the radio is turned on with the board's keys held
-. rfoundry (cli.py), tools/anytone_update.py and the web flasher
-(site/static/js/flasher/anytone.js) speak it the same way.
+. rfoundry (cli.py), tools/anytone_update.py and the CPS flasher
+(desktop/cps/static/js/flasher/anytone.js) speak it the same way.
 
 The radio names its model when asked (byte 02), and the name differs by MCU: a GD32 radio and an Artery radio of the
 same model answer different names, as the vendor's files carry them (board.toml [flash.anytone] models, per [hardware]

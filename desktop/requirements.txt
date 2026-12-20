@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 The RadioFoundry Authors
+# The app builder's dependency (MIT licensed): Markdown for docs/ and the FAQ (pure Python)
+markdown-it-py==3.0.0
+mdurl==0.1.2

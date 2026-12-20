@@ -114,8 +114,7 @@ that window of the panel); the check then sizes the buffer by the gallery class'
 ## The drawing
 
 The site, the web control page and the web flasher's update mode steps show the radio as a drawing,
-`site/static/img/radios/src/<b>.svg`; until it has one, a generic drawing from `board.toml` `[frame]` stands in. Its rules are in
-[Radio images](website.md#radio-images). Once the board's key enum is written, run `tools/svg_keys.py tag <b>`: it tags
+`desktop/cps/static/img/radios/src/<b>.svg`; until it has one, a generic drawing from `board.toml` `[frame]` stands in. Its rules are in [Adding a radio](adding-a-radio.md#the-drawing). Once the board's key enum is written, run `tools/svg_keys.py tag <b>`: it tags
 the keys it finds by their labels and prints the rest. Tag those by hand, with `data-edge` on side and top keys, or
 list them in `data-undrawn`. `tools/svg_keys.py check <b>` must pass; the site build fails CI otherwise. Run `tag`
 again after any redraw, so the tags follow the new shapes.
@@ -142,8 +141,8 @@ the same one.
 The keys held to enter the bootloader go in `board.toml` `[flash.bootloader] hold` by key name (`["ptt", "sk1"]`),
 beside the prose `steps`, and only from a documented source (the radio's hardware page). The web flasher rings them on
 the drawing and names them in a caption, so tag those keys in the drawing when it shows them, and add a
-`flash.key.<name>` label to `site/i18n/en.json` for a key no other radio holds. `tools/boards.py check` and
-`site/tests/radio_images_test.py` fail a key the board doesn't have, one in neither the drawing nor `data-undrawn`, or
+`flash.key.<name>` label to `desktop/cps/i18n/en.json` for a key no other radio holds. `tools/boards.py check` and
+`desktop/test/radio_images_test.py` fail a key the board doesn't have, one in neither the drawing nor `data-undrawn`, or
 one without a label.
 
 ## Bring-up order
@@ -186,7 +185,7 @@ one without a label.
 10. The stock codeplug, so the install keeps the owner's channels. Map the vendor layout clean room
     ([CLEANROOM.md](../CLEANROOM.md)), from data only: compare reads of the radio's memory with `dmrconf decode` of the
     same codeplug, then confirm each field with reads taken before and after one change in the stock menu. Write it up
-    as the radio's `<id>-stock-codeplug.md` and convert it in `site/static/js/codeplug/`. The Codeplug Editor, the
+    as the radio's `<id>-stock-codeplug.md` and convert it in `desktop/cps/static/js/codeplug/`. The Codeplug Editor, the
     Tools page and the install's channel step share the converter.
     - If a channel record holds no talkgroup or TX contact, look for a separate table indexed by channel number: a
       few bytes per channel, in channel order, holding the contact's number in the contact table. One supported radio

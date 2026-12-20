@@ -10,7 +10,7 @@
 // --populate stores a small codeplug first, --image loads a flash image (file offset = flash address), --dump
 // writes the flash to FILE when stdin closes, --list prints the stored channels, contacts and zones and exits.
 // --detail prints every record the radio reads, with all its fields, and the ID database's text for each --iddb ID
-// (the web codeplug editor's tests compare their decoder with it, site/tests/codeplug.test.mjs). A "reboot" (C 6 0 /
+// (the web codeplug editor's tests compare their decoder with it, desktop/test/codeplug.test.mjs). A "reboot" (C 6 0 /
 // 1) re-reads the settings and the codeplug, as the radio would after its restart. --no-staging takes the staging area
 // out of the map (a radio whose fast protocol writes go through the journal block by block). --features sets the
 // VERSION features list, so a host can be shown an older radio (without CPS_FAST or IDDB_COMPACT).

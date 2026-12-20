@@ -41,8 +41,9 @@
 #      the channel-mode kinds and system types agree in the spec, the firmware and the Codeplug Editor
 #      (tools/check_modes.py); host tools and tests name every debug link and MMDVM command and the names agree with
 #      the firmware (tools/check_protocol_ids.py);
-#      the glossary data is sound and its pages current (tools/glossary.py); the web site builds without a warning (site/build.py, needs markdown-it-py or uv) and the web flasher's tests
-#      pass against rfoundry (site/tests/run.sh, needs Node 20+)
+#      the glossary data is sound and its pages current (tools/glossary.py); the desktop CPS app builds without a warning
+#      (desktop/build_app.py, needs markdown-it-py or uv) and the desktop CPS tests pass against rfoundry
+#      (desktop/test/run.sh, needs Node 20+)
 #   3. firmware, for every boards/<b>/board.mk whose compiler is installed (a board without one is skipped with a
 #      notice naming what installs it, its platform.toml toolchain.build):
 #        default            the board's defaults
@@ -393,9 +394,9 @@ for f in sys.argv[1:]:
 		bad "glossary (see $OUT/glossary.log)"
 	fi
 	# translations (docs/dev/translating.md): the radio's catalogs in step with the source, every translation drawable,
-	# none missing or fuzzy, on the radio or the site
+	# none missing or fuzzy, on the radio or the desktop CPS
 	if python3 tools/i18n.py --check > "$OUT/i18n.log" 2>&1 && python3 tools/i18n_test.py >> "$OUT/i18n.log" 2>&1 &&
-		(cd site && python3 -m rfoundrysite.i18n) >> "$OUT/i18n.log" 2>&1; then
+		(cd desktop && python3 -m buildlib.i18n) >> "$OUT/i18n.log" 2>&1; then
 		ok "translations: $(grep '^i18n: [0-9]' "$OUT/i18n.log" | sed 's/^i18n: //'); $(python3 tools/i18n.py --stats |
 			sed -E 's/^([a-z]+) .* \(([0-9]+%)\)$/\1 \2/' | paste -sd ' ' -)"
 	else
@@ -407,47 +408,48 @@ for f in sys.argv[1:]:
 	python3 tools/i18n_changes.py > "$OUT/i18n-changes.log" 2>&1 || true
 	grep -v '^i18n changes: ' "$OUT/i18n-changes.log" || true
 	ok "$(grep '^i18n changes: ' "$OUT/i18n-changes.log" || echo "i18n changes: not run")"
-	# the web site (docs/dev/website.md): its generator with site/requirements.txt, from the environment or through uv
-	if python3 -c "import markdown_it, resvg_py" 2> /dev/null; then SITE_PY="python3"
-	elif command -v uv > /dev/null; then SITE_PY="uv run --no-project -q --with-requirements site/requirements.txt python3"
+	# the desktop CPS app (docs/dev/cps-and-codeplug.md): its builder with desktop/requirements.txt, from the
+	# environment or through uv
+	if python3 -c "import markdown_it" 2> /dev/null; then SITE_PY="python3"
+	elif command -v uv > /dev/null; then SITE_PY="uv run --no-project -q --with-requirements desktop/requirements.txt python3"
 	else SITE_PY=""; fi
 	if [ -n "$SITE_PY" ]; then
-		if $SITE_PY site/build.py --strict --out "$OUT/site" > "$OUT/site.log" 2>&1; then
-			ok "web site: $(tail -1 "$OUT/site.log" | sed 's/^site: //')"
+		if $SITE_PY desktop/build_app.py --strict --out "$OUT/desktop-app" > "$OUT/desktop-app.log" 2>&1; then
+			ok "desktop CPS app: $(tail -1 "$OUT/desktop-app.log" | sed 's/^app: //')"
 		else
-			tail -20 "$OUT/site.log"
-			bad "web site build (see $OUT/site.log)"
+			tail -20 "$OUT/desktop-app.log"
+			bad "desktop CPS app build (see $OUT/desktop-app.log)"
 		fi
-		if $SITE_PY site/tests/glossary_test.py > "$OUT/glossary-site.log" 2>&1; then
+		if $SITE_PY desktop/test/glossary_test.py > "$OUT/glossary-site.log" 2>&1; then
 			ok "glossary markup tests: $(tail -3 "$OUT/glossary-site.log" | head -1)"
 		else
 			tail -20 "$OUT/glossary-site.log"
 			bad "glossary markup tests (see $OUT/glossary-site.log)"
 		fi
-		if $SITE_PY site/tests/release_test.py > "$OUT/release-site.log" 2>&1; then
-			ok "site release and beta tests: $(tail -3 "$OUT/release-site.log" | head -1)"
+		if $SITE_PY desktop/test/release_test.py > "$OUT/release-site.log" 2>&1; then
+			ok "desktop release and beta tests: $(tail -3 "$OUT/release-site.log" | head -1)"
 		else
 			tail -20 "$OUT/release-site.log"
-			bad "site release and beta tests (see $OUT/release-site.log)"
+			bad "desktop release and beta tests (see $OUT/release-site.log)"
 		fi
-		if $SITE_PY site/tests/i18n_test.py > "$OUT/i18n-site.log" 2>&1; then
-			ok "site catalogs and second language: $(tail -3 "$OUT/i18n-site.log" | head -1)"
+		if $SITE_PY desktop/test/i18n_test.py > "$OUT/i18n-site.log" 2>&1; then
+			ok "desktop catalogs and second language: $(tail -3 "$OUT/i18n-site.log" | head -1)"
 		else
 			tail -20 "$OUT/i18n-site.log"
-			bad "site catalogs and second language (see $OUT/i18n-site.log)"
+			bad "desktop catalogs and second language (see $OUT/i18n-site.log)"
 		fi
 	else
-		skip "web site build: site/requirements.txt not installed (pip install -r site/requirements.txt, or install uv)"
+		skip "desktop CPS app build: desktop/requirements.txt not installed (pip install -r desktop/requirements.txt, or install uv)"
 	fi
 	if command -v node > /dev/null; then
-		if RFOUNDRY_SITE_FIXTURES="$OUT/site-tests" site/tests/run.sh > "$OUT/site-tests.log" 2>&1; then
-			ok "web flasher tests: $(grep -E '^. pass' "$OUT/site-tests.log" | sed 's/^. //') against rfoundry"
+		if RFOUNDRY_DESKTOP_FIXTURES="$OUT/desktop-tests" desktop/test/run.sh > "$OUT/desktop-tests.log" 2>&1; then
+			ok "desktop CPS tests: $(grep -E '^. pass' "$OUT/desktop-tests.log" | sed 's/^. //') against rfoundry"
 		else
-			tail -30 "$OUT/site-tests.log"
-			bad "web flasher tests (see $OUT/site-tests.log)"
+			tail -30 "$OUT/desktop-tests.log"
+			bad "desktop CPS tests (see $OUT/desktop-tests.log)"
 		fi
 	else
-		skip "web flasher tests: node not installed"
+		skip "desktop CPS tests: node not installed"
 	fi
 	if command -v bash > /dev/null; then
 		if tools/ci-runner/job-gate-test.sh > "$OUT/job-gate.log" 2>&1; then

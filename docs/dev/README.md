@@ -22,10 +22,10 @@ tooling and link the specs for behavior; they don't repeat them. Users read [doc
 | 7. Codec | [The codec](codec.md) | How a radio's codec is merged and hosted, and what a merge tool must do |
 | 8. Release | [Releases](release.md) | The checklist, artifacts and manifests, sector maps, codec handling, the release workflow |
 | | [The user manual PDF](manual-pdf.md) | Building the manual and its workflow |
-| 9. Web site | [The web site](website.md) | The generated site, data sources, templates, translating, radio images, error logging |
-| | [The web flasher](web-flasher.md) | The browser installer: modules, backends, backups, restore, version links |
-| | [The Codeplug Editor](codeplug-editor.md) | The browser codeplug editor |
-| | [Translating](translating.md) | Adding a language to the radio and the site: catalogs, build switches, checks |
+| 9. Desktop CPS | [The desktop CPS](cps-and-codeplug.md) | The desktop program, its app pages and assets, translating, error logging |
+| | [The CPS flasher](web-flasher.md) | The CPS flasher: modules, backends, backups, restore, version links |
+| | [The Codeplug Editor](codeplug-editor.md) | The CPS codeplug editor |
+| | [Translating](translating.md) | Adding a language to the radio and the app: catalogs, build switches, checks |
 
 ## Reference
 
@@ -49,7 +49,7 @@ tooling and link the specs for behavior; they don't repeat them. Users read [doc
 | Add a radio | [Adding a radio](adding-a-radio.md) |
 | Move a radio from stock firmware | The migration tools and specs are listed in the [spec index](../spec/README.md#migrating-from-stock) |
 | Cut a release | [Releases, "Checklist"](release.md#checklist) |
-| Preview the web site | `python3 site/build.py --serve` ([The web site](website.md)) |
+| Build the desktop CPS app pages | `python3 desktop/build_app.py --out build/desktop-app` |
 | Install RadioFoundry or edit a codeplug (as a user) | [Installing](../user/02-installing.md) |
 
 ## Elsewhere

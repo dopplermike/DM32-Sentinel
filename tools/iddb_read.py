@@ -4,7 +4,7 @@
 """Reading a DMR ID database from the codeplug image, format N (docs/spec/open-firmware-cps.md 7.5) or format C
 (docs/spec/iddb-compact.md), through a callback that reads image bytes, so a test reads only the blocks it needs
 (tools/cps_fast.py over the debug link, or a file). Written from the spec, apart from the radio's reader
-(core/codeplug/dmr_iddb.c) and the web editor's (site/static/js/codeplug/iddb.js), so a test can hold one against
+(core/codeplug/dmr_iddb.c) and the web editor's (desktop/cps/static/js/codeplug/iddb.js), so a test can hold one against
 another: tests/hil/test_iddb.py compares records read here with the text the radio shows (DL_CMD_IDDB).
 
     db = Database(lambda addr, n: image[addr:addr + n])

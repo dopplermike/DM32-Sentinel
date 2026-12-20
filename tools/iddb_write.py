@@ -5,7 +5,7 @@
 (docs/spec/iddb-compact.md 4.1), as the 4 KB blocks of the codeplug image it takes, and putting blocks on the radio
 over the fast codeplug protocol (tools/cps_fast.py, docs/spec/cps-fast.md) in the order of iddb-compact.md 4.3. The
 counterpart of tools/iddb_read.py, written from the same specs; the web editor's encoder is
-site/static/js/codeplug/iddb.js. tests/hil/test_iddb.py writes a synthetic database of the format a test needs and
+desktop/cps/static/js/codeplug/iddb.js. tests/hil/test_iddb.py writes a synthetic database of the format a test needs and
 puts the radio's own blocks back after.
 
     blocks = encode_n(records, text_len=32)      # {block address: 4096 bytes}; records [(id, text)]

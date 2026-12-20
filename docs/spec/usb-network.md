@@ -42,7 +42,7 @@ adapter (`pid_network`), with their own descriptors. Switching drops the D+ pull
   adapter's interfaces. Two requests (switch `CONFIG_USB_SERIAL_REQUEST`, on with `CONFIG_USB_NETWORK`; the TCP address
   below belongs to it too) ask the radio for the serial personality at run time (the same switch as op 25:
   the stored setting stays, a restart brings the adapter back), and the pages use them
-  (`site/static/js/flasher/netmode.js`):
+  (`desktop/cps/static/js/flasher/netmode.js`):
 
   | Request | From | Notes |
   |---|---|---|

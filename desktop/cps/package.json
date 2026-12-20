@@ -1,0 +1,5 @@
+{
+  "_about": "Lets Node run the app scripts and tests as ES modules (node --test desktop/test/). No packages: the app has no npm dependencies.",
+  "private": true,
+  "type": "module"
+}

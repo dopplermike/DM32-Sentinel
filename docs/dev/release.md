@@ -11,7 +11,7 @@ the codec from the user's own stock firmware file ([tools/rfoundry/README.md](..
 ## Release names
 
 A release is named for the year and month it comes out, so a user sees at a glance how old the firmware is.
-`tools/release_version.py` holds the rule; the Makefile, `tools/release_build.sh`, the release workflow and the site
+`tools/release_version.py` holds the rule; the Makefile, `tools/release_build.sh`, the release workflow and the app
 all ask it.
 
 | Name | When |
@@ -32,10 +32,10 @@ id, the manifests and the CPS id need it. The build service fetches tags, so a c
 the release name too.
 
 **Betas.** A tag ending `bN` becomes a GitHub pre-release. GitHub's latest release skips pre-releases, and so does
-the site: the flasher installs the newest release that is not a pre-release by default, and offers a newer beta only as
-an opt-in version link (`?version=<tag>`, [website.md](website.md#flasher-notices)). `?version=main` still builds main.
+the app: the flasher installs the newest release that is not a pre-release by default, and offers a newer beta only as
+an opt-in version link (`?version=<tag>`). `?version=main` still builds main.
 
-**On the site.** The footer shows the firmware release the flasher installs, linked to its GitHub release, and a
+**On the app.** The footer shows the firmware release the flasher installs, linked to its GitHub release, and a
 Changelog link to the GitHub releases. The release notes start from GitHub's generated notes (`--generate-notes`):
 edit them into a short list of what changed for users.
 
@@ -46,7 +46,7 @@ edit them into a short list of what changed for users.
    ([docs/testing/README.md](../testing/README.md) 1).
 3. A comprehensive legal scan of what the release ships, reviewed by the project lead: the license and notices of
    every file and dependency (`reuse lint`, `third_party/`, the rfoundry executables' bundled packages), the names
-   and marks used in the docs, the site and the images, and nothing in the tree, the release or the site that the
+   and marks used in the docs, the app and the images, and nothing in the tree, the release or the app that the
    clean-room rules ([CLEANROOM.md](../CLEANROOM.md)) or "Never commit" ([AGENTS.md](../../AGENTS.md)) forbid.
 4. The HIL tests pass on each radio the release claims, with the flags its features need.
 5. rfoundry has flashed the release candidate on each radio the release claims, in both codec modes (below, "Testing
@@ -66,8 +66,8 @@ edit them into a short list of what changed for users.
    ```
 
 11. The release workflow builds the firmware and rfoundry and attaches them; the manual workflow attaches the PDF
-    ([manual-pdf.md](manual-pdf.md)). Edit the release notes on GitHub (they are the changelog the site links).
-12. The next push to main redeploys the site, which then installs the new release (or offers the new beta).
+    ([manual-pdf.md](manual-pdf.md)). Edit the release notes on GitHub (they are the changelog the app links).
+12. The app sees the new release the next time it reads the release list; the new tag's build is live at once.
 
 ## Release artifacts
 
@@ -105,7 +105,7 @@ The manifest (`format` `rfoundry-release/1`, written and checked by `tools/rfoun
 ```
 
 `git_time` is the commit's time, which the codeplug editor compares with a radio's `git_time=` (debug link VERSION) to
-offer the release to a build that isn't one. Manifests from before it have none; the site's build then looks the
+offer the release to a build that isn't one. Manifests from before it have none; the app's build then looks the
 commit up in its clone. `ranges` says where the `.bin` goes: one range, the application at the board's base. `sectors` are the flash sectors
 the image covers. `codec.windows` are where the merge puts the codec: on an STM32F4 radio the code, the tables and the
 descriptor ([codec-placement.md](../spec/codec-placement.md), "STM32 radios"). `codec.profile` is the id the firmware
@@ -138,13 +138,13 @@ board's key combination at power on) and flash again.
 
 An install that moves the codec out of a former layout ([codec-placement.md](../spec/codec-placement.md), "Moving to a
 new layout") erases sector 3 first and writes it last instead (`vector_last` in rfoundry's `plan.py`, `vectorLast` in
-the web flasher's `plan.js`). Cut off anywhere before that last sector, sector 3 is blank, the bootloader stays in DFU
+the CPS flasher's `plan.js`). Cut off anywhere before that last sector, sector 3 is blank, the bootloader stays in DFU
 and the same install, run again, finishes the move from the saved copy; no half application runs in between.
 
 ## Releases from before the codec moved
 
 Releases made before the codec moved on an STM32F4 radio carried a second range for read-only data and named the old
-codec profile (without the `-s11` suffix). rfoundry and the web flasher refuse a manifest with two ranges or with an
+codec profile (without the `-s11` suffix). rfoundry and the CPS flasher refuse a manifest with two ranges or with an
 old profile, and `tools/stm32_dfu.py` refuses a release image whose manifest lists two ranges.
 
 ## Codec handling
@@ -168,15 +168,15 @@ over the bootloader (the radio is at RDP level 1), so rfoundry needs another way
    the stock file. A vendor firmware doesn't hold the codec where RadioFoundry keeps it, so `--stock-installed` never makes keep safe.
 3. `--codec keep` forces keep in every case. Where the radio is known to have no codec, the keep expects none, so the
    check after flashing doesn't count `codec=absent` as a failure: the radio reported no codec, or the user says it runs
-   its stock firmware (`--stock-installed`, or the web flasher's "Original firmware" with or without a version) and no
+   its stock firmware (`--stock-installed`, or the CPS flasher's "Original firmware" with or without a version) and no
    stock version of the board holds the codec where RadioFoundry keeps it (the board's `codec.installed` is empty).
-   rfoundry and the web flasher (`site/static/js/flasher/decide.js`) apply the same rules.
+   rfoundry and the CPS flasher (`desktop/cps/static/js/flasher/decide.js`) apply the same rules.
 
-**The saved copy.** Whenever rfoundry or the web flasher sees a radio running RadioFoundry, it reads the codec over the debug
+**The saved copy.** Whenever rfoundry or the CPS flasher sees a radio running RadioFoundry, it reads the codec over the debug
 link (READ_MEM, in the stock, the placed or an earlier placed layout), checks it against the profile's hashes and saves it (rfoundry's
 config directory, or the browser). It uses that copy instead of the stock file whenever the radio's codec can't be
 kept or checked: no answer over the debug link, the radio back on stock firmware, or no codec reported
-(`rfoundry/codecsave.py`, `site/static/js/flasher/codecsave.js`). There is no read-back during the update itself, so
+(`rfoundry/codecsave.py`, `desktop/cps/static/js/flasher/codecsave.js`). There is no read-back during the update itself, so
 a radio on a build from before the move needs the stock file once unless a copy was saved earlier.
 
 Why a wrong guess is harmless: the firmware never runs the codec without checking it first (descriptor, signature and both CRCs, `boards/<id>/vocoder_<id>.c`). If the bytes in sectors 10 and 11 aren't the expected codec, `present()` is false: FM
@@ -199,7 +199,7 @@ repository and not in a release. rfoundry and `tools/codec_extract.py` get it, i
 2. derived from the user's stock firmware file (`--stock`, or once with `rfoundry key --stock FILE --save`) and checked
    against the published key hash, so a wrong key can't pass (`stockfw.derive_key`);
 3. a key saved earlier with `--save` (rfoundry's settings directory);
-4. read from a radio that runs RadioFoundry, over the debug link (`rfoundry/bootkey.py`; the web flasher's `bootkey.js`
+4. read from a radio that runs RadioFoundry, over the debug link (`rfoundry/bootkey.py`; the CPS flasher's `bootkey.js`
    does the same).
 
 So a user needs one file from the vendor's firmware for the first install, which they need anyway for the codec, and

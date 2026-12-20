@@ -196,10 +196,10 @@ Two kinds, because the two ways people know their code:
 
 ### 3.2 The tab
 
-The **Paging** tab is in the CPS (`TABS` in `site/static/js/editor/app.js`), and the channel's **Pager** row is in
+The **Paging** tab is in the CPS (`TABS` in `desktop/cps/static/js/editor/app.js`), and the channel's **Pager** row is in
 Mode/Channel's Channel Information for an analog (FM) channel.
 
-**Paging** (`site/static/js/editor/paging.js`) is a tab of its own, beside Zone/Channel (2), and hidden with the
+**Paging** (`desktop/cps/static/js/editor/paging.js`) is a tab of its own, beside Zone/Channel (2), and hidden with the
 other advanced tabs, laid out as the 2-tone (Analog) page of a Kenwood's KPG is — the shape of the page, ours:
 
 - **The pages**, on the left: No., Single Tone (a group call, one tone and no tone A), the name (16 characters),

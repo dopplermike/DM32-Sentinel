@@ -3,7 +3,7 @@
 // The registry of channel kinds and system types (docs/spec/channel-modes.md 4): the one list C reads. Each row is
 // X(id, token, short name, built), where built is the condition of the code that runs it (a CONFIG_ expression, or one
 // that also asks the board; 0 while that code is not in the tree). Ids are only appended and never reused; 0 and 0xFF
-// are never ids. The editor's list (site/static/js/codeplug/modes.js) and the spec's tables hold the same rows:
+// are never ids. The editor's list (desktop/cps/static/js/codeplug/modes.js) and the spec's tables hold the same rows:
 // tools/check_modes.py checks them. The generic layer (codeplug_tag.c, codeplug_records.c) takes any id: a row only
 // gives the name shown and whether the radio runs it
 #ifndef RFOUNDRY_CODEPLUG_MODES_H

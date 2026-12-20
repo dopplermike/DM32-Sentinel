@@ -74,8 +74,8 @@ def anchors(path):
 
 
 def mirror(path):
-    """The English page a translated one stands for: the site builds docs/i18n/<lang>/x.md at the URL of docs/x.md and
-    keeps that page's heading ids (site/rfoundrysite/docs.py), so a translation's links and anchors are the English
+    """The English page a translated one stands for: the app builds docs/i18n/<lang>/x.md at the URL of docs/x.md and
+    keeps that page's heading ids (desktop/buildlib/docs.py), so a translation's links and anchors are the English
     ones, and one that isn't written yet falls back to the English page."""
     rel = os.path.relpath(path, ROOT).replace(os.sep, "/")
     m = re.fullmatch(r"docs/i18n/[a-z]{2,3}(?:-[A-Za-z0-9]+)?/(.+)", rel)

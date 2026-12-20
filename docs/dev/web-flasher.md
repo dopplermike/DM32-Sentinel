@@ -1,10 +1,10 @@
 <!-- SPDX-License-Identifier: MIT -->
 
-# The Web Flasher
+# The CPS Flasher
 
-The browser tool that backs up, installs, updates and restores a radio, from `site/static/js/flasher/`. For users it is the
+The browser tool that backs up, installs, updates and restores a radio, from `desktop/cps/static/js/flasher/`. For users it is the
 recommended way to install RadioFoundry ([Installing](../user/02-installing.md)); this page is for people who change it.
-The site that hosts it is described in [website.md](website.md).
+It runs inside the desktop CPS program (desktop/main.js); its pages are built by desktop/build_app.py from desktop/cps/.
 
 The flasher is plain ES modules. The logic ports rfoundry, and the tests check the two agree:
 
@@ -62,7 +62,7 @@ radio and selects Continue again.
 
 Practice mode never opens a serial port or USB device: a step its simulated radio doesn't cover (Write Channels after
 an AnyTone install, Detect Radio on a radio with no simulated RadioFoundry) connects nothing and says so
-(`practiceStop()` in `app.js`). `site/tests/flasherpage.test.mjs` walks the page in Node (`flasherpage.mjs`: a small DOM,
+(`practiceStop()` in `app.js`). `desktop/test/flasherpage.test.mjs` walks the page in Node (`flasherpage.mjs`: a small DOM,
 the fixtures' data, and serial and USB APIs that count every call) and checks that no call reaches them.
 
 ## The beta notice
@@ -168,7 +168,7 @@ text asks for the manufacturer's original file only. The file goes to the backen
 - its name;
 - the radio being flashed;
 - what the page found (`codec-unmapped`, `key`, `key-unknown`, `unknown-container`, or the problem);
-- the site version;
+- the app version;
 - an optional note (it asks where the file came from). For `internal`, the page's message is added to it.
 
 The backend (`POST /v1/samples`, raw body, the rest as query parameters) checks the header (or a dump's bootloader ID)
@@ -330,10 +330,10 @@ The Codeplug Editor's **Update Firmware** opens `flash/index.html#update` and cl
 
 A board with `[flash.original_version]` ([board-registry.md](board-registry.md#original-firmware-version)) has a
 hardware option RadioFoundry can't detect but its original firmware's version settles. The install learns it before
-the write and stores it after the first start, so nobody picks it. The web flasher (`origversion.js`) and rfoundry
+the write and stores it after the first start, so nobody picks it. The CPS flasher (`origversion.js`) and rfoundry
 (`origversion.py`) do the same steps:
 
-| Step | Web flasher | rfoundry `flash` |
+| Step | CPS flasher | rfoundry `flash` |
 |---|---|---|
 | 1. Read | Current firmware step, under **Original firmware** and **Other / Not sure**: **Read Firmware Version** opens the WebUSB chooser on the bootloader's USB IDs; a device showing `interface` gets the read, any other (the bootloader) gets nothing. Optional | Before it asks for the bootloader, when no RadioFoundry answered the probe: reads a device with the bootloader's IDs that is connected and shows `interface`, or asks to connect the radio switched on normally (`--yes`: only one already there). `--no-version-read` skips it |
 | 2. Map | `major` gives the choice. The bootloader (by its strings, or its 0x54 answer) is told as "in update mode already"; a version not listed or no answer (a stall) is unknown. None of them settles anything, and none is an alarm | The same, as a `version` line |
@@ -343,7 +343,7 @@ the write and stores it after the first start, so nobody picks it. The web flash
 
 Only the requests of the read are sent: GETSTATUS, CLRSTATUS or ABORT to reach dfuIDLE, DNLOAD block 0 `A2 02`, two
 GETSTATUS, ABORT, UPLOAD block 0 of 1024 bytes. The fakes (`fake.js` with `originalVersion`, rfoundry's
-`fakedfu.FakeOriginalFirmware`) fail on any other request; `site/tests/origversion.test.mjs` and
+`fakedfu.FakeOriginalFirmware`) fail on any other request; `desktop/test/origversion.test.mjs` and
 `tools/rfoundry/tests/test_origversion.py` check the sequence, the parse, the table and the store.
 
 ## Backup before the install
@@ -378,7 +378,7 @@ snapshot of block 2 before program mode), and DNLOAD block 0 with exactly `A2 ss
 (original firmware only). Anything else throws before it is sent. The fake radio (`fake.js`) models both devices: the
 mode byte and its gates, the ignored block number of the snapshot, the bootloader's 1 MB, the restart on `91 05`, a
 host's transfer cap (`usbCap`), and a list of every request outside the allowlist that reached it (`forbidden`).
-`site/tests/origbackup.test.mjs` checks the allowlist, the order, both devices, the bundle, and a write after a
+`desktop/test/origbackup.test.mjs` checks the allowlist, the order, both devices, the bundle, and a write after a
 bootloader backup.
 
 The bundle holds the radio's calibration and its bootloader. It is saved as a download only: it is not kept for the
@@ -414,7 +414,7 @@ a radio, such as another bootloader protocol or a stock firmware's own read-back
 | `none` | any other | none: the radio is listed but grayed out |
 
 A radio without a backend the page knows gets `none`, so a family can come before its module. The
-contract tests are in `site/tests/backends.test.mjs`.
+contract tests are in `desktop/test/backends.test.mjs`.
 
 Bulk reads for a backup go through readers (`readers.js`). `backup.js` `readRadio` reads the small parts only the
 debug link has (radio info, security registers) first. It then tries the readers it is given, in order, and the debug
@@ -450,8 +450,8 @@ restarts the radio.
 **The check before a write is mandatory.** Just before the first byte, the backend calls `confirmVariant()` on the
 session it writes through. The probe that opened the session asks again with a read-only question (`confirm`). The
 write stops with nothing written when the answer is another variant than the one judged at connect, or a variant the
-image isn't for. A probe without `confirm` refuses the write. Tests: `site/tests/detect.test.mjs`, and the backend's
-own (`site/tests/anytoneui.test.mjs`).
+image isn't for. A probe without `confirm` refuses the write. Tests: `desktop/test/detect.test.mjs`, and the backend's
+own (`desktop/test/anytoneui.test.mjs`).
 
 To support another radio's variants:
 1. List them in its board.toml, with `usb_ids` where the original firmware's USB device differs per variant.
@@ -695,7 +695,7 @@ no steps.
 | Protocol | Module | What it takes |
 |---|---|---|
 | `iap` | `iap.js` | Erase, then 2 KB pages with an additive checksum the loader reports back. The install image starts with the first stage. A radio without a complete application stays in this mode at every power-on, so the page probes for it when nothing else answers |
-| `baofeng` | `bfloader.js` | The Baofeng updater (the protocol `tools/serial_loader.py` names, on the radio pages of the boards that use it): steps 1-3 identify the loader by the board's `bootloader_id`, step 7 erases the whole application area (the codec slot included), then 1 KB blocks, each acknowledged by its CRC-16/XMODEM. A port of `tools/serial_loader.py`'s `Flasher`; `site/tests/bfloader.test.mjs` checks the bytes it sends against the Python tool's (`fixtures.py`) and runs it against `FakeBfLoader` |
+| `baofeng` | `bfloader.js` | The Baofeng updater (the protocol `tools/serial_loader.py` names, on the radio pages of the boards that use it): steps 1-3 identify the loader by the board's `bootloader_id`, step 7 erases the whole application area (the codec slot included), then 1 KB blocks, each acknowledged by its CRC-16/XMODEM. A port of `tools/serial_loader.py`'s `Flasher`; `desktop/test/bfloader.test.mjs` checks the bytes it sends against the Python tool's (`fixtures.py`) and runs it against `FakeBfLoader` |
 
 The page offers it when the boot ROM load fails (above), in Troubleshooting
 (`recovery.extra`, "Reinstall in Factory Update Mode"), and where the stock console and the first stage routes offer it.
@@ -704,7 +704,7 @@ Nothing is read from the radio this way, so the check step takes the codec from 
 this browser kept). The decision is never "keep": the image is `c7.target()` with the slot, without the 0xFF tail
 (`factoryInstallImage()` in `iapui.js`). Restore writes a backup's application area and slot, or the original firmware
 from its file, the same way. A step the user leaves (Back, Start over) while the page listens for update mode stops
-listening, so a radio switched on with its keys later is not written (`site/tests/iapui.test.mjs`). The Baofeng updater
+listening, so a radio switched on with its keys later is not written (`desktop/test/iapui.test.mjs`). The Baofeng updater
 answers steps 1-3 once per power-on, so the session keeps the `BfLoader` that found it (`c.loader`, `ready`) for the
 write and the next try; after a write started, a try waits for update mode again. After the end of transfer the radio
 starts RadioFoundry by itself, so the done step's first check waits 20 s before it asks for a power cycle.
@@ -731,7 +731,7 @@ backup reads.
 
 The restore puts back the program flash up to the end of the application area; flash past it is not written by any
 route. `stubtool.py` has no restore: it reads the whole program flash and writes only the application
-area and the flag sector. `site/tests/c7000boot.test.mjs` runs the backup, the codec from the radio's own flash, the
+area and the flag sector. `desktop/test/c7000boot.test.mjs` runs the backup, the codec from the radio's own flash, the
 install, an install stopped before the flag sector and the restore against the simulated radio (`fakec7000.js`
 `romEntry`: it starts what the flag names).
 
@@ -753,13 +753,13 @@ route knows, `update_mode` (the `serial-iap` family), `read_rate` (the program m
 | Factory update mode (recovery) | `iap.js`: the loader's update mode takes `Erase` and 2 KB pages with additive checksums. Install: the first stage, RadioFoundry and the codec slot in one file; it must start with the first stage's signature (`flash.first_stage`). Restore: a backup's application area and slot (`restoreTarget()`), or the original firmware from its file. Offered when nothing answers on the cable, for a stock build the page doesn't know, and as on every HR_C7000 board ([above](#the-factory-update-mode)) |
 
 The first stage is the only way into the stub from a radio that runs RadioFoundry without answering.
-`site/tests/iap.test.mjs` runs the console stub load and the IAP write against simulated radios (`fakec7000.js`) and
+`desktop/test/iap.test.mjs` runs the console stub load and the IAP write against simulated radios (`fakec7000.js`) and
 compares the codec carve with `tools/hrc7000_codec.py`.
 
 ### A radio with a second chip
 
 A radio with a second receiver on another chip has that chip as a board of its own, `part_of` the radio in its
-`board.toml` with `[flash.stub] bridge`; the site's radio entry carries it as `flash.second`. The cable doesn't reach
+`board.toml` with `[flash.stub] bridge`; the app's radio entry carries it as `flash.second`. The cable doesn't reach
 that chip, so the page installs both images in one run:
 
 | Step | What the page does |
@@ -778,7 +778,7 @@ same write as any other factory update mode install. Without a second image (an 
 install is the plain one, and the done step says the second chip was left as it is. The page's `#sim=` simulation has a
 case for that second chip on its original firmware.
 
-The update-mode texts that describe the screen take the radio's form where `site/i18n/en.json` has a `<key>_<board id>`
+The update-mode texts that describe the screen take the radio's form where `desktop/cps/i18n/en.json` has a `<key>_<board id>`
 text (`iapui.js` `own`): the second chip's board id first, then its radio's. A board is listed with
 `[flash.stub] tested = false` until the stub has run on a radio.
 
@@ -882,8 +882,8 @@ cut short leaves the radio in its bootloader at the next power-on, which that ro
 `data/flash-boards.json` carries per board (`f4stub`, from the board registry's `[flash.stub]` through `stub/f4stub.py` `BOARDS` and `config_record()`): the
 owned flash, the stub's board id, the 24-byte record as hex, and `v2_wiring`, with the protocol version and record
 length at the top. `data/f4-stub.json` gives the image and its protocol. The page sends the record as it is and never
-builds one, so the page and `stubtool.py` can't drift; `site/tests/f4stub.test.mjs` checks the records and the HELLO
-layout against `f4stub.py`'s simulated stub (`f4-vectors.json`, written by `site/tests/fixtures.py`), and a board
+builds one, so the page and `stubtool.py` can't drift; `desktop/test/f4stub.test.mjs` checks the records and the HELLO
+layout against `f4stub.py`'s simulated stub (`f4-vectors.json`, written by `desktop/test/fixtures.py`), and a board
 with other SPI wiring against f4stub's test profile.
 
 ## Firmware images and custom builds
@@ -936,11 +936,11 @@ https://<site>/flash/?version=feature/my_radio
 | On every step | A banner names the version and has "Install the latest release instead", which drops it. |
 | Before the build | The build step's button says "Get version <hash>", and a dialog asks for confirmation. The dialog can also switch to the latest release and continue with it. |
 | `#radio=` | Picks the radio, as on any flasher link. |
-| A beta | When the site offers a newer pre-release (`site.json` `beta`), the start page and the first install step link to `?version=<beta tag>` ([release.md](release.md#release-names)). The beta is never installed without that link. |
+| A beta | When the app offers a newer pre-release (`site.json` `beta`), the start page and the first install step link to `?version=<beta tag>` ([release.md](release.md#release-names)). The beta is never installed without that link. |
 
 Without a link, a radio with no release is built from `main`. On a preview of another branch (`data/site.json` `branch`, from `CF_PAGES_BRANCH` or the checked-out branch), it is built from that branch instead, so a radio that exists only there can be tried.
 
-The feature list comes from the site's own release data. A commit with other feature names makes the build fail with
+The feature list comes from the app's own release data. A commit with other feature names makes the build fail with
 the service's error.
 
 ## A failed install (the help task)
@@ -972,8 +972,8 @@ to switch USB back to serial on the radio. The bootloader is unaffected: it is a
 
 Where the page can't install, `manual.js` builds a zip for installing from the command line with rfoundry (user view:
 [installing](../user/02-installing.md#install-from-the-command-line-with-a-kit)). No release carries an rfoundry
-executable yet, and the tool must come from the site's own commit: `manifest.verify` refuses a codec profile or board
-it doesn't know. So the site build publishes `downloads/rfoundry-tool.zip` (`site/rfoundrysite/toolzip.py`): the
+executable yet, and the tool must come from the app's own commit: `manifest.verify` refuses a codec profile or board
+it doesn't know. So the app build publishes `downloads/rfoundry-tool.zip` (`desktop/buildlib/toolzip.py`): the
 `rfoundry` package, `tools/serial_loader.py`, `tools/hrc7000_codec.py`, `stub/stubtool.py` and `stub/f4stub.py` in the
 repository's layout (`serialflash.py` loads the tools by path from the package's grandparent), a root `rfoundry.py`
 launcher, `requirements.txt` and the license. The zip is reproducible: sorted entries, the commit's time.
@@ -990,7 +990,7 @@ launcher, `requirements.txt` and the license. The zip is reproducible: sorted en
 The stock file is `S.stock` (the inner file of a vendor zip), else the file the C7000 codec step took
 (`S.vendorPick`); a file with a problem is left out. The line sits under a failed bootloader connect (not a cancelled
 chooser) or write, and under the C7000 connect's failed boot ROM wait or load (`ctx.manualKitLine` in `c7000ui.js`). Practice
-mode never offers a kit: its image is random bytes. Tests: `site/tests/manual.test.mjs`. Untested with a radio.
+mode never offers a kit: its image is random bytes. Tests: `desktop/test/manual.test.mjs`. Untested with a radio.
 
 The README's setup (`kitSetup()`) names Python `PYTHON_MIN` and each package of `PACKAGES`; the test checks both
 against `tools/rfoundry/pyproject.toml` and the zip's `requirements.txt`. The packages are not bundled: pip picks the

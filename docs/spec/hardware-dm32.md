@@ -1574,7 +1574,7 @@ Measured install (2026-10-26, FTDI FT232R cable, the web flasher's `bfloader.js`
 | After step 9 | RadioFoundry started by itself and answered on the cable: board `DM-32UV`, codec `dm32-049` |
 
 `tools/serial_loader.py` implements this protocol (untested on a radio; [dm32-migration.md](dm32-migration.md) 1). The web
-flasher's factory update mode uses it too (`site/static/js/flasher/bfloader.js`, a port checked byte for byte against
+flasher's factory update mode uses it too (`desktop/cps/static/js/flasher/bfloader.js`, a port checked byte for byte against
 `serial_loader.py`): offered when the boot ROM load (13.3) fails, it writes RadioFoundry and the codec slot, the codec
 taken from the stock file. Its modules installed this radio as measured above; the page's own steps around them are
 checked only in practice mode. `serial_loader.py --probe` runs steps 1-3 only and prints the answers, for checking whether

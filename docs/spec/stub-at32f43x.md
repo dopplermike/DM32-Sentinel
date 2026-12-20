@@ -16,7 +16,7 @@ with the same 8-byte board record. A running RadioFoundry loads it through the d
 | The target's facts and the board record check (portable) | `stub/at32f43x/at32stub.h`, `at32stub_board.c`, `at32stub_header.h` |
 | Host test | `tests/host/at32stubTest.c`: the sector map, the banks, the record, the image header (the other targets' images refused), the engine's rules at a bootloader end that is not on an STM32F4 sector |
 | Host tool | `stub/f4stub.py` (through `stub/stubtool.py`) and the web flasher's `f4stub.js`, shared with the other stubs; each embeds or serves this image (section 8) |
-| Host tool test | `tests/host/at32stubSim.c` with `f4stub_wire_check.py --at32`: the host tool against the real engine; `f4stub.py --self-test`; `site/tests/f4stub.test.mjs` |
+| Host tool test | `tests/host/at32stubSim.c` with `f4stub_wire_check.py --at32`: the host tool against the real engine; `f4stub.py --self-test`; `desktop/test/f4stub.test.mjs` |
 | Switch | `CONFIG_STUB_ENTRY`, on by default (`config/features.mk`) |
 
 Status (2026-10-31): built and host tested, host tools included. Nothing has run on a radio.
@@ -139,7 +139,7 @@ refuses an image, a running stub or a board of another target before it sends an
 configure step, the install order and the protect list are the GD32F30x stub's ([stub-gd32f30x.md](stub-gd32f30x.md)
 8); `make -C stub/at32f43x check` fails while the image `f4stub.py` embeds differs from a fresh build.
 
-The web flasher's driver (`site/static/js/flasher/f4stub.js`) has the same target table and `data/f4-stub.json`
+The web flasher's driver (`desktop/cps/static/js/flasher/f4stub.js`) has the same target table and `data/f4-stub.json`
 carries this image under `targets.at32f43x`, but no flasher route offers the stub on a radio of this platform yet.
 
 ## 9. What remains

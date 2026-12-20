@@ -54,9 +54,9 @@ KINDS = ("handheld", "mobile")
 # [hardware] clock rtc: a real-time clock that keeps time through power-off (a backup supply), one that keeps it only
 # while the radio has power, none, or not known yet
 CLOCKS = ("backed", "unbacked", "none", "unknown")
-# The flashing routes, named by protocol (rfoundry cli.py, site/static/js/flasher): the cable they need, and the
+# The flashing routes, named by protocol (rfoundry cli.py, desktop/cps/static/js/flasher): the cable they need, and the
 # board.toml keys a board on the route must have
-# web: the web flasher's backend for the family (site/static/js/flasher/backends.js); update_mode: the protocol of the
+# web: the CPS flasher's backend for the family (desktop/cps/static/js/flasher/backends.js); update_mode: the protocol of the
 # radio's own update mode, which the page writes through when nothing else answers or its boot ROM load fails (iap.js,
 # bfloader.js), or None. A board on such a family walks the user into it with flash.bootloader steps
 FAMILIES = {
@@ -73,15 +73,15 @@ FAMILIES = {
     "boot-rom": {"link": "serial-cable", "needs": (), "web": "c7000-stub", "update_mode": None},	# no vendor loader:
     # the SoC's boot ROM serial window on the cable at every power-on, through the RAM stub
 }
-# [flash.stub] stock_console: the debug console a stock firmware answers on the cable, by protocol (the web flasher
-# loads the stub through it before RadioFoundry is installed: site/static/js/flasher/usmart.js)
+# [flash.stub] stock_console: the debug console a stock firmware answers on the cable, by protocol (the CPS flasher
+# loads the stub through it before RadioFoundry is installed: desktop/cps/static/js/flasher/usmart.js)
 STOCK_CONSOLES = ("usmart",)
 CODEC_TOOLS = ("codec_extract", "hrc7000_codec")
 # [flash.original_version] read: how the installers read the original firmware's version (rfoundry/origversion.py,
-# site/static/js/flasher/origversion.js)
+# desktop/cps/static/js/flasher/origversion.js)
 ORIGINAL_VERSION_READS = ("dfu-info",)
 RFOUNDRY_JSON = "tools/rfoundry/rfoundry/registry.json"	# the flashing tools' view, generated and committed
-# hal_flash_map_t fields (hal/hal_flash.h). The site reads the open-firmware image's data flash address, the end of the
+# hal_flash_map_t fields (hal/hal_flash.h). The app reads the open-firmware image's data flash address, the end of the
 # room for it and the DMR ID database, and the TFTP staging area (the codeplug editor); the check reads every area, to
 # keep a stub write test out of them. Satellite map expressions are checked conservatively for the feature-on layout.
 # The open-firmware flash image follows the EEPROM image at a fixed offset
@@ -165,16 +165,16 @@ BOARD_SCHEMA = {
     "model": _req(str),
     "also": _req(STR_LIST),
     "kind": _req(KINDS),
-    "order": _req(int),		# where the radio appears in the site's lists; the lowest is the home page's radio
+    "order": _req(int),		# where the radio appears in the app's lists; the lowest is the home page's radio
     "aprs_tocall": _req(str),	# the APRS tocall's sixth character, APRDF? (docs/spec/aprs.md 4.2): 1-9, A-Z, unique
     "part_of": _opt(str),
     # other bodies the same board ships in that look too different to share its picture: each is its own card on the
-    # site, drawn in site/static/img/radios/src/<id>-<look id>.svg (the site build refuses a missing one), and links to
+    # site, drawn in desktop/cps/static/img/radios/src/<id>-<look id>.svg (the app build refuses a missing one), and links to
     # the board's page. name is one of also;
     # also lists the radios in that body (each one of the board's also too)
     "looks": _opt(("list", {"id": _req(str), "name": _req(str), "also": _opt(STR_LIST)})),
     # this board is the image of one hardware variant of another board's radio: one radio to the reader, so only that
-    # board is listed (the site, the README, the manual's index)
+    # board is listed (the app, the README, the manual's index)
     "variant_of": _opt(str),
     "debuglink_aliases": _opt(STR_LIST),
     "docs": _opt({"hardware": _opt(str), "codec": _opt(str), "install": _opt(str), "bringup": _opt(str)}),
@@ -183,8 +183,8 @@ BOARD_SCHEMA = {
     # what is missing (docs/build-config.md, "Unsupported, not written, unconfirmed")
     "hardware": _req({"cpu": _opt(str), "bands": _req(str), "power": _req(str), "display": _req(str),
                       "gallery": _req(str), "unconfirmed": _opt(("map", str)),
-                      # volume knobs: 2 for a knob per side (side B's, hal_power_t.volume_b); the site shows the screens
-                      # that need it (site/data/screens.json "knobs") only on those
+                      # volume knobs: 2 for a knob per side (side B's, hal_power_t.volume_b); the app shows the screens
+                      # that need it (desktop/cps/data/screens.json "knobs") only on those
                       "knobs": _opt(int),
                       # the real-time clock (CLOCKS) and the source of that fact; no driver uses it yet
                       "clock": _req({"rtc": _req(CLOCKS), "note": _req(str)}),
@@ -193,23 +193,23 @@ BOARD_SCHEMA = {
                       # variant_check: how a user reads that text on the radio). runs: the image a variant takes. The
                       # board's own image (board = this id) is shared by every variant that names it, options pick a
                       # build option's values; another board's id is a variant that needs its own image. No runs: not
-                      # supported yet. level: as [status] level, for that variant (below supported, the web flasher
-                      # shows notice as a warning once the variant is picked or read). The web flasher reads the code
+                      # supported yet. level: as [status] level, for that variant (below supported, the CPS flasher
+                      # shows notice as a warning once the variant is picked or read). The CPS flasher reads the code
                       # before it writes and refuses another image
                       "variants": _opt(("list", {"code": _req(str), "name": _req(str), "level": _opt(LEVELS),
                                                  "notice": _opt(str),
                                                  # how a user tells this variant from the others (the label, the
-                                                 # version screen, the build years): the site's "How do I identify
+                                                 # version screen, the build years): the app's "How do I identify
                                                  # my hardware version?" dialog lists it beside variant_check
                                                  "identify": _opt(str),
                                                  # asked before every install on this variant, on top of notice: the
                                                  # installers show title and points and write only once the user
-                                                 # accepts ack (the web flasher's dialog, rfoundry's prompt). For a
+                                                 # accepts ack (the CPS flasher's dialog, rfoundry's prompt). For a
                                                  # variant whose radios may lose a basic function under RadioFoundry
                                                  "confirm": _opt({"title": _req(str), "points": _req(("list", str)),
                                                                   "ack": _req(str)}),
                                                  # the USB ids ("VVVV:PPPP", hex) the radio's original firmware
-                                                 # enumerates with on this variant: the web flasher reads the variant
+                                                 # enumerates with on this variant: the CPS flasher reads the variant
                                                  # from the port alone, nothing sent (site detect.js "usb-id")
                                                  "usb_ids": _opt(("list", str)),
                                                  # why no installer may write RadioFoundry on this variant yet, though
@@ -218,7 +218,7 @@ BOARD_SCHEMA = {
                                                  "runs": _opt({"board": _req(str), "options": _opt(("map", str))})})),
                       "variant_pattern": _opt(str), "variant_check": _opt(str)}),
     # summary: what works, then at most one short clause of what is open; plain text, no links (the README, the
-    # user manual's radio table and the site show it)
+    # user manual's radio table and the app show it)
     "status": _req({"level": _req(LEVELS), "summary": _req(str), "release": _req(RELEASES)}),
     "build_options": _opt(("list", {"name": _req(str), "title": _req(str), "help": _req(str),
                                     "values": _req(("list", {"id": _req(str), "title": _req(str), "text": _req(str),
@@ -230,7 +230,7 @@ BOARD_SCHEMA = {
         "sectors": _opt(str),
         "restore_end": _opt(int),
         "stock_download": _opt(str),
-        # a warning the web flasher shows on every step once the radio is picked: a choice the radio can't check itself
+        # a warning the CPS flasher shows on every step once the radio is picked: a choice the radio can't check itself
         "notice": _opt(str),
         # false: the web pages describe no LED for this radio (its second SoC's steps too), while what it shows isn't
         # settled; the steps say what the screen shows instead
@@ -241,10 +241,10 @@ BOARD_SCHEMA = {
         # spi_nand_t declares the smallest: the NAND is sized by it, so [[flash.protect]] can cover every part
         "nand_blocks": _opt(int),
         # hold: the keys held to enter it, by their key names (the board's KEY_* in lower case, as the drawing's
-        # key-<name> ids), for the web flasher's picture; steps stays the instructions
+        # key-<name> ids), for the CPS flasher's picture; steps stays the instructions
         "bootloader": _req({"keys": _opt(str), "steps": _req(STR_LIST), "id": _opt(str), "sign": _opt(str),
                             "hold": _opt(STR_LIST),
-                            # false: the loader prints no banner when it starts in update mode; the web flasher asks
+                            # false: the loader prints no banner when it starts in update mode; the CPS flasher asks
                             # it with a read-only request until it answers, instead of listening for one
                             "banner": _opt(bool)}),
         # the anytone-update family: the model names the radio's update mode answers (byte 02), per [hardware]
@@ -262,7 +262,7 @@ BOARD_SCHEMA = {
         "original_version": _opt({"read": _req(ORIGINAL_VERSION_READS), "interface": _req(str), "hwopt": _req(str),
                                   "major": _req(("map", str))}),
         # a backup before the install through the original firmware's or the bootloader's DFU device
-        # (site/static/js/flasher/origbackup.js; docs/dev/board-registry.md "Backup before the install"): the info blocks
+        # (desktop/cps/static/js/flasher/origbackup.js; docs/dev/board-registry.md "Backup before the install"): the info blocks
         # (A2 ss, two hex digits), the most of the internal flash mirror to ask for, the SPI bytes the original firmware
         # reads (spi) and the quick read's (quick), the bootloader's interface string and the SPI bytes it reads
         "original_backup": _opt({"info": _req(STR_LIST), "mirror": _req(int), "spi": _req(int), "quick": _req(int),
@@ -309,7 +309,7 @@ BOARD_SCHEMA = {
                       # _MOSI, _MISO)
                       "spi_nand": _opt({"mb": _req(int), "dual": _opt(bool)})}),
     }),
-    # stock_version: the stock firmware version whose file carries the codec, as the web flasher asks for the file.
+    # stock_version: the stock firmware version whose file carries the codec, as the CPS flasher asks for the file.
     # from: boards whose codec this board runs too, preferred to its own stock files (a second SoC that takes the first
     # SoC's codec, so the user supplies one SoC's file): the same codec tool, slot and code window, and each one's
     # table window inside this board's, so the slot is the same bytes on both.
@@ -689,7 +689,7 @@ def not_written_problems(bid, b):
 
 def listed_off_problems(bid, listed, built):
     """A switch in BOARD_UNSUPPORTED or BOARD_NOT_WRITTEN (listed) that the default build still builds (built: switch ->
-    "y"/"n"): the list alone doesn't turn it off, and the site then shows the feature as there."""
+    "y"/"n"): the list alone doesn't turn it off, and the app then shows the feature as there."""
     return ["boards/%s: %s is in BOARD_UNSUPPORTED or BOARD_NOT_WRITTEN but built by default: add CONFIG_%s ?= n "
             "next to the config.mk line that lists it" % (bid, s, s) for s in listed if built.get(s) == "y"]
 
@@ -1377,7 +1377,7 @@ def check(root=ROOT):
                 if n not in d["also"]:
                     bad("looks %s: %r is not in also" % (lk["id"], n))
         if b.family["update_mode"] and not d["flash"]["bootloader"]["steps"]:
-            bad("flash.bootloader.steps is empty: the web flasher walks the user into the %s update mode with them"
+            bad("flash.bootloader.steps is empty: the CPS flasher walks the user into the %s update mode with them"
                 % b.family["update_mode"])
         hold = d["flash"]["bootloader"].get("hold", [])
         if hold:
@@ -1434,7 +1434,7 @@ def check(root=ROOT):
         if not GALLERY_RE.match(d["hardware"]["gallery"]):
             bad("hardware.gallery %r is not a display class (WxH, WxHiN, WxHiNxM, WxHm)" % d["hardware"]["gallery"])
         elif classes is not None and d["hardware"]["gallery"] not in classes:
-            # the site links docs/ux/screens/<class>/, which only the classes in sim_geoms get
+            # the app links docs/ux/screens/<class>/, which only the classes in sim_geoms get
             bad("hardware.gallery %r is not in %s sim_geoms (make ui-gallery renders only those)"
                 % (d["hardware"]["gallery"], UI_SIM))
         if d["hardware"]["gallery"] in geoms and not part:
@@ -1687,7 +1687,7 @@ def rfoundry_view(boards):
             "variants": {v["code"]: [v["name"], v.get("runs", {}).get("board"), v.get("blocked"), v.get("level"),
                                      v.get("notice"), v.get("confirm")] for v in d["hardware"].get("variants", [])},
             "anytone_models": {k: list(v) for k, v in fl.get("anytone", {}).get("models", {}).items()},
-            "build_options": d.get("build_options", []),		# rfoundry asks with the same words as the site
+            "build_options": d.get("build_options", []),		# rfoundry asks with the same words as the app
             # the radio types another open firmware's CPS radio info reports for this radio (board.toml [cps])
             "cps_radio_types": list(d.get("cps", {}).get("radio_types", [])),
         }
@@ -1762,7 +1762,7 @@ def _product(opts):
 
 
 def _site_flash(b):
-    """A board's flash entry for the site (radios.json flash)."""
+    """A board's flash entry for the app (radios.json flash)."""
     d, fl = b.data, b.data["flash"]
     stub = fl.get("stub") or {}
     flash = {"backend": b.family["web"], "board": b.id, "family": fl["family"], "link": b.link,
@@ -1774,7 +1774,7 @@ def _site_flash(b):
              "stock_console": stub.get("stock_console"), "update_mode": b.family["update_mode"],
              "read_rate": stub.get("read_rate"), "codec_version": (d.get("codec") or {}).get("stock_version"),
              "build_options": json.loads(json.dumps(d.get("build_options", []))),
-             # what no write may touch ([[flash.protect]], site/static/js/flasher/protect.js)
+             # what no write may touch ([[flash.protect]], desktop/cps/static/js/flasher/protect.js)
              "protect": b.protect}
     if "stock_download" in fl:
         flash["stock_download"] = fl["stock_download"]
@@ -1784,10 +1784,10 @@ def _site_flash(b):
         flash["led_hints"] = False
     if fl["bootloader"].get("banner") is False:
         flash["update_banner"] = False
-    # what the screen shows, drawn for the web flasher's picture: in update mode (site/static/img/update/<board>.svg) and
-    # with the original firmware running (site/static/img/normal/<board>.svg)
+    # what the screen shows, drawn for the CPS flasher's picture: in update mode (desktop/cps/static/img/update/<board>.svg) and
+    # with the original firmware running (desktop/cps/static/img/normal/<board>.svg)
     for key, d in (("update_screen", "update"), ("stock_screen", "normal")):
-        if os.path.isfile(os.path.join(ROOT, "site/static/img", d, f"{b.id}.svg")):
+        if os.path.isfile(os.path.join(ROOT, "desktop/cps/static/img", d, f"{b.id}.svg")):
             flash[key] = f"static/img/{d}/{b.id}.svg"
     if stub:
         flash["stub_tested"] = stub["tested"]
@@ -1795,8 +1795,8 @@ def _site_flash(b):
 
 
 def site_view(boards, root=ROOT):
-    """What the web site and the web flasher read (site/rfoundrysite/repo.py), in the boards' order. The radio entries keep
-    the keys the pages' scripts use (site/data/radios.json). A board that is part_of another and has a stub bridge is
+    """What the desktop CPS and the CPS flasher read (desktop/buildlib/repo.py), in the boards' order. The radio entries keep
+    the keys the pages' scripts use (desktop/cps/data/radios.json). A board that is part_of another and has a stub bridge is
     that radio's second receiver: not listed on its own, but its flash entry is its radio's flash.second (flashed
     through the radio's bridge)."""
     out, siblings = [], {}
@@ -1810,7 +1810,7 @@ def site_view(boards, root=ROOT):
         if d.get("variant_of"):
             # one radio, one card (the parent's): this board is the image of one of its hardware variants. Only what
             # differs per board goes with the parent, for the flasher to switch to once the variant is known
-            # (site/static/js/flasher/app.js useVariantBoard)
+            # (desktop/cps/static/js/flasher/app.js useVariantBoard)
             siblings.setdefault(d["variant_of"], []).append({
                 "id": bid, "cpu": b.cpu, "flash": flash, "unsupported": dict(b.unsupported),
                 "not_written": dict(b.not_written), "unconfirmed": dict(hw.get("unconfirmed", {})),
@@ -2565,7 +2565,7 @@ def main(argv=None):
     p.add_argument("--extra", action="store_true", help="the [ci] extra configurations instead")
     p = sub.add_parser("json", help="the merged view")
     p.add_argument("--for", dest="view", choices=("all", "rfoundry", "site", "build"), default="all",
-                   help="all: every field; rfoundry: the flashing tools' registry.json; site: the web site's boards; "
+                   help="all: every field; rfoundry: the flashing tools' registry.json; site: the app's boards; "
                         "build: the build view")
     g = p.add_mutually_exclusive_group()
     g.add_argument("--out", metavar="FILE")

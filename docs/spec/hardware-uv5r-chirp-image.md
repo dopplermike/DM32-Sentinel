@@ -2,7 +2,7 @@
 
 # CHIRP image of the Baofeng UV-5R
 
-The layout `site/static/js/codeplug/chirp_img.js` reads. It was learned from one `.img` and the CSV CHIRP wrote from
+The layout `desktop/cps/static/js/codeplug/chirp_img.js` reads. It was learned from one `.img` and the CSV CHIRP wrote from
 it, by matching each CSV row to the bytes; CHIRP's source was not read. Only what that pair confirms is listed.
 
 An image is the radio's memory, then a footer. All values are little endian.

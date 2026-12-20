@@ -29,7 +29,7 @@ Every value must read safely when zeroed or short, and unverified standard value
 
 Append one row to each of the three registries in the same change: the tables in
 [channel-modes.md](../spec/channel-modes.md) 4, `CODEPLUG_KINDS` / `CODEPLUG_SYSTEM_TYPES` in
-`core/codeplug/codeplug_modes.h`, and `KINDS` / `SYSTEM_TYPES` in `site/static/js/codeplug/modes.js`. A kind and its
+`core/codeplug/codeplug_modes.h`, and `KINDS` / `SYSTEM_TYPES` in `desktop/cps/static/js/codeplug/modes.js`. A kind and its
 system type share the id. `tools/check_modes.py` (in `tools/ci.sh`) fails when the three differ. Ids are never reused.
 
 ## 3. Firmware
@@ -47,7 +47,7 @@ mode module.
 
 ## 4. Codeplug Editor
 
-Add `site/static/js/codeplug/mode_<mode>.js` and name it in the registry row, with the feature the radio's probe
+Add `desktop/cps/static/js/codeplug/mode_<mode>.js` and name it in the registry row, with the feature the radio's probe
 reports for the mode. A kind module gives:
 
 | Member | Meaning |
@@ -66,7 +66,7 @@ Systems tab shows), `fields()`, `classes` (each entry class: its fields, `decode
 its entries are control channels), `secret` (null or its fields and check), `ownedKeys` (records of the type's own
 family deleted with the system) and `validate`.
 
-Text a user reads goes in `site/i18n/*.json` under `editor.<mode>.*`. Add the module to `site/tests/modes.test.mjs`:
+Text a user reads goes in `desktop/cps/i18n/*.json` under `editor.<mode>.*`. Add the module to `desktop/test/modes.test.mjs`:
 the vectors, a round trip byte for byte, and its validation.
 
 ## 5. Sharing

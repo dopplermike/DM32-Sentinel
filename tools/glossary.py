@@ -7,7 +7,7 @@
     tools/glossary.py --write          regenerate docs/user/22-glossary.md and docs/dev/glossary.md
     tools/glossary.py --unexplained    acronyms the docs use that have no entry (information only)
 
-The site build (site/rfoundrysite/docs.py) imports this module to mark terms in the rendered pages (docs/dev/website.md).
+The desktop CPS app build (desktop/buildlib/docs.py) imports this module to mark terms in the rendered pages.
 An entry has: term, aliases, category, scope ("user" or "dev"), definition, link (a path under docs/, optional) and
 preview (false lists the term on the page but never marks it in the text, for words common in plain prose).
 Exit status 0 when everything is fine, 1 otherwise.

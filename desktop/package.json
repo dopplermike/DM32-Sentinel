@@ -22,6 +22,7 @@
     "files": [
       "main.js",
       "guard.js",
+      "tle.js",
       "app/**/*",
       "LICENSE.txt",
       "NOTICE.md",

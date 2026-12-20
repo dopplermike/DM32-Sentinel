@@ -3,7 +3,7 @@
 """The bootloader key from a radio that runs RadioFoundry, so an update needs no stock file. The stock bootloader holds the key
 as one plain block: rfoundry reads the bootloader sectors over the debug link (READ_MEM, docs/spec/debuglink.md 3.10)
 and takes the block whose SHA-256 is the board's key_sha256. No offset or layout is assumed, and a key that doesn't
-match the hash can't come out of this. The web flasher does the same (site/static/js/flasher/bootkey.js).
+match the hash can't come out of this. The CPS flasher does the same (desktop/cps/static/js/flasher/bootkey.js).
 """
 import hashlib
 

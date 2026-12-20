@@ -1,5 +1,5 @@
 {
- "_comment": "Synthetic: random bytes with planted address words. Shared by tools/rfoundry/tests/test_codecmap.py and site/tests/codecmap.test.mjs",
+ "_comment": "Synthetic: random bytes with planted address words. Shared by tools/rfoundry/tests/test_codecmap.py and desktop/test/codecmap.test.mjs",
  "map": {
   "format": "rfoundry-codec-map/1",
   "profile": "test-csky",

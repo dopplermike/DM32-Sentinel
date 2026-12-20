@@ -7,7 +7,7 @@
 
 The kinds and the system types are listed in three places: the spec's two tables (section 4), the firmware's
 X-macro lists (core/codeplug/codeplug_modes.h, CODEPLUG_KINDS and CODEPLUG_SYSTEM_TYPES) and the Codeplug Editor's
-registry (site/static/js/codeplug/modes.js, KINDS and SYSTEM_TYPES). This checks that
+registry (desktop/cps/static/js/codeplug/modes.js, KINDS and SYSTEM_TYPES). This checks that
 
 - every id is unique in each list and inside 1-254 (0 is a plain channel or no system, 0xFF is no tag),
 - the firmware and the Editor hold the same rows: id, token and short name,
@@ -23,7 +23,7 @@ import sys
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SPEC = "docs/spec/channel-modes.md"
 HEADER = "core/codeplug/codeplug_modes.h"
-EDITOR = "site/static/js/codeplug/modes.js"
+EDITOR = "desktop/cps/static/js/codeplug/modes.js"
 LISTS = (("kinds", "CODEPLUG_KINDS", "KINDS", "Kind"), ("system types", "CODEPLUG_SYSTEM_TYPES", "SYSTEM_TYPES", "System type"))
 
 

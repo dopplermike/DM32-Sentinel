@@ -24,7 +24,7 @@ had to enumerate again, on a port with the same serial number). stubtool.py hand
     f4stub.py --embed build/stub-at32f43x/at32stub.bin
     f4stub.py --check-embedded build/stub-stm32f4/f4stub.bin              exit 1 when the build differs from it
 
-The tool sends the stubs embedded below (checked by their SHA-256), so the host tools and the web flasher send the same
+The tool sends the stubs embedded below (checked by their SHA-256), so the host tools and the CPS flasher send the same
 bytes; `--rfoundry-stub FILE` sends another build instead. After a change to a stub, rebuild and run --embed; CI fails
 while an embedded copy and a fresh build differ.
 
@@ -494,8 +494,8 @@ def record(b):
 
 
 # A profile with the stub id the registry keeps for tests (0xFE, tools/boards.py STUB_TEST_ID), so HELLO never names a
-# real board for it, for the tests here, in tests/host/f4stub_wire_check.py and in the web flasher's
-# (site/tests/fixtures.py): the SPI flash on SPI2 in mode 3 with chip select PB12, a second chip select on that bus
+# real board for it, for the tests here, in tests/host/f4stub_wire_check.py and in the CPS flasher's
+# (desktop/test/fixtures.py): the SPI flash on SPI2 in mode 3 with chip select PB12, a second chip select on that bus
 # (PD14) held high, and application sectors 3-7 with the codec in 8-11
 TEST_BOARD = "spi2test"
 
@@ -975,7 +975,7 @@ class F4Radio(stubtool.Radio):
         """Refuse a plain image that would erase a sector holding the radio's codec, before any erase. The codec's
         descriptor at the end of the codec flash says where every window is (docs/spec/codec-placement.md); a codec
         placed by an earlier release can lie in what is now the application's flash. Moving it takes a build merged
-        with the codec, which rfoundry and the web flasher make from a copy read back from the radio first."""
+        with the codec, which rfoundry and the CPS flasher make from a copy read back from the radio first."""
         at = codec[1] - DESC_LEN
         w = struct.unpack_from("<%dI" % (DESC_LEN // 4), self.read_flash(codec[1] - BLOCK, BLOCK), BLOCK - DESC_LEN)
         if w[0] != DESC_MAGIC or w[1] != 1 or not 0 < w[6] <= 5:
@@ -984,7 +984,7 @@ class F4Radio(stubtool.Radio):
         hit = sorted({i for i in changed for a, n in wins if a < sum(sec[i]) and a + n > sec[i][0]})
         if hit:
             raise CodecGuardError("sector(s) %s hold the radio's codec (its descriptor at 0x%08X says so), which this build "
-                          "would erase: nothing was written. Install with rfoundry flash or the web flasher, which read "
+                          "would erase: nothing was written. Install with rfoundry flash or the CPS flasher, which read "
                           "the codec back and move it, or write a build merged with the codec (_codec.bin)"
                           % (", ".join(map(str, hit)), at))
 

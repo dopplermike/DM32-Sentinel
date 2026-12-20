@@ -434,7 +434,7 @@ of two routes ([release.md](../dev/release.md#the-serial-route-hr_c7000-radios))
 sectors are written, so the codec slot stays. Through the bootloader above, the loader erases the whole application
 area, so the slot is rewritten from a program flash read of this radio (`--stock`). A first install through update mode
 needs that read once. A whole `rfoundry` run on either route has not been done on a radio. The web flasher writes
-through this loader as its factory update mode when the boot ROM load fails (`site/static/js/flasher/bfloader.js`,
+through this loader as its factory update mode when the boot ROM load fails (`desktop/cps/static/js/flasher/bfloader.js`,
 the steps from `boards/dm1801pro/board.toml`). With no vendor file for this radio, the codec slot comes from a program
 flash backup of this radio or a slot the browser kept. Untested from the web page on a radio.
 

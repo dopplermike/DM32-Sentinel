@@ -14,9 +14,9 @@ field changed at a time and the binaries compared, `dmrconf decode` run on binar
 SPI flash dump of a UV380 family radio that `dmrconf decode` reads as a codeplug when its two regions are put in a
 DfuSe file.
 
-Code: `site/static/js/codeplug/stock_tyt.js` (the records), `site/static/js/codeplug/detect.js` (section 2),
-`site/static/js/editor/files.js` (the editor's Open), `site/static/js/flasher/codeplug.js` (the Tools page), tests in
-`site/tests/stock.test.mjs`.
+Code: `desktop/cps/static/js/codeplug/stock_tyt.js` (the records), `desktop/cps/static/js/codeplug/detect.js` (section 2),
+`desktop/cps/static/js/editor/files.js` (the editor's Open), `desktop/cps/static/js/flasher/codeplug.js` (the Tools page), tests in
+`desktop/test/stock.test.mjs`.
 
 ## 1. Where the codeplug is
 

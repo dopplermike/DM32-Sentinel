@@ -2,17 +2,17 @@
 
 # Translating
 
-RadioFoundry has two sets of text to translate: the radio's (firmware) and the web site's (flasher, Codeplug Editor,
+RadioFoundry has two sets of text to translate: the radio's (firmware) and the desktop CPS's (flasher, Codeplug Editor,
 tools). They are separate catalogs with separate tools; a language can have one without the other. English is the
 source of both. This page is the how-to; the rules are in [ui.md 2.5](../spec/ui.md#25-languages) (radio) and
-[website.md, Translating](website.md#translating) (site).
+[Translating](translating.md).
 
-| | Radio | Web site |
+| | Radio | Desktop CPS |
 |---|---|---|
-| Catalog | `core/ui/lang/<code>.po` (gettext) | `site/i18n/<code>.json` (flat JSON) |
-| Language list | The catalogs that exist | `site/i18n/languages.json` |
-| Tool | `tools/i18n.py` | `python3 -m rfoundrysite.i18n` (from `site/`) |
-| Build switch | `CONFIG_LANG_<CODE>`, one per language; `CONFIG_LANG_DEFAULT_<CODE>` to start in it | None: every language is on the site |
+| Catalog | `core/ui/lang/<code>.po` (gettext) | `desktop/cps/i18n/<code>.json` (flat JSON) |
+| Language list | The catalogs that exist | `desktop/cps/i18n/languages.json` |
+| Tool | `tools/i18n.py` | `python3 -m buildlib.i18n` (from `desktop/`) |
+| Build switch | `CONFIG_LANG_<CODE>`, one per language; `CONFIG_LANG_DEFAULT_<CODE>` to start in it | None: every language is on the app |
 | Missing string | Shown in English; fails CI | Shown in English; fails CI |
 | Characters | ASCII and Latin-1 (U+00A0 to U+00FF), with separate support for [CJK catalogs](#chinese-and-other-cjk-languages) | Any Unicode |
 
@@ -128,7 +128,7 @@ read the whole source as before: a translator translates every string, built in 
 
 A new language is off by default. It is turned on by default only when it is widely used and the radios have the
 flash for it ([build-config.md](../build-config.md)): Spanish is, Italian isn't. A language that is off is still listed on the
-radio, dimmed, and the web flasher offers to turn it on for a visitor whose browser asks for it. The web flasher also
+radio, dimmed, and the CPS flasher offers to turn it on for a visitor whose browser asks for it. The CPS flasher also
 asks which language the radio starts in (preset to the page's when the build has it) and sets
 `CONFIG_LANG_DEFAULT_<CODE>` from it. A language picked there is built in: its `CONFIG_LANG_<CODE>` goes on with it.
 
@@ -228,7 +228,7 @@ It rewrites the key at every mark in `core/`, `tests/` and `sim/` and the `msgct
 and refuses a name that is taken. The pairs of a file are renamed together, so two keys may swap names. Afterwards
 `git diff core/ui/lang` shows only `msgctxt` lines; no `msgstr` is lost.
 
-The site's catalogs follow the same rule for edited English: a key whose English changed while a translation didn't
+The app's catalogs follow the same rule for edited English: a key whose English changed while a translation didn't
 is a warning.
 
 A pull request that adds or rewrites text and can't translate it lists it as an open task in its description
@@ -282,15 +282,15 @@ text, about the size of the catalog's translations of those keys, and an offset 
 that is off costs 1 byte per table. Measure a language like any switch
 ([building.md](building.md)) and put the bytes in the feature matrix.
 
-## Translating the web site
+## Translating the desktop CPS
 
-1. Copy `site/i18n/en.json` to `site/i18n/<code>.json` and translate the values. Keep its format (one space of
+1. Copy `desktop/cps/i18n/en.json` to `desktop/cps/i18n/<code>.json` and translate the values. Keep its format (one space of
    indent, UTF-8 as is: `json.dumps(data, ensure_ascii=False, indent=1)`). A key left out shows the English, but CI
-   fails until every key is there (`python3 -m rfoundrysite.i18n` from `site/` lists them).
-2. Add the language to `site/i18n/languages.json` (`code`, `name`, `dir`, `locale`), and its catalog to
+   fails until every key is there (`python3 -m buildlib.i18n` from `desktop/` lists them).
+2. Add the language to `desktop/cps/i18n/languages.json` (`code`, `name`, `dir`, `locale`), and its catalog to
    `tools/generic_allow.txt` next to `en.json`: it carries the same per-radio texts.
-3. If its plural rule differs from English's, add it to `PLURAL_RULES` in `site/rfoundrysite/i18n.py`.
-4. `python3 site/build.py --strict` checks the catalog. `python3 site/build.py --serve` and
+3. If its plural rule differs from English's, add it to `PLURAL_RULES` in `desktop/buildlib/i18n.py`.
+4. `python3 desktop/build_app.py --strict` checks the catalog. `python3 desktop/build_app.py --serve` and
    `http://localhost:8000/<code>/` shows it.
 
 | Rule | Why |
@@ -299,8 +299,8 @@ that is off costs 1 byte per table. Measure a language like any switch
 | Plural keys (`key.one`, `key.other`, ...): give your language's forms. Most European languages need `.one` and `.other`; `PLURAL_RULES` lists the others | Picked by the count; `.other` is the fallback |
 | Keep product and protocol names (RadioFoundry, DMR, DFU, CPS) and radio model names | They are names |
 
-What the site leaves in English (radio data, error details, logs) is listed in
-[website.md, What stays English](website.md#what-stays-english). Translated documentation pages go in
+What the app leaves in English (radio data, error details, logs) is listed in
+[Translating](translating.md), What stays English. Translated documentation pages go in
 `docs/i18n/<code>/`.
 
 ## Checks
@@ -310,8 +310,8 @@ What the site leaves in English (radio data, error details, logs) is listed in
 | `python3 tools/i18n.py --check` | Every mark has a key, one English per key; catalogs in step with the source, none untranslated or fuzzy, drawable characters, text alternates, spaces, the switch in every file |
 | `python3 tools/i18n_test.py` | The tool: keys, tables, sync, migration, rewrite, rename |
 | `make -C tests/host` | `i18nTest`: a key to its translation or its English, `tr_en`, switching, a language not built; `uiFlowTest`: the Language screen |
-| `python3 site/build.py --strict` | The site catalogs: keys, placeholders, tags, `languages.json` |
-| `python3 -m rfoundrysite.i18n` (from `site/`) | The same, and no key missing from a language |
+| `python3 desktop/build_app.py --strict` | The app catalogs: keys, placeholders, tags, `languages.json` |
+| `python3 -m buildlib.i18n` (from `desktop/`) | The same, and no key missing from a language |
 | `tools/i18n_changes.py` | Warnings, not failures: English the branch changed while a translation didn't, radio and site |
 
 `tools/ci.sh` runs all of them. In a pull request the warnings show as annotations on the changed catalog lines.

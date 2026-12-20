@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 The RadioFoundry Authors
-"""Check and add the key tags of the radio drawings (docs/dev/website.md "Radio images").
+"""Check and add the key tags of the radio drawings (docs/dev/adding-a-radio.md#the-drawing).
 
     tools/svg_keys.py check [BOARD...]          every board with a drawing when none is named, and its looks' drawings
     tools/svg_keys.py tag BOARD [--from FILE] [--dry-run]
     tools/svg_keys.py --self-test
 
-The web control page (CONFIG_NET_WEBCTL) makes each element with id="key-<name>" in site/static/img/radios/src/
+The web control page (CONFIG_NET_WEBCTL) makes each element with id="key-<name>" in desktop/cps/static/img/radios/src/
 BOARD.svg (and BOARD-mic.svg, its hand microphone) press that key. check fails when a key id names no key of the
 board, is used twice, has a bad data-edge, or when a key of the board (its KEY_* enum, tools/gen_webctl_assets.py) is
-in neither drawing and not listed in the drawing's data-undrawn="name ..." on its <svg> element. The site build runs
-the same check (site/rfoundrysite/device.py), so a redrawn radio that lost its tags fails CI.
+in neither drawing and not listed in the drawing's data-undrawn="name ..." on its <svg> element. The app build runs
+the same check (desktop/buildlib/device.py), so a redrawn radio that lost its tags fails CI.
 
 tag adds the missing tags to BOARD.svg in two passes, and prints each one for review:
   1. by label: a shape that holds a <text> naming one key ("MENU", "VFO/MR" for vfo_mr, "*" for star, "#" for
@@ -29,7 +29,7 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SRC = os.path.join(ROOT, "site", "static", "img", "radios", "src")
+SRC = os.path.join(ROOT, "desktop", "cps", "static", "img", "radios", "src")
 EDGES = ("left", "right", "top", "bottom")
 SHAPE = re.compile(r"<(rect|circle|ellipse|path|polygon)\b([^>]*?)/?>", re.S)
 TEXT = re.compile(r"<text\b([^>]*)>(.*?)</text>", re.S)
@@ -208,8 +208,8 @@ def parse(text):
 
 
 def key_boxes(text):
-    """{name: (x0, y0, x1, y1)}, in viewBox units, of each key-<name> shape: where the key is on the picture (the site
-    build's frame_geometry.keys, which the web flasher marks the keys to hold with). A shape with a transform, its own
+    """{name: (x0, y0, x1, y1)}, in viewBox units, of each key-<name> shape: where the key is on the picture (the app
+    build's frame_geometry.keys, which the CPS flasher marks the keys to hold with). A shape with a transform, its own
     or a group's, has none: problems() reports it."""
     moved = spans(text, MOVED)
     shapes, _ = parse(text)

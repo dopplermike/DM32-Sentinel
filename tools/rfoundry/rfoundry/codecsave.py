@@ -9,7 +9,7 @@ places it now (stockfw.placed_windows: the DM-1701's code in sector 11) or where
 (stockfw.forms, "former": the MD-380's codec in sectors 8-11), a placed window by its SHA-256 or by taking it back to
 the stock windows' (stockfw.check_form). The copy is checked again when it is loaded, and a window that doesn't match
 can't come out of this. A copy in a stock or former layout is moved to the current one before it is written
-(segments). The web flasher does the same (site/static/js/flasher/codecsave.js), keeping its copy in the browser.
+(segments). The CPS flasher does the same (desktop/cps/static/js/flasher/codecsave.js), keeping its copy in the browser.
 
 The copy is never deleted: it is what lets an install that stopped halfway, at any step, be run again (docs/spec/
 codec-placement.md, "Moving to a new layout").

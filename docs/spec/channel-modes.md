@@ -145,7 +145,7 @@ knows and keeps the rest, and a record of a kind or type it doesn't know is kept
 ## 4. The registry
 
 One list of kinds and one of system types. The firmware reads `core/codeplug/codeplug_modes.h`, the Codeplug Editor
-`site/static/js/codeplug/modes.js`; `tools/check_modes.py` checks that both and the tables below hold the same rows.
+`desktop/cps/static/js/codeplug/modes.js`; `tools/check_modes.py` checks that both and the tables below hold the same rows.
 Ids are only appended and never reused. A kind and a system type that belong together share the id.
 
 | Kind | Name | Short | Built when | Spec |

@@ -153,7 +153,7 @@ View keys: `http.requests http.ok http.not_found http.bad http.busy_waits`.
 ### 5.1 Web control (`/ws`)
 
 With `CONFIG_NET_WEBCTL` the page at `/` is the radio's front panel: its drawing (the site's
-`site/static/img/radios/src/<radio>.svg`, served as `/radio.svg`) with the live screen in its display, the LEDs, and
+`desktop/cps/static/img/radios/src/<radio>.svg`, served as `/radio.svg`) with the live screen in its display, the LEDs, and
 every key clickable. A mobile's hand microphone (`<radio>-mic.svg`, served as `/mic.svg`) is drawn below it, its keys
 clickable too. The knob carries two translucent halves that turn it one detent per click (holding repeats). Each key off
 the front face (side and top keys, marked `data-edge` in the drawing) also gets a labeled button outside the edge it
@@ -167,7 +167,7 @@ buttons and the screen as an image. The screen comes over `/ws` as the rows that
 only the status (another client holds `/ws`) fetches `/api/screen.bmp` when `draws` changes.
 
 `tools/ws_rig_control.html`, the standalone demo page, carries a copy of this page's screen and audio decoders (`rgb`,
-`frame`, `play`). After changing them, run `make ws-demo` to update the copy; `site/tests/wsdemo.test.mjs` fails
+`frame`, `play`). After changing them, run `make ws-demo` to update the copy; `desktop/test/wsdemo.test.mjs` fails
 until it matches.
 
 The keyboard presses the same keys (the first of a row's names the radio has; a key held is held on the radio):

@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 The RadioFoundry Authors
 """Host tests for the codec maps (rfoundry/codecmap.py): loading, the checks, moving code and tables. The vectors in
-codecmap_vectors.json are synthetic (random bytes with planted address words) and shared with the web flasher's port
-(site/tests/codecmap.test.mjs), so both move a codec to the same bytes.
+codecmap_vectors.json are synthetic (random bytes with planted address words) and shared with the CPS flasher's port
+(desktop/test/codecmap.test.mjs), so both move a codec to the same bytes.
 
     python3 -m unittest discover -s tools/rfoundry/tests -v
 """

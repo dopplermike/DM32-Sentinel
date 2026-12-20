@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 The RadioFoundry Authors
 """Warns of English text a branch changed while a translation of it stayed the same (docs/dev/translating.md), on the
-radio (core/ui/lang/*.po) and the web site (site/i18n/*.json). Often that is right (a small edit of the English), so
+radio (core/ui/lang/*.po) and the desktop CPS (desktop/cps/i18n/*.json). Often that is right (a small edit of the English), so
 it is a warning, never a failure: each one shows the old and new English and every language's text, for a reviewer to
-decide. A missing translation is a failure, of tools/i18n.py --check and python3 -m rfoundrysite.i18n.
+decide. A missing translation is a failure, of tools/i18n.py --check and python3 -m buildlib.i18n.
 
     tools/i18n_changes.py [BASE]    BASE: the commit to compare with; by default the pull request's base branch in
                                     GitHub Actions (fetched), else the merge base with origin/main
@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import i18n  # noqa: E402
 
 ROOT = i18n.ROOT
-SITE = os.path.join("site", "i18n")
+SITE = os.path.join("desktop", "cps", "i18n")
 
 
 def git(*args):
