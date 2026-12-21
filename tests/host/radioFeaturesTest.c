@@ -51,9 +51,11 @@ static struct {
 	int tx_calls;
 	uint32_t tx_hz;
 	int tx_off_calls;
+	bool tx_refuse;		// the board refuses to key
 	bool audio;
 	bool led[3];
 	uint16_t tone_hz;	// tx_tone
+	uint16_t tone_fail_hz;	// tx_tone refuses this tone (0 = never)
 	bool side;		// tx_tone_side
 	bool key_down;		// tx_tone_key: the tone is on (a tx_tone call turns it on), false = a silent carrier
 	int key_calls;
@@ -118,6 +120,9 @@ static bool r_tx(uint32_t hz, radio_bw_t bw, uint8_t p, const subtone_t *t)
 	(void)bw;
 	(void)p;
 	(void)t;
+	if (hw.tx_refuse) {
+		return false;
+	}
 	hw.tx_calls++;
 	hw.tx_hz = hz;
 	return true;
@@ -154,7 +159,7 @@ static void r_status(radio_status_t *st)
 static void r_audio(bool on) { hw.audio = on; }
 static bool r_tx_tone(uint16_t hz)
 {
-	if (!hw.has_tx_tone) {
+	if (!hw.has_tx_tone || (hw.tone_fail_hz != 0 && hz == hw.tone_fail_hz)) {
 		return false;
 	}
 	hw.tone_hz = hz;
@@ -200,6 +205,26 @@ static const hal_radio_t fake_radio = {
 	.init = r_init, .set_mode = r_set_mode, .rx = r_rx, .tx = r_tx, .tx_off = r_tx_off, .status = r_status,
 	.audio = r_audio, .tx_tone = r_tx_tone, .tx_dtmf = r_tx_dtmf, .rx_sleep = r_rx_sleep, .tx_tail = r_tx_tail,
 };
+
+// A fake board AFSK path (the DM-32 page's PCM route): busy until gen.until, or forever with gen.stuck
+static struct {
+	bool active;
+	bool stuck;
+	uint32_t until;
+	int starts, stops;
+} gen;
+static bool g_start(uint16_t (*fn)(int16_t *, uint16_t, void *), void *ctx, bool flat)
+{
+	(void)fn;
+	(void)ctx;
+	(void)flat;
+	gen.starts++;
+	gen.active = true;
+	return true;
+}
+static bool g_busy(void) { return gen.active && (gen.stuck || now < gen.until); }
+static void g_stop(void) { gen.stops++; gen.active = false; }
+static const hal_afsk_t fake_afsk = { .tx_gen_start = g_start, .tx_busy = g_busy, .tx_stop = g_stop };
 static const hal_radio_t fake_radio_no_dtmf = {
 	.init = r_init, .set_mode = r_set_mode, .rx = r_rx, .tx = r_tx, .tx_off = r_tx_off, .status = r_status,
 	.audio = r_audio, .tx_tone = r_tx_tone, .rx_sleep = r_rx_sleep, .tx_tail = r_tx_tail,
@@ -590,6 +615,8 @@ static void start(void)
 	memset(&aud, 0, sizeof(aud));
 	sim_reset();
 	memset(&hw, 0, sizeof(hw));
+	memset(&gen, 0, sizeof(gen));
+	board.afsk = NULL;
 	hw.battery_mv = 8000;
 	hw.battery_pct = 50;
 	hw.has_tx_tone = true;
@@ -6140,6 +6167,134 @@ static void test_host_audio(void)
 }
 
 #if CONFIG_PAGER
+// W2WFP issue #34 (paging.md 6): a page keys and unkeys on its own, with no FM start-tone pre-key hold that would
+// leave the transmitter keyed, and it releases TX when the tone path fails, is interrupted, or the board never
+// reports the PCM page done
+static void test_page_keying(void)
+{
+	uint32_t caps0 = board.caps;
+	beep_stats_t b0, b1;
+
+	// The reporter's DM-32 setup: CAP_BEEP_NOT_IN_FM_TX and the FM start tone on the speaker. The page must key
+	// directly (no pre-key hold, no start tone) and unkey after the last tone
+	start();
+	board.caps |= CAP_BEEP_NOT_IN_FM_TX;
+	settings(set_sig_begin_local);
+	beep_get_stats(&b0);
+	req2(RREQ_PAGE, (int32_t)((1000u << 16) | 300u), (1500u << 16) | 300u);
+	run(50);
+	CHECK(sm.view.state == RS_TX && sm.page_on && sm.page_keyed && sm.ptt && hw.tx_calls == 1);
+	beep_get_stats(&b1);
+	CHECK(b1.played == b0.played);	// the start tone did not play before the page
+	run(1200);
+	CHECK(sm.view.state != RS_TX && !sm.page_on && !sm.page_keyed && !sm.ptt && hw.tx_off_calls == 1);
+
+	// The second OK pair while the page is on air is refused; the page still ends and releases TX
+	start();
+	board.caps |= CAP_BEEP_NOT_IN_FM_TX;
+	settings(set_sig_begin_local);
+	req2(RREQ_PAGE, (int32_t)((1000u << 16) | 300u), (1500u << 16) | 300u);
+	run(50);
+	req2(RREQ_PAGE, (int32_t)((1000u << 16) | 300u), (1500u << 16) | 300u);
+	run(20);
+	CHECK(sm.view.state == RS_TX && sm.page_on && hw.tx_calls == 1);
+	run(1500);
+	CHECK(sm.view.state != RS_TX && !sm.page_on && !sm.ptt && hw.tx_off_calls == 1);
+
+	// The tone path fails mid-page (tone B): the page releases TX instead of holding a carrier
+	start();
+	hw.tone_fail_hz = 1500;
+	req2(RREQ_PAGE, (int32_t)((1000u << 16) | 300u), (1500u << 16) | 300u);
+	run(50);
+	CHECK(sm.view.state == RS_TX && sm.page_on);
+	run(1500);
+	CHECK(sm.view.state != RS_TX && !sm.page_on && !sm.page_keyed && !sm.ptt && hw.tx_off_calls == 1);
+
+	// The board refuses the page's keying: nothing is left held or denied
+	start();
+	hw.tx_refuse = true;
+	req2(RREQ_PAGE, (int32_t)((1000u << 16) | 300u), (1500u << 16) | 300u);
+	CHECK(sm.view.state != RS_TX && sm.view.state != RS_TX_DENIED && !sm.page_on && !sm.ptt &&
+	      sm.view.tx_deny == TXDENY_NONE && hw.tx_calls == 0);
+	hw.tx_refuse = false;
+
+	// PTT down: the page rides on the operator's transmission and does not unkey it
+	start();
+	req(RREQ_PTT, 1);
+	run(20);
+	CHECK(sm.view.state == RS_TX && sm.ptt && !sm.page_on);
+	req2(RREQ_PAGE, (int32_t)((1000u << 16) | 300u), (1500u << 16) | 300u);
+	run(50);
+	CHECK(sm.view.state == RS_TX && sm.ptt && sm.page_on && !sm.page_keyed);
+	run(1200);
+	CHECK(sm.view.state == RS_TX && sm.ptt && !sm.page_on);	// PTT still keys it
+	req(RREQ_PTT, 0);
+	run(50);
+	CHECK(sm.view.state != RS_TX && !sm.ptt);
+
+	// PTT release during a page interrupts it: the page ends and TX drops
+	start();
+	req2(RREQ_PAGE, (int32_t)((1000u << 16) | 1000u), (1500u << 16) | 1000u);
+	run(100);
+	CHECK(sm.view.state == RS_TX && sm.page_on && sm.page_keyed);
+	req(RREQ_PTT, 0);
+	run(20);
+	CHECK(sm.view.state != RS_TX && !sm.page_on && !sm.page_keyed && !sm.ptt);
+
+	// PTT press tone still playing (the speaker start tone holds the key): a page is refused without disturbing it
+	start();
+	board.caps |= CAP_BEEP_NOT_IN_FM_TX;
+	settings(set_sig_begin_local);
+	req(RREQ_PTT, 1);
+	run(10);
+	CHECK(sm.view.state != RS_TX && sm.ptt_gate != 0 && !sm.ptt && hw.tx_calls == 0);
+	req2(RREQ_PAGE, (int32_t)((1000u << 16) | 300u), (1500u << 16) | 300u);
+	run(10);
+	CHECK(sm.view.state != RS_TX && sm.ptt_gate != 0 && !sm.page_on && !sm.page_keyed);
+	run(300);
+	CHECK(sm.view.state == RS_TX && sm.ptt && !sm.page_on);	// the operator's PTT keys normally
+	req(RREQ_PTT, 0);
+	run(50);
+	CHECK(sm.view.state != RS_TX && !sm.ptt);
+	board.caps = caps0;
+
+	// PCM path (DM-32): the board reports done, the page stops its path and unkeys
+	start();
+	board.afsk = &fake_afsk;
+	gen.until = now + 1000;
+	req2(RREQ_PAGE, (int32_t)((1000u << 16) | 300u), (1500u << 16) | 300u);
+	run(50);
+	CHECK(sm.view.state == RS_TX && sm.page_on && sm.page_pcm && gen.starts == 1);
+	run(1200);
+	CHECK(sm.view.state != RS_TX && !sm.page_on && !sm.page_pcm && !sm.ptt && gen.stops == 1 && hw.tx_off_calls == 1);
+
+	// PCM path stuck busy: the page's own length plus the slack still ends it and drops TX
+	start();
+	board.afsk = &fake_afsk;
+	gen.stuck = true;
+	req2(RREQ_PAGE, (int32_t)((1000u << 16) | 300u), (1500u << 16) | 300u);
+	run(100);
+	CHECK(sm.view.state == RS_TX && sm.page_on && sm.page_pcm && gen.starts == 1);
+	run(2500);
+	CHECK(sm.view.state != RS_TX && !sm.page_on && !sm.page_pcm && !sm.ptt && gen.stops == 1 && hw.tx_off_calls == 1);
+
+	// TX time-out during a long page: the page aborts, PTT is cleared, and the channel step works again
+	start();
+	req(RREQ_ZONE_POS, 6);	// ch7 Last: TOT 30 s
+	run(100);
+	CHECK(sm.view.zone_pos == 6 && sm.view.ch.tot_s == 30);
+	req2(RREQ_PAGE, (int32_t)((1000u << 16) | 300u), (1500u << 16) | 40000u);
+	run(100);
+	CHECK(sm.view.state == RS_TX && sm.page_on);
+	run(30000);
+	run(200);
+	CHECK(sm.view.state != RS_TX && !sm.page_on && !sm.page_keyed && !sm.ptt);
+	int pos = sm.view.zone_pos;
+	req(RREQ_CH_STEP, 1);
+	run(50);
+	CHECK(sm.view.zone_pos != pos);
+}
+
 // W2WFP (paging.md 6): a page's sidetone waits for the carrier to drop. A board may close its speaker path while it
 // transmits (the DM-32 does), so a sidetone played while keyed was never heard. It plays the tones and the gap, not the
 // lead-in's silence
@@ -6184,6 +6339,7 @@ int main(void)
 	test_beep_custom();
 #if CONFIG_PAGER
 	test_page_sidetone();
+	test_page_keying();
 #endif
 	test_vibe_module();
 	test_zone_scan();

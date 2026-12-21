@@ -527,6 +527,7 @@ typedef struct {
 #if CONFIG_PAGER
 	bool page_on;			// W2WFP a page is going out: its tones are keyed one after the other
 	bool page_keyed;		// the page keyed the transmitter (not PTT)
+	bool page_starting;		// the page is keying the transmitter: no FM start tone or pre-key hold
 	uint8_t page_n, page_step;	// its tones, and the one sounding
 	beep_seg_t page_seg[PAGER_STEPS_MAX];
 	pager_gen_t page_gen;		// the page as PCM, while it goes out through the board's FM transmit path
