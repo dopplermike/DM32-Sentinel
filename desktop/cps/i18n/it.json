@@ -2758,5 +2758,13 @@
  "editor.w2k.zone_full": "Zona piena: massimo {max} canali.",
  "editor.rr.note.zone_groups_split": "Più di 64 gruppi di chiamata in una zona: gli altri vanno nella zona successiva.",
  "editor.csv.err.too_many_groups": "Una zona contiene fino a {max} gruppi di chiamata. Gli altri sono stati scartati.",
- "editor.members.group_full": "Una zona contiene al massimo {max} gruppi di chiamata. Gli altri sono stati lasciati fuori."
+ "editor.members.group_full": "Una zona contiene al massimo {max} gruppi di chiamata. Gli altri sono stati lasciati fuori.",
+ "flash.thanks.text": "Grazie per aver installato RadioWorks. Se ti piace, puoi offrire un caffè allo sviluppatore.",
+ "flash.thanks.coffee": "Offri un caffè",
+ "flash.thanks.dismiss": "No, grazie",
+ "update.notice_cps": "È disponibile una nuova versione del CPS: {version} (hai la {current}).",
+ "update.notice_firmware": "È disponibile una nuova versione del firmware: {version} (la tua radio ha la {current}).",
+ "update.notice_both": "È disponibile una nuova versione: {version}. Il tuo CPS ({cps}) e il firmware della tua radio ({firmware}) non sono aggiornati.",
+ "update.release_page": "Pagina della versione",
+ "update.dismiss": "Chiudi"
 }

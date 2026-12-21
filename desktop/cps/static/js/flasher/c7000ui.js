@@ -38,6 +38,7 @@ import { errorNotice, reportLine, reportButton } from "../report.js";
 import * as diag from "../diag.js";
 import { fromSerialInfo, isCh340 } from "./adapter.js";
 import * as crumbs from "./trail.js";
+import { reportRadioFirmware } from "../updatenotice.js";
 
 const CH340 = 0x1A86;
 const ROM_WAIT = 180000;		// how long the page listens for the boot ROM per try
@@ -485,6 +486,7 @@ function connectPanel(onReady, { onUpdateMode = null, restart = false } = {}) {
 			const link = new Link(c.stream, { timeout: 1200 });
 			const p = await probe(link);
 			if (p) {
+				reportRadioFirmware(p);
 				c.rfoundry = p;
 				if (!answersAs().includes(p.board))
 					return cableStep({ text: t("flash.err.wrong_board", { board: p.board, name: S().board.name }) });
@@ -1637,7 +1639,7 @@ export function doneView() {
 	let tries = 0;
 	const status = h("div", {}, waiting());
 	const quiet = h("p", { class: "small muted" }, t("report.something_wrong"), " ", reportButton());
-	const doneLeft = h("div", {}, h("p", {}, t(S().chain ? "flash.second.done.lead" : "flash.c7.done.lead")), status, quiet);
+	const doneLeft = h("div", {}, h("p", {}, t(S().chain ? "flash.second.done.lead" : "flash.c7.done.lead")), status, ctx.takeThanks?.(), quiet);
 	const parts = chainSlots(doneLeft);
 	const box = panel(t("flash.done.title"), h("div", { class: "c7-grid" }, parts || doneLeft, top.el));
 	// The user left this step (Start over, Back) while a check still runs: it must not draw into the step that replaced
@@ -1666,6 +1668,7 @@ export function doneView() {
 		while (!p && Date.now() < until) {
 			if (!c.stream) break;
 			p = await probe(new Link(c.stream, { timeout: 1000 }));
+			if (p) reportRadioFirmware(p);
 		}
 		if (left()) return;
 		if (!p) {

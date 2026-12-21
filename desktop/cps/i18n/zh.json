@@ -2758,5 +2758,13 @@
  "editor.w2k.zone_full": "区域已满：最多 {max} 个信道。",
  "editor.rr.note.zone_groups_split": "一个区域超过 64 个呼叫组：其余放在下一个区域。",
  "editor.csv.err.too_many_groups": "一个区域最多容纳 {max} 个呼叫组。其余已丢弃。",
- "editor.members.group_full": "一个区域最多容纳 {max} 个呼叫组。其余未加入。"
+ "editor.members.group_full": "一个区域最多容纳 {max} 个呼叫组。其余未加入。",
+ "flash.thanks.text": "感谢安装 RadioWorks。如果你喜欢它，可以为开发者买杯咖啡。",
+ "flash.thanks.coffee": "请开发者喝杯咖啡",
+ "flash.thanks.dismiss": "不用了，谢谢",
+ "update.notice_cps": "有新的 CPS 版本可用：{version}（你当前是 {current}）。",
+ "update.notice_firmware": "有新的固件版本可用：{version}（你当前是 {current}）。",
+ "update.notice_both": "有新版本可用：{version}。你的 CPS（{cps}）和电台固件（{firmware}）均已过时。",
+ "update.release_page": "发布页面",
+ "update.dismiss": "关闭"
 }

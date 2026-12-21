@@ -120,8 +120,28 @@ serves the built app pages (`desktop/build_app.py --out build/desktop-app`, copi
 Serial that nothing on the network reaches; a path outside the app is refused. It grants the page serial, USB and HID
 devices only, and picks the device itself (`select-serial-port`, `select-usb-device`): one candidate is taken, several
 are listed by name and port. Links off the program open in the browser. Menu: File (Codeplug Editor, Install Firmware,
-Quit), View, Help (Manual, About). On macOS the program also has the system's own app menu, keeps running when its last
+Quit), View, Help (Check for Updates…, Check for Updates Automatically, Manual, License and Credits, About). On macOS the program also has the system's own app menu, keeps running when its last
 window closes, and the Dock icon opens a new one (the platform's convention).
+
+**Update check** (`desktop/updater.js`, `desktop/settings.js`): after the window is up, the program asks GitHub for the
+latest published release of `w2wfp/radioworks` (`releases/latest`; the tag-commit lookup is best effort). The version
+compare reads `P2.4.0`, `v26.11` and plain product names (a `v` calendar name sorts below the `P` line); drafts,
+pre-releases and tags that are not version names are ignored. `/api/update-check` compares the running CPS version
+and, when a radio reported its VERSION reply, the radio's firmware: its `release=` name when present, else its
+commit and commit time against the release tag's commit. Pages show a quiet notice naming the new version, whether
+the CPS, the firmware on the radio, or both are out of date, and a link to the release page
+(`desktop/cps/static/js/updatenotice.js`, wording under `update.` in each page's catalog); the dismissed version is remembered in the
+browser. Help > Check for Updates… asks again on demand and shows `Open Release Page`; Help > Check for Updates
+Automatically turns the automatic check off, saved in `<userData>/settings.json` (`autoUpdateCheck`). The check never
+blocks startup: offline, a timeout, a non-200 reply or damaged JSON leaves no notice and no error. No third-party
+service.
+
+**Thank-you after a flash** (`desktop/cps/static/js/flasher/donate.js`): after a successful firmware install or
+update (`flashFinished` with no error), the done view shows one low-key line inviting a coffee, with a `No Thanks`
+choice to dismiss it. Its state machine (`none` → `pending` on flash start → `ready` on success, `shown` once the
+done view takes it; a failure returns to `none`) keeps it out of write views, failed flashes, backups and restores,
+and shows it at most once per flash. The link is one constant, `DONATE_URL` (`https://ko-fi.com/w2wfp`); an empty or
+non-HTTP(S) value hides the coffee button and leaves only the thank-you.
 
 The workflow builds both:
 
@@ -1166,8 +1186,10 @@ with, so Install and Update need no build service and no custom build.
 - **Releases**: a `v*` tag runs the workflow and publishes a GitHub release with `radioworks_dm32.bin` and the CPS
   installer and portable program.
 
-Tests: `desktop/test/buildfit.test.mjs` (the shipped firmware's failure shows like a build's); `tools/w2wfp/
-bundle_firmware.py` is run by the workflow.
+Tests: `desktop/test/buildfit.test.mjs` (the shipped firmware's failure shows like a build's); `desktop/test/updater.test.mjs`
+(release parsing, version compare, offline behavior, settings), `desktop/test/updatenotice.test.mjs` (probe and notice
+wording) and `desktop/test/donate.test.mjs` (the link and the thank-you state machine); `tools/w2wfp/bundle_firmware.py`
+is run by the workflow.
 
 **The public page** (34, continued): `README.md` is RadioWorks' front page (what it does, how to install and update,
 legal notes, the Ko-fi link and RadioFoundry's credit), with screenshots in `docs/w2wfp/img`; the original front page
@@ -1185,6 +1207,9 @@ The CPS program (Electron, `desktop/main.js`) wraps the app pages built from `de
   (`/tools/index.html`), Support and FAQ (`/support/`), and the manual (`/docs/`). There is no home page, radio
   catalogue or screenshots page.
 - **Navigation**: Download (the latest release), Install, Codeplug, Docs, Tools, Support.
+- **Update notice and post-flash thank-you**: see section 6 (`updater.js`, `settings.js`, `updatenotice.js`,
+  `flasher/donate.js`); the notice is on every page through `site.js`, and the thank-you is only in the flasher's
+  done views after a successful firmware write.
 - **Name**: the text says RadioWorks where it named the product (every language). The footer says "RadioWorks
   is MIT licensed, built on RadioFoundry"; RadioFoundry's community card is replaced by Ko-fi's.
 

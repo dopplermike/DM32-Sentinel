@@ -557,6 +557,15 @@ dialog.beta-notice .confirm-actions { position: sticky; bottom: calc(-1 * var(--
 	border-radius: var(--radius-sm); background: var(--bg); color: var(--text); resize: vertical; }
 .report-check { display: flex; gap: var(--space-2); align-items: baseline; margin-bottom: var(--space-2); }
 
+/* the update notice (static/js/updatenotice.js) and the post-flash thank-you (static/js/flasher/donate.js) */
+.update-notice-wrap { padding-top: var(--space-3); padding-bottom: 0; }
+.update-notice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+.update-notice p { margin: 0; flex: 1 1 18rem; }
+.update-notice .actions { margin: 0; }
+.thanks-note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin-top: var(--space-3); background: var(--surface-2); border-left-color: var(--muted); }
+.thanks-note p { margin: 0; flex: 1 1 16rem; }
+.thanks-note .actions { margin: 0; }
+
 /* the manual install kit (static/js/flasher/manual.js): the panel in place of a step, the line under a failure */
 .kit-list { list-style: none; padding: 0; margin: var(--space-3) 0; display: grid; gap: var(--space-2); }
 .kit-list li { position: relative; padding-left: 1.5em; }
