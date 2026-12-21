@@ -358,7 +358,7 @@ class Site:
 		for b in self.boards:
 			if device.has_display(b):
 				self.shots.use(b["gallery"], shots.css_px(".rt-pic", "max-width"))
-		subset = {k: v for k, v in self.i18n.subset(lang, ("flash.", "state.", "status.", "variant.", "group.", "feature.", "report.", "editor.qdmr.note.")).items()
+		subset = {k: v for k, v in self.i18n.subset(lang, ("flash.", "state.", "status.", "variant.", "group.", "feature.", "report.", "editor.qdmr.note.", "update.")).items()
 			  if not k.startswith("flash.beta.")}
 		strings = json.dumps(subset, ensure_ascii=False).replace("</", "<\\/")
 		scripts = ('<script type="application/json" id="i18n">%s</script>'
@@ -368,7 +368,7 @@ class Site:
 			  "flash", scripts=scripts, nav="flash", footer=self.tpl.partial("flash_log", {"errors": self.errors_paragraph(lang)}, lang))
 
 	def tools_page(self, lang):
-		strings = json.dumps(self.i18n.subset(lang, ("tools.", "flash.convert.")),
+		strings = json.dumps(self.i18n.subset(lang, ("tools.", "flash.convert.", "update.")),
 				     ensure_ascii=False).replace("</", "<\\/")
 		scripts = ('<script type="application/json" id="i18n">%s</script>'
 			   '<script type="module" src="{{root}}static/js/tools.js?v=%s"></script>' % (strings, self.asset_version))
@@ -376,7 +376,7 @@ class Site:
 			  self.tpl.render("tools", {}, lang), "tools", scripts=scripts, nav="tools")
 
 	def support_pages(self, lang):
-		strings = json.dumps(self.i18n.subset(lang, ("support.dl.", "flash.err.", "flash.net.", "flash.part.incomplete", "flash.progress.", "flash.stay_on_page")),
+		strings = json.dumps(self.i18n.subset(lang, ("support.dl.", "flash.err.", "flash.net.", "flash.part.incomplete", "flash.progress.", "flash.stay_on_page", "update.")),
 				     ensure_ascii=False).replace("</", "<\\/")
 		scripts = ('<script type="application/json" id="i18n">%s</script>'
 			   '<script type="module" src="{{root}}static/js/supportpage.js?v=%s"></script>' % (strings, self.asset_version))
@@ -418,7 +418,7 @@ class Site:
 		return href
 
 	def codeplug_page(self, lang):
-		strings = json.dumps(self.i18n.subset(lang, ("editor.", "flash.part.", "flash.net.", "report.", "flash.progress.", "flash.stay_on_page")), ensure_ascii=False).replace("</", "<\\/")
+		strings = json.dumps(self.i18n.subset(lang, ("editor.", "flash.part.", "flash.net.", "report.", "flash.progress.", "flash.stay_on_page", "update.")), ensure_ascii=False).replace("</", "<\\/")
 		scripts = ('<script type="application/json" id="i18n">%s</script>'
 			   '<script src="{{root}}static/vendor/tom-select/tom-select.complete.min.js?v=%s"></script>'
 			   '<script type="module" src="{{root}}static/js/editor/app.js?v=%s"></script>' % (strings, self.asset_version, self.asset_version))

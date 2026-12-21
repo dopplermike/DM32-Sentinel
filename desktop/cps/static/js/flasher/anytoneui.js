@@ -388,7 +388,7 @@ export function doneView() {
 	}
 	return h("div", { class: "flasher" }, panel(t("flash.at.done_title"), h("p", {}, t("flash.at.done_text")),
 		a.channels ? h("p", {}, t("flash.at.ch_after", { counts: t("flash.channels.counts", a.channels.counts) })) : null,
-		h("p", { class: "small muted" }, t("flash.at.done_dark")), status));
+		h("p", { class: "small muted" }, t("flash.at.done_dark")), status, ctx.takeThanks?.()));
 }
 
 // ---------------------------------------------------------------------------------------------------------------

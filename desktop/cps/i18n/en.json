@@ -3525,5 +3525,13 @@
  "editor.problem.cp_site_pool": "A site's repeaters must stay inside the pool: the first repeater plus the count must be no more than the {max} repeaters.",
  "editor.problem.cp_site_overlap": "Two sites use the same repeater: each repeater belongs to one site.",
  "editor.rr.sys.cp_sites": "{n} sites of {max} listed, so the radio roams only to them.",
- "editor.rr.note.cp_sites_left": "{n} sites left out of the app list: each site must be a single run of repeaters in the 8-repeater pool, with its own number."
+ "editor.rr.note.cp_sites_left": "{n} sites left out of the app list: each site must be a single run of repeaters in the 8-repeater pool, with its own number.",
+ "flash.thanks.text": "Thanks for installing RadioWorks. If you enjoy it, you can buy the developer a coffee.",
+ "flash.thanks.coffee": "Buy a Coffee",
+ "flash.thanks.dismiss": "No Thanks",
+ "update.notice_cps": "A new CPS version is available: {version} (you have {current}).",
+ "update.notice_firmware": "A new firmware version is available: {version} (your radio has {current}).",
+ "update.notice_both": "A new release is available: {version}. Your CPS ({cps}) and your radio's firmware ({firmware}) are out of date.",
+ "update.release_page": "Release Page",
+ "update.dismiss": "Dismiss"
 }

@@ -10,9 +10,75 @@ const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
 const { sameOrigin, webLink, inside } = require("./guard.js");
+const { fetchLatestRelease, evaluateUpdate } = require("./updater.js");
+const { loadSettings, saveSettings } = require("./settings.js");
 
 const ROOT = path.join(__dirname, "app");
 const APP = "W2WFP RadioWorks CPS";
+
+// The update check (docs/spec/w2wfp.md 6): the latest public release, fetched in the background at startup and never
+// blocking it. An offline computer or a failed release feed leaves the state empty and shows nothing.
+let settingsFile = "";
+let settings = { autoUpdateCheck: true };
+let release = null;
+let releaseTried = false;
+let releasePromise = null;
+let radioFirmware = null;
+
+function refreshRelease(force = false) {
+	if (releasePromise) return releasePromise;
+	if (!force && releaseTried) return Promise.resolve(release);
+	releaseTried = true;
+	releasePromise = fetchLatestRelease(net.fetch)
+		.then((r) => { release = r; return r; })
+		.catch(() => { release = null; return null; })
+		.finally(() => { releasePromise = null; });
+	return releasePromise;
+}
+
+function firmwareFromQuery(q) {
+	const has = q.has("firmware") || q.has("git") || q.has("gitTime") || q.get("radio") === "1";
+	if (!has) return undefined;
+	const version = (q.get("firmware") || "").slice(0, 80);
+	const git = (q.get("git") || "").slice(0, 80);
+	const t = Number(q.get("gitTime"));
+	return version || git ? { version: version || null, git: git || null, gitTime: Number.isFinite(t) && t > 0 ? t : null } : null;
+}
+
+async function apiUpdateCheck(req, res, url) {
+	const fw = firmwareFromQuery(url.searchParams);
+	if (fw !== undefined) radioFirmware = fw;
+	try {
+		if (settings.autoUpdateCheck) await refreshRelease(false);
+		const result = release ? evaluateUpdate({ currentVersion: app.getVersion(), firmware: radioFirmware, release }) : null;
+		res.writeHead(200, { "Content-Type": TYPES[".json"], "Cache-Control": "no-store" })
+			.end(JSON.stringify({ ok: !!release, autoUpdateCheck: settings.autoUpdateCheck, update: result }));
+	} catch {
+		res.writeHead(200, { "Content-Type": TYPES[".json"], "Cache-Control": "no-store" }).end(JSON.stringify({ ok: false, update: null }));
+	}
+}
+
+async function manualUpdateCheck(win) {
+	const r = await refreshRelease(true);
+	if (!r) {
+		await dialog.showMessageBox(win, { type: "info", title: APP, message: "Could not check for updates. Try again when the computer is online." });
+		return;
+	}
+	const result = evaluateUpdate({ currentVersion: app.getVersion(), firmware: radioFirmware, release: r });
+	const fw = result.firmware?.version || result.firmware?.git;
+	const lines = [];
+	if (result.kind === "cps") lines.push(`A new CPS version is available: ${result.latest} (you have ${app.getVersion()}).`);
+	else if (result.kind === "firmware") lines.push(`A new firmware version is available: ${result.latest} (your radio has ${fw || "an older build"}).`);
+	else if (result.kind === "both") lines.push(`A new release is available: ${result.latest}. Your CPS (${app.getVersion()}) and the radio's firmware (${fw || "an older build"}) are out of date.`);
+	else {
+		const radio = result.firmware ? ` The radio's firmware is up to date (${fw || result.latest}).` : "";
+		await dialog.showMessageBox(win, { type: "info", title: APP, message: `You have the latest CPS (${app.getVersion()}).${radio}` });
+		return;
+	}
+	const pick = await dialog.showMessageBox(win, { type: "info", title: APP, message: lines.join("\n\n"),
+		detail: `Download from the release page:\n${result.url}`, buttons: ["Open Release Page", "Close"], defaultId: 0, cancelId: 1, noLink: true });
+	if (pick.response === 0 && webLink(result.url)) shell.openExternal(result.url);
+}
 const MAC = process.platform === "darwin";
 const APP_CSS = `
 .site-header, .site-footer, .beta-links { display: none !important; }
@@ -53,15 +119,20 @@ async function amsatTle(res) {
 // The app pages on 127.0.0.1, a free port: resolves to its origin
 function serve() {
 	const server = http.createServer((req, res) => {
-		let rel;
+		let rel, reqUrl;
 		try {
-			rel = decodeURIComponent(new URL(req.url, "http://x").pathname);
+			reqUrl = new URL(req.url, "http://x");
+			rel = decodeURIComponent(reqUrl.pathname);
 		} catch {
 			res.writeHead(400).end();
 			return;
 		}
 		if (rel === "/api/amsat-tle") {
 			amsatTle(res);
+			return;
+		}
+		if (rel === "/api/update-check") {
+			apiUpdateCheck(req, res, reqUrl);
 			return;
 		}
 		let file = path.normalize(path.join(ROOT, rel));
@@ -151,7 +222,15 @@ function createWindow(origin) {
 			{ role: "selectAll" }] },
 		{ label: "View", submenu: [{ role: "reload" }, { role: "resetZoom" }, { role: "zoomIn" }, { role: "zoomOut" },
 			{ type: "separator" }, { role: "togglefullscreen" }, { role: "toggleDevTools" }] },
-		{ label: "Help", submenu: [{ label: "Manual", click: () => go("/docs/index.html") },
+		{ label: "Help", submenu: [
+			{ label: "Check for Updates…", click: () => { manualUpdateCheck(win).catch(() => {}); } },
+			{ label: "Check for Updates Automatically", type: "checkbox", checked: settings.autoUpdateCheck, click: (item) => {
+				settings.autoUpdateCheck = !!item.checked;
+				if (settingsFile) saveSettings(settingsFile, settings);
+				if (settings.autoUpdateCheck) refreshRelease(false).catch(() => {});
+			} },
+			{ type: "separator" },
+			{ label: "Manual", click: () => go("/docs/index.html") },
 			{ label: "License and Credits", click: () => shell.openPath(path.join(__dirname, "NOTICE.md")) },
 			{ label: "About", click: () => dialog.showMessageBox(win, { title: APP, message: `${APP} ${app.getVersion()}`,
 				detail: "Kenwood-style programming for the Baofeng DM-32UV, by W2WFP RadioWorks.\n\n" +
@@ -186,8 +265,12 @@ app.on("web-contents-created", (e, wc) => {
 });
 
 app.whenReady().then(async () => {
+	settingsFile = path.join(app.getPath("userData"), "settings.json");
+	settings = loadSettings(settingsFile);
 	origin = await serve();
 	createWindow(origin);
+	// fire and forget: a slow or unavailable release feed never holds up the window
+	if (settings.autoUpdateCheck) refreshRelease(false).catch(() => {});
 });
 // macOS keeps the program and its menu bar after the last window closes; the Dock icon opens a new window
 app.on("window-all-closed", () => {

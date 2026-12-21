@@ -23,6 +23,8 @@
       "main.js",
       "guard.js",
       "tle.js",
+      "updater.js",
+      "settings.js",
       "app/**/*",
       "LICENSE.txt",
       "NOTICE.md",

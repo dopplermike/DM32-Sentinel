@@ -38,6 +38,7 @@ import "./parts.js";
 import * as diag from "../diag.js";
 import { initReporting, reportedLine } from "../report.js";
 import { updateFor } from "../flasher/version.js";
+import { reportRadioFirmware } from "../updatenotice.js";
 // W2WFP audio (w2wfp.md 36): the EQ styles in the radio's order (VOICE_EQ_*)
 const EQ_STYLES = ["flat", "clear", "bright", "bass", "warm", "lowcut"];
 
@@ -1350,6 +1351,7 @@ async function connect() {
 	try {
 		const { radio, probe } = await tr.identify(S.radios);
 		diag.note("radio found", { radio: radio.id, board: probe.board, git: probe.git, features: probe.features });
+		reportRadioFirmware(probe);
 		// W2WFP (codeplug-lock.md 7): a radio with its codeplug password set asks for it before anything is read
 		if (!(await unlockRadio(tr.link))) {
 			await tr.close();

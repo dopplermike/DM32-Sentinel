@@ -63,11 +63,20 @@ import { DROP_OK, START_KEEP, currentBuild, planUpdate } from "./update.js";
 import { readDfuInfo, choiceFor, hwoptAction, pendingHwopt, majorsFor, runsOriginal, BOOTLOADER } from "./origversion.js";
 import { readOriginal, deviceKind, spiSeconds, Guard } from "./origbackup.js";
 import { toSerial, CLICK_WAIT_MS } from "./netmode.js";
+import { thanksNotice, thanksStarted, thanksFinished, thanksTake } from "./donate.js";
+import { reportRadioFirmware } from "../updatenotice.js";
 
 // ---------------------------------------------------------------------------------------------------------------
 // strings and DOM
 
 const app = document.getElementById("flasher");
+
+// Every debug-link VERSION reply also tells the update notice what firmware the connected radio runs.
+const probeRadio = async (link) => {
+	const p = await probe(link);
+	if (p) reportRadioFirmware(p);
+	return p;
+};
 
 class NetworkModeError extends Error {}
 // A refusal from the backend (its "detail", or a build's error): a feature or option the build doesn't know means
@@ -143,6 +152,7 @@ const initialState = () => ({
 	langAdded: null,	// the language pack that pick put in the build, taken out again when the pick changes
 	customPicked: false,	// the Custom card picked before any feature changed
 	build: null,		// a custom build in progress: {selection, text, error}
+	thanks: "none",		// post-flash thank-you state (donate.js): none, pending, ready, shown
 	useId: null,		// the flash log's id for this use (see useId)
 	openGroups: new Set(),	// feature groups expanded on the build step
 	openTip: null,		// the feature whose ⓘ bubble is open
@@ -326,6 +336,7 @@ async function noteReadout(data) {
 // Fire and forget: a flash never waits for these or fails because of them. The vendor firmware known by now goes along
 function flashStarted(what) {
 	diag.note("flash started", what);
+	S.thanks = thanksStarted(S.thanks, what?.task);
 	const id = useId();
 	if (!id) return null;
 	S.useId = null;
@@ -348,6 +359,7 @@ async function flashMark(started, event, outcome = null) {
 
 async function flashFinished(started, error = null) {
 	stopBars();	// a bar left short of 100% by a failure or a cancel stops saying it waits
+	S.thanks = thanksFinished(S.thanks, error);
 	if (error) errorText(error);
 	else diag.note("flash finished");
 	if (!started) return;
@@ -528,7 +540,7 @@ async function waitForRFoundry(ms = 20000) {
 		try {
 			stream = await reopenRFoundryPort();
 			const link = new Link(stream);
-			if (await probe(link)) {
+			if (await probeRadio(link)) {
 				S.link = link;
 				return true;
 			}
@@ -976,7 +988,7 @@ async function connectForUpdate(status) {
 	status.replaceChildren(h("p", { class: "muted" }, t("flash.now.connecting")));
 	let p, found;
 	try {
-		p = await probe(link);
+		p = await probeRadio(link);
 		if (!p) throw await noAnswer(link);
 		found = cardForName(S.data.radios, S.data.fb, p.board);
 		if (!found) throw new Error(t("flash.err.unknown_board", { board: p.board }));
@@ -1170,7 +1182,7 @@ function radioView() {
 		status.replaceChildren(h("p", { class: "muted" }, t("flash.now.connecting")));
 		try {
 			const link = await connectSerial();
-			const p = await probe(link);
+			const p = await probeRadio(link);
 			if (!p) throw await noAnswer(link);
 			const found = cardForName(S.data.radios, S.data.fb, p.board);
 			if (!found) throw new Error(t("flash.err.unknown_board", { board: p.board }));
@@ -1850,7 +1862,7 @@ function nowView() {
 		status.replaceChildren(h("p", { class: "muted" }, t("flash.now.connecting")));
 		try {
 			const link = await connectSerial();
-			const p = await probe(link);
+			const p = await probeRadio(link);
 			if (!p) throw await noAnswer(link);
 			if (!S.board.debuglink_names.includes(p.board)) throw new Error(t("flash.err.wrong_board", { board: p.board, name: S.board.name }));
 			const odd = optionMismatch(p);
@@ -2112,7 +2124,7 @@ function backupNow({ when = "task", onDone = null, actions = null } = {}) {
 		let started = null, bulk = null;
 		try {
 			const link = await connectSerial();
-			const p = S.now?.probe || await probe(link);
+			const p = S.now?.probe || await probeRadio(link);
 			// the backup task is a use of its own; the backups around an install belong to the install
 			if (S.task === "backup") started = flashStarted({ task: "backup", source: pick, radio: S.board.id, firmware: p.git || "", features: p.features || "" });
 			const t0 = performance.now();
@@ -2845,6 +2857,13 @@ function stubPanel(fallback, onDone, what, stockPicked = () => {}) {
 // ---------------------------------------------------------------------------------------------------------------
 // install or update: after the write
 
+// The post-flash thank-you appears at most once per successful flash; only the done views call this
+function takeThanks() {
+	const [state, show] = thanksTake(S.thanks);
+	S.thanks = state;
+	return show ? thanksNotice() : null;
+}
+
 function doneView() {
 	const box = h("div", { class: "flasher" });
 	const status = h("div");
@@ -2855,7 +2874,7 @@ function doneView() {
 		await dropSerial();
 		try {
 			const link = await connectSerial();
-			const p = await probe(link);
+			const p = await probeRadio(link);
 			if (!p) throw await noAnswer(link, { written: S.firmware?.manifest });
 			// the loader route never touches the codec, so it is there afterwards as it was before
 			const good = !(S.decision ? S.decision.expectCodec : true) || codecPresent(S.board, p.codec);
@@ -2913,7 +2932,7 @@ function doneView() {
 	const intro = h("div", {}, S.stubResult ? notice(S.stubResult, "ok") : null, h("p", {}, t(noScreen() ? "flash.done.lead_noscreen" : "flash.done.lead")));
 	// whatever the check says: the user may know better (a radio that verifies but misbehaves)
 	const quiet = h("p", { class: "small muted" }, t("report.something_wrong"), " ", reportButton());
-	box.append(panel(t("flash.done.title"), intro, status, quiet));
+	box.append(panel(t("flash.done.title"), intro, status, quiet, takeThanks()));
 	return box;
 }
 
@@ -3050,7 +3069,7 @@ function backupView() {
 	const connect = button(t("flash.backup.connect"), async () => {
 		try {
 			const link = await connectSerial();
-			const p = await probe(link);
+			const p = await probeRadio(link);
 			if (!p) throw await noAnswer(link);
 			if (!S.board.debuglink_names.includes(p.board)) throw new Error(t("flash.err.wrong_board", { board: p.board, name: S.board.name }));
 			S.now = await rfoundryNow(link, p);
@@ -3093,7 +3112,7 @@ function backupView() {
 		status.replaceChildren(h("p", { class: "muted" }, t("flash.now.connecting")));
 		try {
 			const link = await connectSerial();
-			const p = await probe(link);
+			const p = await probeRadio(link);
 			if (!p) throw await noAnswer(link);
 			// the debug link answered: this is RadioFoundry, not another open firmware
 			await dropSerial();
@@ -3593,7 +3612,7 @@ async function main() {
 		app.replaceChildren(notice(t("flash.err.load"), "bad"), reportLine());
 		return;
 	}
-	const backendCtx = { S, next, render, reset, helpLink, useVariantBoard, bringChannels, dropSerial, stepsFor, manualKitLine, fb, flashStarted, flashFinished, flashMark, noteReadout, errorText, analysisOffer, problemNotice, failureNotice, useAdapter,
+	const backendCtx = { S, next, render, reset, helpLink, useVariantBoard, bringChannels, dropSerial, stepsFor, manualKitLine, fb, flashStarted, flashFinished, flashMark, noteReadout, errorText, analysisOffer, problemNotice, failureNotice, useAdapter, takeThanks,
 		toSecond, stepName: () => stepsFor()[S.step], stubJson: () => fetch(`${ROOT}data/c7000-stub.json`).then((r) => r.json()) };
 	c7ui.init(backendCtx);
 	atui.init(backendCtx);
