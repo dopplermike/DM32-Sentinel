@@ -313,6 +313,21 @@ screen answers "Receive only: no page" instead of a page. The radio asks the sam
 error rather than keying. The two tones go out one after the other through the FM modulator (`tx_tone`), the
 transmitter keyed by the page exactly as the 1750 Hz tone burst keys it, and unkeyed again when the last tone has run.
 
+**Keying and exit (issue #34).** A page keys directly and owns its keying until it ends: `page_start` sets
+`page_starting` so `ptt_down` skips the FM start tone and its pre-key hold (the hold returns before the carrier is
+up, which left `sm->ptt` true with no page running and made a later page skip its own keying and never unkey). If
+the radio is already transmitting under PTT, the page rides on that transmission and does not unkey it when the page
+ends. An automatic transmission (no PTT) is never taken over, and a page is refused while another keying is pending
+(PTT gate, pre-key hold, a denial). If `ptt_down` denies or refuses the keying, `ptt_release` clears it before the
+error beep. `page_poll` aborts a page if the radio leaves TX (time-out, hold), releases TX if the tone generator fails
+mid-page, stops the PCM path and releases TX if the board's `tx_busy()` never clears within the page's own length
+plus `PAGE_PCM_SLACK_MS`, and `fm_tx_end` stops the PCM path when any other path ends an FM transmission during a
+page. The page sidetone plays only after a complete page. Invariants: `sm->ptt` is true only while a keying is held
+or pending; `page_on` implies the page is in TX (or aborting this poll); every page keying has a bounded exit back
+to receive; a second page request while one is on air is refused without touching the running page; channel keys and
+channel selection stay live once the page exits. Test: `radioFeaturesTest` `test_page_keying` (DM-32 caps with the
+start tone on the speaker, tone failure, key refusal, PTT held, PTT release, TOT, PCM done and PCM stuck busy).
+
 The radio's menu gets a **Page** entry on a channel whose pager is on, and in the Contacts-style list for a
 talkgroup. Two confirmations, in this order:
 

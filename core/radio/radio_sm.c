@@ -245,9 +245,11 @@ static const uint32_t vfo_start_hz[] = { 146520000, 145500000, 446000000, 433500
 
 // A page's tones going out (none without the pager, or without the FM transmit tones it is part of)
 #if CONFIG_PAGER && CONFIG_FM_TX_TONES
-#define PAGE_ON(sm)	((sm)->page_on)
+#define PAGE_ON(sm)		((sm)->page_on)
+#define PAGE_STARTING(sm)	((sm)->page_starting)
 #else
-#define PAGE_ON(sm)	false
+#define PAGE_ON(sm)		false
+#define PAGE_STARTING(sm)	false
 #endif
 
 // Used ahead of their definitions by the emergency and trunking code
@@ -7878,6 +7880,10 @@ static void fm_tx_end(radio_sm_t *sm, bool keyed, uint32_t now_ms)
 	sm->burst_ms = sm->burst_end_ms = 0;
 #endif
 #if CONFIG_PAGER
+	if (sm->page_pcm && board.afsk != NULL && board.afsk->tx_stop != NULL) {
+		board.afsk->tx_stop();	// the page path ends with the transmission it rode
+	}
+	sm->page_starting = false;
 	sm->page_on = false;	// W2WFP a page ends with the transmission it rode
 	sm->page_keyed = false;
 	sm->page_pcm = false;
@@ -8166,8 +8172,9 @@ static void fm_lead_start(radio_sm_t *sm, uint32_t now_ms)
 // on-air copy (lead_side), nor with the host's audio, which has no start tone
 static bool fm_start_before_key(const radio_sm_t *sm)
 {
-	if ((board.caps & CAP_BEEP_NOT_IN_FM_TX) == 0 || sm->host_audio || !sig_local_on(sm, SIG_EV_BEGIN)) {
-		return false;
+	if ((board.caps & CAP_BEEP_NOT_IN_FM_TX) == 0 || sm->host_audio || !sig_local_on(sm, SIG_EV_BEGIN) ||
+	    PAGE_STARTING(sm)) {
+		return false;	// a page keys directly: its own tones are the start
 	}
 #if CONFIG_FM_TX_TONES
 	if (board.radio->tx_tone != NULL && lead_side(sm)) {
@@ -9003,11 +9010,11 @@ static void ptt_down(radio_sm_t *sm, uint32_t now_ms)
 	// W2WFP: the press tone already played before this key-up (press_tone) is not played a second time here
 	bool toned = sm->press_toned;
 	sm->press_toned = false;
-	if (!mdc_burst && !side && !toned && sig_local_on(sm, SIG_EV_BEGIN)) {
+	if (!mdc_burst && !side && !toned && !PAGE_STARTING(sm) && sig_local_on(sm, SIG_EV_BEGIN)) {
 		sig_local(sm, SIG_EV_BEGIN);
 	}
 #if CONFIG_FM_TX_TONES && CONFIG_SIG_TONES
-	if (!mdc_burst) {
+	if (!mdc_burst && !PAGE_STARTING(sm)) {
 		fm_lead_start(sm, now_ms);	// and on air
 	}
 #endif
@@ -12551,20 +12558,39 @@ static void page_start(radio_sm_t *sm, uint32_t a, uint32_t b, uint32_t now_ms)
 		beep(sm, BEEP_ERROR);
 		return;
 	}
-	if (sm->view.state != RS_TX || !sm->ptt) {
+	// Keying rules: already transmitting under PTT, the page rides on that transmission; an automatic transmission (no
+	// PTT) is never taken over; a keying in progress (PTT gate, pre-key hold, a denial) is never joined. Otherwise the
+	// page keys directly, with no FM start tone or pre-key hold, and owns the keying until it ends
+	bool page_keyed = false;
+	if (sm->view.state == RS_TX) {
+		if (!sm->ptt) {
+			beep(sm, BEEP_ERROR);
+			return;
+		}
+	} else {
+		if (sm->ptt || sm->ptt_gate != 0) {
+			beep(sm, BEEP_ERROR);
+			return;
+		}
 #if CONFIG_MDC
 		sm->mdc_skip = true;	// the page's own tones take the start: no MDC burst under them
 #endif
+		sm->page_starting = true;
 		ptt_down(sm, now_ms);
+		sm->page_starting = false;
 #if CONFIG_MDC
 		sm->mdc_skip = false;
 #endif
-		sm->page_keyed = sm->ptt;	// held by the page, as the burst holds it
-		if (sm->view.state != RS_TX) {
-			sm->page_keyed = false;
+		if (sm->view.state != RS_TX || !sm->ptt) {
+			if (sm->ptt) {
+				ptt_release(sm, false, now_ms);	// refused or denied: let go of a keying that never went on air
+			}
+			beep(sm, BEEP_ERROR);
 			return;
 		}
+		page_keyed = true;
 	}
+	sm->page_keyed = page_keyed;	// held by the page, as the burst holds it
 	roger_cancel(sm);
 	dtmf_cancel(sm, now_ms);
 	// W2WFP: the tones as PCM through the modem's prompt FIFO where the board has that path (hal_afsk.h tx_gen_start,
@@ -12631,18 +12657,53 @@ void radio_sm_page_tones(uint16_t *a_hz, uint16_t *b_hz)
 	}
 }
 
+// After the page's own length: the board's FIFO drain, and a bound even if tx_busy() never clears
+#define PAGE_PCM_SLACK_MS	1000u
+
+// A page over (finished, failed, or interrupted): stop its tone path, play the sidetone only after a complete page,
+// and let go of a keying the page owns. Never leaves the transmitter keyed
+static void page_end(radio_sm_t *sm, bool complete, uint32_t now_ms)
+{
+	if (sm->page_pcm) {
+		if (board.afsk != NULL && board.afsk->tx_stop != NULL) {
+			board.afsk->tx_stop();
+		}
+		sm->page_pcm = false;
+	}
+	tx_tone(0);
+	// The sidetone (key 0x804A): the page through the speaker once the carrier is down (page_side_play). Not while
+	// keyed: a board may close its speaker path while it transmits (the DM-32 does), and the tones would be lost
+	sm->page_side_n = complete && sm->page_sidetone != 0 ? sm->page_n : 0u;	// page_n goes with the carrier (fm_tx_end)
+	sm->page_on = false;
+	if (sm->page_keyed) {
+		sm->page_keyed = false;
+		ptt_release(sm, false, now_ms);
+	}
+	changed(sm);
+}
+
 // The sounding tone's length up: the next one, or the end (the microphone back, the transmitter down)
 static void page_poll(radio_sm_t *sm, uint32_t now_ms)
 {
 	if (!sm->page_on) {
 		return;
 	}
+	if (sm->view.state != RS_TX) {
+		page_end(sm, false, now_ms);	// the transmission ended some other way (time-out, hold, ...)
+		return;
+	}
 	if (sm->page_pcm) {
-		// The board's transmit path is playing the page as PCM: it says when the last tone has played out
-		if (board.afsk == NULL || board.afsk->tx_busy == NULL || board.afsk->tx_busy()) {
+		// The board's transmit path is playing the page as PCM: it says when the last tone has played out. Its own
+		// length plus PAGE_PCM_SLACK_MS is the limit: a path that stops reporting done must not hold the carrier
+		uint32_t total = 0;
+		for (uint8_t i = 0; i < sm->page_n; i++) {
+			total += sm->page_seg[i].ms;
+		}
+		bool busy = board.afsk != NULL && board.afsk->tx_busy != NULL && board.afsk->tx_busy();
+		if (busy && now_ms - (sm->page_at_ms & ~1u) < total + PAGE_PCM_SLACK_MS) {
 			return;
 		}
-		if (board.afsk->tx_stop != NULL) {
+		if (board.afsk != NULL && board.afsk->tx_stop != NULL) {
 			board.afsk->tx_stop();
 		}
 		sm->page_pcm = false;
@@ -12666,22 +12727,14 @@ static void page_poll(radio_sm_t *sm, uint32_t now_ms)
 		if (sm->page_step + 1u < sm->page_n) {
 			sm->page_step++;
 			if (!page_tone(sm, sm->page_step)) {
-				sm->page_on = false;
+				page_end(sm, false, now_ms);	// the tone path failed: unkey, do not hold a carrier
+				return;
 			}
 			sm->page_at_ms = now_ms | 1u;
 			return;
 		}
 	}
-	tx_tone(0);
-	// The sidetone (key 0x804A): the page through the speaker once the carrier is down (page_side_play). Not while
-	// keyed: a board may close its speaker path while it transmits (the DM-32 does), and the tones would be lost
-	sm->page_side_n = sm->page_sidetone != 0 ? sm->page_n : 0u;	// page_n goes with the carrier (fm_tx_end)
-	sm->page_on = false;
-	if (sm->page_keyed) {
-		sm->page_keyed = false;
-		ptt_release(sm, false, now_ms);
-	}
-	changed(sm);
+	page_end(sm, true, now_ms);
 }
 
 // The page's sidetone, due since its last tone, once the radio is back to receive (the MDC release tone waits the same
