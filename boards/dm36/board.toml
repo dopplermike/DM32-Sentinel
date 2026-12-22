@@ -27,9 +27,9 @@ clock = { rtc = "backed", note = "RTC coin cell visible in the board photo; wiri
 unconfirmed = { BT_PTT = "whether a Bluetooth module is fitted is not known (docs/spec/hardware-dm36.md)" }
 
 [status]
-level = "bring-up"
-summary = "Boot and debug link verified over the programming cable. Two-way FM and DMR voice checks are pending on this build."
-release = "testing"
+level = "supported"
+summary = "P25 (including simulcast LSM/CQPSK), DMR, NXDN and FM receive work, and analog two-tone paging works. Open: power checks on a meter, the display edges and RTC."
+release = "stable"
 
 # The codec source is the handset backup. There is no release container.
 [flash]
@@ -37,7 +37,7 @@ family = "serial-loader"
 keep_codec = false
 stock_versions = []
 backup = { stock = "none", rfoundry = "none", spi_size = 0x1000000 }
-notice = "Bring-up only; no release offered. First write requires owner supervision through the boot ROM stub, verified backups of both flashes, and a recovery plan. Preserve the bootloader; data flash writes only from 0x700000 (hardware-dm36.md 10.3). DMR voice uses the stock codec from a program flash read of the radio (hardware-dm36.md 2.1). Do not use the stock updater."
+notice = "Supported. First write requires verified backups of both flashes and a recovery plan. Preserve the bootloader; data flash writes only from 0x700000 (hardware-dm36.md 10.3). DMR voice uses the stock codec from a program flash read of the radio (hardware-dm36.md 2.1). Do not use the stock updater."
 
 [[flash.protect]]
 mem = "data"

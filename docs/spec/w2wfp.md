@@ -157,7 +157,7 @@ arm64 program is refused outright on Apple silicon as "damaged", while ad-hoc si
 chips are built rather than one universal file, to keep the download small. A Developer ID and notarization can be
 added later with `CSC_LINK`/`CSC_KEY_PASSWORD`; nothing else changes.
 
-A version tag publishes a release with the firmware (`radioworks_dm32.bin`), both Windows files and both `.dmg` files.
+A version tag publishes a release with the firmware (`radioworks_dm32.bin` and `radioworks_dm36.bin`), both Windows files and both `.dmg` files.
 Nothing else is published: a run that isn't a tag keeps its files in the run's artifacts, for QA before a version is
 cut. The
 programming cable's USB-serial chip is supported by macOS 11 and later (CH340, CP2102); an FTDI cable needs its driver.
@@ -1182,15 +1182,17 @@ with, so Install and Update need no build service and no custom build.
   RadioFoundry's copyright, as MIT asks. What tools and the flasher recognize the firmware by (the host link's
   description, the image's marker) is unchanged.
 - **Support line** (`W2_SUPPORT_URL`): About's "Support the project:" line, left out while it is empty.
-- **The shipped firmware** (`.github/workflows/w2wfp-dm32.yml`): the desktop-app job takes the firmware job's image as
+- **The shipped firmware** (`.github/workflows/w2wfp-dm32.yml`): the firmware job builds `rfoundry_dm32.bin` and
+  `rfoundry_dm36.bin`; the desktop-app job takes the DM-32UV image as
   `desktop/cps/static/firmware/radioworks_dm32.bin` with `desktop/cps/static/firmware/bundled.json` (`tools/w2wfp/bundle_firmware.py`: name,
-  board, version from `git describe`, commit, size, SHA-256). Neither is committed (`.gitignore`).
+  board, version from `git describe`, commit, size, SHA-256). Neither is committed (`.gitignore`). The release job
+  publishes both images as `radioworks_dm32.bin` and `radioworks_dm36.bin`.
 - **Flasher** (`desktop/cps/static/js/flasher/app.js`): `bundledFor` reads `bundled.json` once. For its radio the build
   step has nothing to choose ("This program comes with RadioWorks Firmware ... Select Next"), and `requestBuild`
   (Install and Update) loads the shipped image, checks its size and SHA-256 and the board's checks (`verify`), instead
   of asking the build service. A version link, or "Use my own firmware build", still works as before.
-- **Releases**: a `v*` tag runs the workflow and publishes a GitHub release with `radioworks_dm32.bin` and the CPS
-  installer and portable program.
+- **Releases**: a version tag (`v*` or `P*`) runs the workflow and publishes a GitHub release with `radioworks_dm32.bin`,
+  `radioworks_dm36.bin` and the CPS installer and portable program.
 
 Tests: `desktop/test/buildfit.test.mjs` (the shipped firmware's failure shows like a build's); `desktop/test/updater.test.mjs`
 (release parsing, version compare, offline behavior, settings), `desktop/test/updatenotice.test.mjs` (probe and notice
@@ -2280,3 +2282,35 @@ formats; earlier GitHub releases; no website or update-check text is added to th
 **Interaction.** `P2.5.0` is a `P*` tag so `w2wfp-dm32.yml` runs the release job (`startsWith(github.ref, 'refs/tags/P')`)
 and the desktop jobs set npm to `2.5.0`; `check_no_web.py` requires release publishing only from such a version tag.
 The docs link to `dm36-bringup.md`, which is present in `docs/testing/`.
+
+## 60. P2.5.0: DM-36 firmware included in the release
+
+**Statement with bounds.** The Baofeng DM-36 is a supported, released radio in RadioWorks P2.5.0: `boards/dm36/board.toml`
+sets `[status] level = "supported"` and `release = "stable"`, and its `[flash] notice` says the radio is supported. The
+`w2wfp-dm32.yml` workflow builds `BOARD=dm36` beside `BOARD=dm32` (default and stack check, published C-SKY image and
+fallback), uploads `build/dm32/rfoundry_dm32.bin` and `build/dm36/rfoundry_dm36.bin`, and the release job attaches
+`radioworks_dm32.bin` and `radioworks_dm36.bin` with the four CPS assets to the existing `P2.5.0` release. The `P2.5.0`
+tag points at the commit with these changes. No firmware source, feature switch, version number (still 2.5.0) or CPS
+application code changes.
+
+**Precondition.** The `P2.5.0` tag is moved to the commit; `boards/dm36/board.toml` is a supported/stable registry entry;
+the release workflow builds both DM-32UV and DM-36 images with the same C-SKY toolchain and stack check.
+
+**Effect.** The release assets include `radioworks_dm36.bin` beside the existing five assets, and the generated radio
+tables and `README.radiofoundry.md` list DM-36 as supported with the supported status mark; `docs/user/23-radios.md`
+and the release notes say DM-36 is supported and its firmware is included.
+
+**Proof.** `tools/boards.py list --toolchain csky --release stable` selects `dm32` and `dm36`; the workflow firmware job
+builds and uploads both `rfoundry_dm32.bin` and `rfoundry_dm36.bin`, and the release job copies both to
+`radioworks_dm32.bin` and `radioworks_dm36.bin`; `tools/boards.py json --for rfoundry --check
+tools/rfoundry/rfoundry/registry.json` passes after regenerating the registry (dm36 `release` is `stable`);
+`tools/boards.py docs --check` passes with the generated tables updated; `tools/w2wfp/check_no_web.py` passes with the
+release still tag-gated. The release asset list from the workflow/API has the two firmware images and the four CPS
+files.
+
+**What it does not touch.** Firmware behavior and build options; numeric version strings (2.5.0); CPS application
+logic, including the bundled DM-32UV firmware record; earlier releases; any Lab2.0, W2WFP25 or encryption code; web CPS.
+
+**Interaction.** `w2wfp-dm32.yml` triggers on `P*` tags and updates the existing release with the same asset names plus
+`radioworks_dm36.bin`; `tools/release_build.sh --toolchain csky` now includes dm36 because its release status is
+`stable`; the DM-36 board tests and host tests are covered by the existing firmware and host test steps.

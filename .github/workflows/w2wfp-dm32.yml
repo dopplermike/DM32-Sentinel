@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 The RadioFoundry Authors
-# W2WFP build (docs/spec/w2wfp.md): the DM-32UV firmware image and the W2WFP CPS for Windows and macOS, on GitHub's
-# own runners. Run it from the Actions tab (Run workflow), or push to the w2wfp branch. The image and both programs are
-# the run's artifacts (Summary > Artifacts), and only a version tag (v1.6.0) publishes a release with them. Users get the
+# W2WFP build (docs/spec/w2wfp.md): the DM-32UV and DM-36 firmware images and the W2WFP CPS for Windows and macOS, on
+# GitHub's own runners. Run it from the Actions tab (Run workflow), or push to the w2wfp branch. The images and both
+# programs are the run's artifacts (Summary > Artifacts), and only a version tag (v1.6.0) publishes a release with them. Users get the
 # CPS one way: the desktop program for their computer. There is no web CPS, no GitHub Pages site and no public test
 # build (tools/w2wfp/check_no_web.py fails a workflow that adds one). The app pages the desktop program wraps are built
 # on Linux and handed to the two desktop jobs as a temporary artifact, deleted once they have it.
 #
 # The C-SKY compiler: the public CI image upstream publishes (platform/hrc7000/platform.toml [toolchain] image). If it
 # can't be pulled, the compiler is built from source once (about 45 minutes) and cached for later runs.
-name: W2WFP DM-32UV
+name: W2WFP RadioWorks
 
 on:
   workflow_dispatch:
@@ -53,7 +53,7 @@ jobs:
           bash desktop/test/run.sh
 
   firmware:
-    name: DM-32UV image
+    name: Firmware images
     runs-on: ubuntu-24.04
     needs: tests
     steps:
@@ -63,7 +63,7 @@ jobs:
       - name: Build with the published C-SKY image
         id: image
         continue-on-error: true
-        run: tools/docker/csky-toolchain/run.sh sh -c 'make BOARD=dm32 && make BOARD=dm32 stack-check'
+        run: tools/docker/csky-toolchain/run.sh sh -c 'make BOARD=dm32 && make BOARD=dm32 stack-check && make BOARD=dm36 && make BOARD=dm36 stack-check'
       - name: Cache the C-SKY compiler (fallback)
         if: steps.image.outcome != 'success'
         uses: actions/cache@v4
@@ -78,20 +78,26 @@ jobs:
             sudo apt-get install -y -qq build-essential texinfo libgmp-dev libmpfr-dev libmpc-dev flex bison
             tools/build-csky-toolchain.sh
           fi
-      - name: Build the image (fallback)
+      - name: Build the images (fallback)
         if: steps.image.outcome != 'success'
-        run: PATH="$HOME/toolchains/csky-elf/bin:$PATH" make BOARD=dm32
+        run: |
+          PATH="$HOME/toolchains/csky-elf/bin:$PATH" make BOARD=dm32
+          PATH="$HOME/toolchains/csky-elf/bin:$PATH" make BOARD=dm36
       # Every task's stack against its worst call chain (tools/stack_check.py): the UI task has had under 100 bytes to
       # spare, and an overflow is a crash on the radio
       - name: Stack check (fallback)
         if: steps.image.outcome != 'success'
-        run: PATH="$HOME/toolchains/csky-elf/bin:$PATH" make BOARD=dm32 stack-check
+        run: |
+          PATH="$HOME/toolchains/csky-elf/bin:$PATH" make BOARD=dm32 stack-check
+          PATH="$HOME/toolchains/csky-elf/bin:$PATH" make BOARD=dm36 stack-check
       - uses: actions/upload-artifact@v4
         with:
-          name: w2wfp-dm32-firmware
-          # The image only, kept a day: the account's artifact storage (shared by its private repositories) filled with
-          # .elf and .map copies. The jobs after this one take it within minutes, and a release keeps its own copy
-          path: build/dm32/rfoundry_dm32.bin
+          name: w2wfp-firmware
+          # The images only, kept a day: the account's artifact storage (shared by its private repositories) filled with
+          # .elf and .map copies. The jobs after this one take them within minutes, and a release keeps its own copy
+          path: |
+            build/dm32/rfoundry_dm32.bin
+            build/dm36/rfoundry_dm36.bin
           if-no-files-found: error
           retention-days: 1
 
@@ -109,7 +115,7 @@ jobs:
       - name: The firmware, from the firmware job
         uses: actions/download-artifact@v4
         with:
-          name: w2wfp-dm32-firmware
+          name: w2wfp-firmware
           path: build/fw
       - name: Ship the firmware with the CPS
         run: |
@@ -234,7 +240,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: w2wfp-dm32-firmware
+          name: w2wfp-firmware
           path: fw
       - uses: actions/download-artifact@v4
         with:
@@ -245,24 +251,29 @@ jobs:
           name: w2wfp-cps-macos
           path: cps-mac
       - name: Name the firmware
-        run: cp fw/rfoundry_dm32.bin radioworks_dm32.bin
+        run: |
+          cp fw/rfoundry_dm32.bin radioworks_dm32.bin
+          cp fw/rfoundry_dm36.bin radioworks_dm36.bin
       - uses: softprops/action-gh-release@v2
         with:
           name: RadioWorks ${{ github.ref_name }}
           body: |
-            Windows and macOS programs, and the DM-32UV firmware image.
+            What's new:
 
-            - **`W2WFP-RadioWorks-CPS-Setup-*.exe`** — Windows: installs the CPS, with a desktop shortcut.
-            - **`W2WFP-RadioWorks-CPS-Portable-*.exe`** — Windows: runs without installing.
-            - **`W2WFP-RadioWorks-CPS-*-arm64.dmg`** — macOS on Apple silicon.
-            - **`W2WFP-RadioWorks-CPS-*-x64.dmg`** — macOS on Intel.
-            - **`radioworks_dm32.bin`** — the firmware on its own, for anyone who flashes without the CPS.
+            DM-36 support. The Baofeng DM-36 is now supported and working, and its firmware (`radioworks_dm36.bin`) is included in this release. It receives P25 (including simulcast LSM/CQPSK), DMR, NXDN and FM, and analog two-tone paging works on it. The DM-32UV gets the same P25 and paging fixes in this firmware. The DM-36 is in the CPS radio list for editing and transfer.
 
-            The programs carry this release's firmware: the CPS's Flash screen installs it. The Mac apps are not signed
-            with an Apple Developer ID: the first time, right-click the app and choose Open (or run
-            `xattr -cr "/Applications/W2WFP RadioWorks CPS.app"`).
+            CPS Transfer tab. The CPS can now copy a codeplug from one radio to another. It trims channels, zones, contacts and lists to what the target radio can store, and keeps the target radio's name, DMR ID, buttons, PIN and audio and display settings. The DM-36 and DM-1701 are now in the editor radio list.
+
+            Paging fix. Analog paging tones now reach the FM modulator through the prompt-tone mixer on the DM-32UV, and the DM-36 uses its modem tone generator for pages. Each page now clears the press-tone state at the start and end. The radio needs the new firmware for this fix.
+
+            Capacity Plus save fix. EZ Importer now turns each Capacity Plus carrier into its own repeater instead of pairing adjacent frequencies, and the Trunking System Save no longer crashes on the read-only talkgroup table.
+
+            Free download, firmware and CPS for Windows and Mac: github.com/w2wfp/radioworks
+
+            If RadioWorks is useful to you, you can support it at ko-fi.com/w2wfp.
           files: |
             radioworks_dm32.bin
+            radioworks_dm36.bin
             cps/*.exe
             cps-mac/*.dmg
           generate_release_notes: true

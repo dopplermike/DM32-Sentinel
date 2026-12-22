@@ -5245,7 +5245,7 @@
    "platform_stubs": [],
    "family": "serial-loader",
    "link": "serial-cable",
-   "release": "testing",
+   "release": "stable",
    "debuglink_names": [
     "Baofeng DM-36",
     "dm36"
