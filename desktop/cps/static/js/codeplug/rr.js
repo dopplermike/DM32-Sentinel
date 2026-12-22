@@ -1167,30 +1167,29 @@ function importDmrSystem(m, sp, opts) {
 	};
 }
 
-// A Capacity Plus page's repeaters: each site's frequencies in the order the page lists them, two to a repeater (the
-// RX, then the TX); an odd one left over is that repeater's RX alone. A pair never joins two sites' frequencies: a
-// multi-site page's sites are separate pools. The same pair repeated across sites is kept once. A page that gives a
-// system colour code gives it to every repeater (RadioReference's site table has none), else each takes any
+// A Capacity Plus page's repeaters: each distinct carrier of a site is one repeater, in page order. RadioReference's
+// site table lists repeater frequencies (LCN 01, 02, ...), not receive/transmit pairs: pairing adjacent carriers would
+// turn another repeater's frequency into a transmit side and hide half the pool from the follower, which tunes the
+// repeaters' receive frequencies (docs/spec/dmr-capacity-plus.md 1). A carrier never joins another site: a
+// multi-site page's sites are separate pools. The same carrier repeated across sites is kept once. A page that gives
+// a system colour code gives it to every repeater (RadioReference's site table has none), else each takes any
 // (docs/spec/dmr-capacity-plus.md, stage-2 contract 1)
 export function cpRepeaters(sp) {
 	const out = [], seen = new Set();
 	for (const s of sp.sites) {
-		const hz = [];
-		for (const f of s.freqs) if (!hz.includes(f.hz)) hz.push(f.hz);
-		for (let i = 0; i < hz.length; i += 2) {
-			const rxHz = hz[i], txHz = hz[i + 1] ?? 0, key = `${rxHz}:${txHz}`;
-			if (seen.has(key)) continue;
-			seen.add(key);
-			out.push({ rxHz, txHz, cc: sp.colorCode ?? null });
+		for (const f of s.freqs) {
+			if (seen.has(f.hz)) continue;
+			seen.add(f.hz);
+			out.push({ rxHz: f.hz, txHz: 0, cc: sp.colorCode ?? null });
 		}
 	}
 	return out;
 }
 
-// The radio's repeater pool and explicit site list from a Capacity Plus page: the first CP_REPS unique pairs (as
-// cpRepeaters orders them), and for each page site whose pairs form one contiguous slice of that pool, one site entry
-// numbered with the page's site number (1..15). Sites that would overlap or share a repeater, or that fall past the
-// pool, are counted in dropped instead. One site needs no site list: the whole pool is that site.
+// The radio's repeater pool and explicit site list from a Capacity Plus page: the first CP_REPS unique carriers (as
+// cpRepeaters orders them), and for each page site whose repeaters form one contiguous slice of that pool, one site
+// entry numbered with the page's site number (1..15). Sites that would overlap or share a repeater, or that fall past
+// the pool, are counted in dropped instead. One site needs no site list: the whole pool is that site.
 export function cpSitePlan(sp) {
 	const all = [], index = new Map(), sites = [], used = new Set();
 	let dropped = 0;
@@ -1198,15 +1197,14 @@ export function cpSitePlan(sp) {
 		const hz = [];
 		for (const f of s.freqs) if (!hz.includes(f.hz)) hz.push(f.hz);
 		const idxs = [];
-		for (let i = 0; i < hz.length; i += 2) {
-			const rxHz = hz[i], txHz = hz[i + 1] ?? 0, key = `${rxHz}:${txHz}`;
-			if (!index.has(key)) {
+		for (const rxHz of hz) {
+			if (!index.has(rxHz)) {
 				if (all.length < CP_REPS) {
-					all.push({ rxHz, txHz, cc: sp.colorCode ?? null });
-					index.set(key, all.length);
-				} else index.set(key, 0);
+					all.push({ rxHz, txHz: 0, cc: sp.colorCode ?? null });
+					index.set(rxHz, all.length);
+				} else index.set(rxHz, 0);
 			}
-			const idx = index.get(key);
+			const idx = index.get(rxHz);
 			if (idx) idxs.push(idx);
 		}
 		if (!idxs.length) continue;

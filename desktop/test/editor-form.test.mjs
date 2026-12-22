@@ -252,3 +252,37 @@ test("system form: a blocked system saves as listen only, its transmit values ke
 	assert.equal(back.entries.find((e) => e.cls === 0).txHz, 806012500, "the stored TX frequency, not the text that didn't parse");
 	assert.equal(back.entries.find((e) => e.cls === 2).txOffsetHz, -45000000);
 });
+
+test("form dialog: a read-only custom part with no parse does not block Save", () => {
+	let saved = null;
+	const fields = [{ type: "custom", key: "readonly", render: () => document.createElement("p") }];
+	const form = openForm(fields, { name: "X" }, (work) => (saved = work));
+	form.save();
+	assert.equal(form.dlg.open, false, "the dialog closed");
+	assert.deepEqual(saved, { name: "X" }, "Save handed the working copy back");
+});
+
+test("system form: a Capacity Plus system with a repeater pool and talkgroups saves after an edit (issue #37)", async () => {
+	const { parseRrSystem, importRrSystem } = await import("../cps/static/js/codeplug/rr.js");
+	const { validate } = await import("../cps/static/js/codeplug/model.js");
+	const T = (a, b) => `${a}\t${b}`;
+	const m = empty();
+	importRrSystem(m, parseRrSystem([T("System Name:", "Desert Sands Unified School District"),
+		T("System Type:", "DMR Motorola Capacity Plus Single Site (TRBO)"), T("System Voice:", "DMR"),
+		T("SITE", "NAME", "COUNTY", "FREQUENCIES", ""), T("001 (1)", "Site 1", "Riverside", ""), "4 FREQS",
+		"01", "451.100", "02", "451.850", "03", "451.950", "04", "452.125",
+		"Desert Sands talkgroups Copy", T("DEC", "MODE", "ALPHA TAG", "DESCRIPTION", "TAG"),
+		T("10", "D", "Schools", "Schools", "Schools"), T("11", "D", "Operations", "Operations", "Schools")].join("\n")));
+	const s = m.systems[0];
+	assert.equal(s.fields.repeaters.length, 4, "four repeaters, not two pairs");
+	assert.deepEqual(validate(m).filter((p) => p.level === "error"), [], "no validation error blocks Save");
+
+	const form = openSystem(m, s);
+	form.typeCell("editor.col.rx", "451.9875");
+	form.save();
+	assert.equal(form.dlg.open, false, "the Save button saved and closed the dialog");
+	assert.equal(s.fields.repeaters[0].rxHz, 451987500, "the edited repeater frequency was saved");
+	assert.deepEqual(s.fields.talkgroups.map((x) => x.addr), [10, 11], "the talkgroup list stayed in the record");
+	assert.deepEqual(decode(encode(m)).systems[0].fields.repeaters.map((r) => r.rxHz),
+		[451987500, 451850000, 451950000, 452125000], "the saved system reads back");
+});
