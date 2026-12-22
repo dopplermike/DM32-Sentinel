@@ -7,7 +7,7 @@
 
 # RadioWorks Firmware
 
-**Free firmware that makes a Baofeng DM-32UV work more like a professional radio.** It does DMR, P25, NXDN and FM,
+**Free firmware that makes your Baofeng DM-32UV or DM-36 work more like a professional radio.** It does DMR, P25, NXDN and FM,
 follows P25 trunked systems, talks to Kenwood NXDN radios and repeaters, and comes with its own programming software
 for Windows and macOS.
 
@@ -34,7 +34,7 @@ New here? Read the **[RadioWorks User Guide](docs/guide/README.md)**.
    On Windows, pick the Setup file to install it or the Portable file to run it without installing. On a Mac, pick the
    `.dmg` for your chip (Apple silicon: `arm64`, Intel: `x64`), drag it to Applications, and right-click → Open the first
    time (the program is not signed with an Apple Developer ID).
-2. **Plug in** your DM-32UV with its programming cable.
+2. **Plug in** your DM-32UV or DM-36 with its programming cable.
 3. **Install:** open the CPS, choose **Install**, and follow the steps. The program backs up your radio first. The
    firmware comes inside the program, so there is nothing to build or download.
 4. **Program:** open the **Codeplug Editor** in the CPS to set up your channels, zones and contacts, then write them
@@ -60,7 +60,7 @@ New here? Read the **[RadioWorks User Guide](docs/guide/README.md)**.
 
 ## Good to know
 
-- **One radio for now:** the Baofeng DM-32UV. A Retevis RT50 version is planned.
+- **Supported radios:** the Baofeng DM-32UV and the Baofeng DM-36. A Retevis RT50 version is planned.
 - **DMR voice needs your radio's own codec.** The installer copies it from your radio's original firmware during
   install. RadioWorks never includes it.
 - **Amateur radio use.** Modified firmware is not covered by the radio's FCC certification for business or public

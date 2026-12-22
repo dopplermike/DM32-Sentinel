@@ -1,8 +1,8 @@
 {
   "name": "w2wfp-radioworks-cps",
   "productName": "W2WFP RadioWorks CPS",
-  "version": "2.4.0",
-  "description": "W2WFP RadioWorks CPS: Kenwood-style programming for the Baofeng DM-32UV. Based on RadioFoundry (MIT).",
+  "version": "2.5.0",
+  "description": "W2WFP RadioWorks CPS: Kenwood-style programming for the Baofeng DM-32UV and DM-36. Based on RadioFoundry (MIT).",
   "license": "MIT",
   "author": "W2WFP RadioWorks",
   "main": "main.js",

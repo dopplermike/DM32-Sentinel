@@ -1925,3 +1925,358 @@ behavior.
 
 Tests: `desktop/test/editor-form.test.mjs` (Capacity Plus system form Save after editing a repeater RX frequency, and
 a custom render-only field not blocking Save) and `desktop/test/w2wfp.test.mjs` (Connect Plus talkgroup table parse).
+
+## 58. P2.5.0: DM-36 support, P25 LSM receive, paging fallback and CPS Transfer
+
+The DM-36/CPS work from `w2wfp/w2wfplab` branch `dm36-cps-2.5.0` at commit
+`c318206491b423b1261d79b8480c051833febaba` (based on P2.4.1 `c75b95f`) is brought in as the 38 changed files of that
+branch. It adds no codeplug files, no encryption, no Lab2.0 content and no transmit registration or affiliation rule:
+P25/NXDN stay receive-only (NAS) by default and DMR/MotoTRBO roaming and control-channel reading stay receive-only.
+The silo branch added no formal proof blocks of its own; every silo section is checked here in the proof form.
+
+### 58.1 P25 LSM/CQPSK receive and the DM-36 receive copy
+
+**Statement with bounds.** `CONFIG_P25_LSM_AUTO` is 0 on the DM-32UV and 1 on the DM-36 (`boards/dm36/board.mk`
+`-DCONFIG_P25_LSM_AUTO=1`; default in `core/config.h`). In `air_softmodem_rx_open`, a profile with `levels == 4`,
+`shape == AIR_SHAPE_C4FM` and `shape_param == 20` selects `AIR_SOFTMODEM_LSM_AUTO` when the option is 1, else
+`AIR_SOFTMODEM_LSM_LEGACY`; every other profile selects LEGACY. `air_softmodem_rx_lsm` accepts only `m != NULL`, a
+capable 4-level C4FM-20 profile and mode in `0..2` (legacy, force, auto). In LSM mode the soft slicer uses threshold
+`LSM_THR = (AIR_SOFT_OUTER * 23 + 15) / 30`; the framer (`air_framer.c`) uses `LSM_SLICE_NUM/DEN = 23/30` for data
+symbols when the chunk's `lsm` bit is set. The automatic detector latches only while `locked`, `since_sync <= 96`,
+after at least `n = 48` samples, when the inner window (`LSM_MID_LO = 5/12` to `LSM_MID_HI = LSM_THR` of
+`AIR_SOFT_OUTER`) holds at least 20% and the near-zero window (`|v| < 24`) at most 12%; `m->lsm_det` packs four
+counters in 6/6/4 bits. Carrier offset `lsm_dc` is clamped to `±LSM_SCALE_MAX = ±16*AIR_SOFT_OUTER` and timing
+accumulator `lsm_tacc` to `±4*LSM_TIME_STEP`; timing sub-step `sub` stays in `-8..8`. The DM-36 board defines
+`dm36_copy = HRC_BASEBAND(3200u, {47,-3033,4342,14116,1035,1561,-2847,1161}, 8, 3)` as `board.baseband` and, through
+`BOARD_RX_COPY` in `boards/dm36/pins.h`, as `dmr_board.copy`; the DM-32 keeps its own `dm32_copy`
+(`HRC_BASEBAND(3200u, {-711,2291,-7732,26366,-3784,54,342,-442}, 8, 3)`) unless a board defines `BOARD_RX_COPY`.
+
+The measured receive-copy result in `docs/spec/hardware-dm36.md` 8.3 is from a 20 s live P25 simulcast (LSM/CQPSK)
+control-channel capture: flat copy about 16% of TSBK blocks valid, the DM-32 inverse about 3%, and `dm36_copy`
+46–50%; the filter was fitted with a temporary FD6818 AF level B2F4 while the board's DMR setting remains B2F8.
+
+**Precondition.** `CONFIG_AIR` is set; the board's receive copy has been opened and a profile with soft symbols is in
+use. For the auto slicer, the P25 C4FM profile has 4 levels and shape parameter 20. For the DM-36 filter, the board is
+`dm36` (`BOARD_RX_COPY` defined, `dm36_copy` linked from `board.c`); for the DM-32, `BOARD_RX_COPY` is not defined.
+
+**Effect.** On the DM-36, a P25 conventional or trunked C4FM carrier can be received with the calibrated inner-level
+threshold, a 0.95-symbol matched filter (`fs -= (oldest + y) >> 3` while `lsm_on`), and decision-directed carrier and
+timing tracking; the automatic detector latches LSM on a locked compressed-inner signal and clears it when the sync
+lock ends. The framer verifies sync patterns with the legacy 2/3 fit and `slice_at(..., 2, 3)`, but slices LSM data
+symbols at the fixed 23/30 of `AIR_SOFT_OUTER` using the sample value without the fitted offset, so the compressed
+inner eye is not mis-sliced by the legacy 2/3 threshold. On the DM-32, `lsm_mode` is LEGACY, `lsm_on` is false, the
+auto detector, matched-filter branch, tracking loops and 23/30 slicing are not taken (`fs == acc`), and the DM-32
+receive copy is the unchanged `dm32_copy`. The one shared slicer change on the non-LSM path is the phase-slip wrap:
+for C4FM and H-DQPSK symbols with `|v| >= SLIP_WRAP` (4.5 level units) the 8-bit two's-complement wrap
+`v = ((v + 128) & 255) - 128` is applied before the existing ±127 clamp, so a discriminator slip on a phase-step
+signal lands back on a valid symbol instead of clipping. That wrap is part of the shared P25 C4FM/CQPSK fix and
+therefore also applies to DM-32 legacy P25 C4FM and Phase 2 H-DQPSK; values below `SLIP_WRAP` are unchanged.
+
+**Proof.** `lsm_mode` is set once from a compile-time option and profile fields; `air_softmodem_rx_lsm` rejects
+non-capable profiles and modes above 2, so no other profile can enter the LSM branch. All LSM state is fixed fields in
+`air_softmodem_t`; `hal/hal_air.h` adds the `air_chunk_t.lsm` bit the soft modem fills in `flush`; the detector
+counters are packed in a 16-bit field with saturating increments (6/6/4-bit masks), the
+carrier and timing accumulators are clamped by `fxp_clamp`, and `sub` moves by at most one step per symbol with guards
+`m->sub < 8` / `m->sub > -8`, so the state is bounded and the per-sample loop has no allocation. The `lsm_on` branches
+are all guarded by that single flag: when it is 0, the matched filter is skipped, the slip wrap applies only to the
+C4FM/H-DQPSK shapes and is bounded (wrap then clamp to ±127), `flush` and `slice` use the legacy 2/3 threshold, and
+the chunk's `lsm` bit is 0. The slip wrap's bounds are `SLIP_WRAP = 3/2 * AIR_SOFT_OUTER`, the wrap maps into
+`-128..127` and the following clamp into `-127..127`, so no value can leave the `int8_t` soft range and no symbol
+below 4.5 units is touched; checking the DM-32 build confirms `CONFIG_P25_LSM_AUTO = 0` leaves `lsm_mode` LEGACY and
+all LSM branches dead there, with only this bounded wrap and the legacy slicer active. The receive copy is a
+compile-time constant selected per board (`BOARD_RX_COPY`), applied only where the air provider opens its receive
+path and never in a transmit function; the DM-36 board defines `BOARD_EXTERNAL_DESCRIPTOR` and previously compiled no
+copy (the guard was `!defined(BOARD_EXTERNAL_DESCRIPTOR)`), while now `BOARD_RX_COPY` in `pins.h` makes `dmr_board.copy`
+point to `dm36_copy` from `board.c`; the DM-32 does not define `BOARD_EXTERNAL_DESCRIPTOR` or `BOARD_RX_COPY`, so its
+`dmr_board.copy` stays `dm32_copy`. `filtered(m, fs, ...)` is moved inside the non-FIR branch but `fs == m->acc`
+whenever `lsm_on` is false, `m->fir` still receives `filtered(m, m->acc, ...)`, so the DM-32 filtered values are
+identical. DM-32 check: the firmware builds and the host air tests run with the same legacy path; the only DM-32
+receive-path changes from 58.1 are the bounded slip wrap for C4FM/H-DQPSK and the unchanged `dm32_copy` selection.
+
+**What it does not touch.** Transmit modulation and PA keying; DMR, NXDN and FM receive paths; the DM-32's
+`dm32_copy` coefficients or DMR tuning; P25 voice decoding/IMBE; codeplug records or keys; encryption; registration or
+affiliation (still receive-only by default). The DM-32 does not get the LSM slicer or auto detector in a production
+build.
+
+**Interaction.** `flush` sets `c.lsm = m->lsm_on` in each `air_chunk_t`; `air_framer_rx` copies it to `fr->lsm`, and
+`slice` uses the 23/30 threshold while `sync_soft_errs` keeps the legacy `slice_at(..., 2, 3)` fit for sync matching;
+`rescale` still converts soft symbols using the fitted level/offset. `p25tool disc` can
+force `--lsm`, `--auto` or `--legacy` after `air_softmodem_rx_open` for bench captures. `air_softmodem_rx_reset`
+clears the detector/tracking state and returns `lsm_on` to the FORCE value of the configured mode (0 for AUTO); the
+known-retune path of 58.2 keeps the latent state deliberately.
+
+### 58.2 P25 follow, retune and bounded probe
+
+**Statement with bounds.** `radio_p25.c` keeps `tune_cur_hz`, reset to 0 at `radio_p25_begin`. On each follower tune
+request, `same_hz = tune_cur_hz != 0 && hz == tune_cur_hz`; `tune_cur_hz` becomes `hz`. With Phase 2 receive built in,
+`same_p1 = same_hz && !was_p2 && slot == 0xFF`; without it, `same_p1 = same_hz`. A same-frequency Phase 1 request
+only calls `p25_engine_set(&m->eng, &c)`; any other request retunes the receiver (`board.radio->rx`), reopens Phase 2
+or restarts Phase 1 and calls `p25_engine_retuned`. In `p25_follow.c`, a rejoin look (`f->probed`) is refused when
+`f->probe_n >= 2` or before `P25_FOLLOW_PROBE_GAP_MS`; `probe_n` is a `uint8_t` that increments on `LEAVE_PROBE`
+(saturating at 255), resets on any other leave, and resets when a non-look call is followed. Skipping an encrypted
+call clears `probed` and `probe`, and a second channel of a `GRP_V_UPDT` grant is considered only when `ch2 != ch`
+or `tg2 != tg` (`ch2`/`tg2` are the grant's existing 16-bit fields).
+
+**Precondition.** A P25 trunked conventional/trunked follower session has begun (`radio_p25_begin`); the follower is
+in control or voice state and receives a grant or update block. The Phase 1/Phase 2 selection and the band/listen
+checks are unchanged.
+
+**Effect.** Repeated tune requests to the frequency already tuned (for example a control-channel update or a
+same-frequency voice grant) keep the running sample stream and settled front end instead of restarting the modem;
+a changed frequency retunes and restarts as before. After a call is left on a probe with no voice, at most two probe
+looks are made for that call; the count resets on a real call or another kind of leave. An encrypted call's skip no
+longer leaves stale probe flags, and a two-channel update naming the same channel/talkgroup is not considered twice.
+
+**Proof.** `same_hz` compares the request's `hz` with the previous tuned value; `tune_cur_hz` is updated to `hz`, so
+the next request is compared with this one, and it starts at 0 so the first request is always treated as a change.
+`same_p1` requires `same_hz`, `!was_p2` and `slot == 0xFF`; the same branch only calls `p25_engine_set`, which
+cannot tune the board or reset the stream, while the alternative branch contains exactly the pre-existing retune,
+Phase 2 reopen and `p25_engine_retuned` calls. `probe_n` is incremented only in `leave` when `why == LEAVE_PROBE`
+with a `< 255` guard, reset to 0 in the other `leave` paths and on a non-look follow in `consider`; the rejoin test is
+the existing boolean with `probe_n >= 2` added, so after two failed probes it returns false just as when the gap
+has elapsed, bounding probe looks to at most two per left call. The `ch2` test adds a comparison of existing grant
+fields before the second `consider`; no index or count changes. The DM-32 and DM-36 share this code (no board guard).
+
+**What it does not touch.** P25 tuning frequencies and modulation; voice decode; grant/denial service logic (the
+`acc_grant` path is unchanged); receive-only defaults and transmit refusal; encrypted-call handling other than the
+cleared probe flags; the P25 engine's own state machine; no codeplug key or setting is added.
+
+**Interaction.** On a retune, `hrc7000_air_rx_restart` moves the ring tail to head and sets `retune`; `take_half`
+records `retune_half` for the next half, and `rx_samples` calls `air_softmodem_rx_retuned` instead of
+`air_softmodem_rx_reset` for a retune half while still resetting for a gap half. `air_softmodem_rx_retuned` accepts the
+new sample time and sets `gap = true`, so filters, timing, carrier loop and the LSM latch remain settled while the
+framer still receives a gap and starts clean. The host stand-in in `tests/host/hrc7000AirTest.c` implements
+`air_softmodem_rx_retuned` and checks that `hrc7000_air_rx_restart` marks the next half as a retune (not a reset) at
+that half's sample time. The former `grant_log` callback and `p25g` dlog lines in this path are removed in 59.1; the
+hold branch kept in `consider` is semantically identical to `group_wanted`'s existing hold rule.
+
+### 58.3 Paging fallback and the shared prompt FIFO/mixer DAC route
+
+**Statement with bounds.** `BOARD_PAGE_TX_TONE` is 0 by default in `boards/dm32/radio_dm32.c` and 1 in
+`boards/dm36/pins.h`. `hrc_afsk.c` `tx_gen_start(gen, ctx, flat)` returns false when `modem == NULL`, `busy` or
+`gen == NULL` or when `flat && hooks->page_tx_tone`; paging calls it with `flat = true`. On the DM-36, `page_start`
+falls back from a refused PCM start to `page_tone(0)` (`chain_tone` on the board's `tx_tone`, the modem's DTMF
+tone generator), which stops near 1.5 kHz deviation (the 12.5 kHz page level, short for 25 kHz) as recorded in
+`docs/spec/paging.md`. On the DM-32, `afsk_tx_route` now calls `hrc7000_codec_dac_to_tx(&modem, true)` before
+`ring_play()` and `hrc7000_codec_dac_to_tx(&modem, false)` after stopping, replacing the removed
+`hrc7000_codec_mute(&modem, on, false)`; its PCM page path remains available. `page_start` and `page_end` both clear
+`sm->press_toned`.
+
+**Precondition.** An FM page is requested on an FM channel with transmit allowed and no page active; the board has
+`board.afsk != NULL` and a `tx_gen_start` handler (DM-32 and DM-36 share the HR_C7000 platform). DM-36 has
+`BOARD_PAGE_TX_TONE = 1`; DM-32 leaves it 0.
+
+**Effect.** On the DM-36, a flat PCM page request is refused before any route or generator state changes, and the
+page falls through to the board's `tx_tone` chain; the page still keys under the same refusals and timing, with
+`page_pcm` false and the tone chain handling pauses. On the DM-32, pages continue through the 8 kHz PCM generator but
+the prompt-FIFO DAC is routed to the FM modulator for the transmission, so the tones reach the modulator through the
+codec mixer while the ADC zeroing keeps the microphone out. A page's start and end leave no stale `press_toned`
+state for the next FM key-up.
+
+**Proof.** `tx_gen_start` evaluates its refusal before `route(true)`, `busy` and any timer/state write, so the false
+return has no side effect; `page_start` tests the return of `tx_gen_start` and only on success sets `page_pcm`,
+`page_on`, counters and `page_at_ms`; on failure it reaches `page_tone(sm, 0)`, which calls `tx_tone`/`chain_tone`,
+and if that fails releases any page keying as before. `BOARD_PAGE_TX_TONE` only adds the `page_tx_tone` field when 1
+and leaves it zero-initialized when 0, so the DM-32 test path and `flat` MDC/NXDN/APRS calls behave as before. In
+`afsk_tx_route`, the `on && (!transmitting || mode != RADIO_MODE_FM)` guard precedes all writes; turning on enables
+the DAC-to-TX mix before `ring_play()` and turning off disables it after `ring_play()`, matching the route's return
+value. The removed mute was replaced by the codec ADC zeroing noted in the code, so the microphone path is still
+suppressed while the DAC mix is enabled. `press_toned` is cleared on both page boundaries without touching `ptt`,
+`page_keyed`, `page_on` or the page segment array, so the page state machine's exits remain as in `paging.md` 3.
+
+**What it does not touch.** DMR, NXDN or P25 pages (still unimplemented); tone frequencies, durations, lead-in/gap
+settings, amplitudes or sidetone rules; channel/zone data; receive; DM-36 DMR audio and FM voice routes except the
+shared DAC mix fix on the DM-32. The `page_tx_tone` refusal is flat-only, so APRS/MDC/NXDN generator calls that pass
+`flat = false` keep their previous acceptance. On the DM-32 the shared `afsk_tx_route` now also enables the DAC-to-TX
+mix for every FM PCM transmission that uses it (the intended shared prompt FIFO/mixer fix), and `hrc7000_codec_mute`
+is no longer called there; the ADC zeroing inside `hrc7000_codec_dac_to_tx` keeps the microphone out of that mix.
+
+**Interaction.** `BOARD_PATH_PIN_BY_MODE` is 1 on the DM-36 (so the `PIN_MIC_PATH` write is skipped) and 0 on the
+DM-32 (so the path pin is still written). The `page_pcm` timer path (`page_poll`) and the `tx_stop` route end remain
+the same; the `press_toned` clear connects the page to the PTT press-tone state in section 2. Tests:
+existing `radioFeaturesTest` `test_page_keying` and `test_page_sidetone` (both DM-32 default board); DM-32/DM-36
+firmware builds.
+
+### 58.4 DM-36 bring-up docs, hardware-facts worksheet and backup checker
+
+**Statement with bounds.** `docs/testing/dm36-bringup.md`, `docs/testing/dm36-hardware-facts.md`,
+`docs/spec/hardware-dm36.md` (8.3 and 11), `docs/testing/README.md`, `docs/spec/paging.md`,
+`docs/spec/radios.md`, `docs/user/04-programming.md`, `README.radiofoundry.md`, the GitHub issue/PR templates and
+`tools/check_backup.py` are documentation/tooling changes only. `tools/check_backup.py --board ID PROGRAM.bin
+DATA.bin (--probe PROBE.txt | --jedec JEDEC)` reads local files only; it loads the board's `board.toml` and flash map,
+checks the program and data backup sizes (`progmem`, `backup.spi_size`), parses a 6-hex-digit JEDEC ID (preferring a
+`q128 JEDEC` line in probe text and refusing conflicting IDs), scans calibration pages at 4 KiB steps from `0x1000`
+to `calibration.area` for last byte `page_id`, and checks every `[[flash.protect]]` range against the backup,
+overlaps between ranges, overlap of a protected data range with `openfw_eeprom..openfw_end`, and that a found
+calibration page lies in a protected range. Exit status is 0 only when every check passes; `--self-test` runs
+synthetic cases.
+
+**Precondition.** The user has read-only program and data flash backups and either a saved `stubtool --probe`
+output containing the q128 JEDEC ID or an explicit `--jedec`; the board exists in `boards/<id>/board.toml`. No radio,
+serial port or repository file is written.
+
+**Effect.** The DM-36 first-contact plan and hardware-fact worksheet are available in the testing docs and linked
+from the testing index and hardware page; the backup checker reports PASS/FAIL rows and a non-zero exit on a size,
+JEDEC, calibration, protected-range or open-firmware-overlap mismatch. No firmware or CPS behavior changes.
+
+**Proof.** The script imports only `boards` from `tools/`, uses `open(..., 'rb')` for the backup and probe files, and
+has no serial, USB, network or write call; all ranges are bounded by `len(data)`/`len(program)` before slicing
+(`a + CAL_PAGE_SIZE <= len(data)`), JEDEC parsing removes non-hex characters and requires exactly 6, and the
+calibration loop advances by a positive fixed step `CAL_PAGE_SIZE = 0x1000` from `CAL_FIRST = 0x1000` to `area`, so
+it terminates. The self-test covers a clean synthetic backup, missing/wrong JEDEC, short backups, a moved
+calibration page, missing calibration page, calibration outside protection and a protected range overlapping the
+open-firmware region. `tools/bench/p25/p25tool.c` only adds the `--lsm`, `--auto` and `--legacy` switches to its `disc`
+command after `air_softmodem_rx_open`; it is a bench tool, not part of a production image. The imported files
+contain no codeplug or private backup data.
+
+**What it does not touch.** Firmware behavior, radio state, codeplug files, existing boards' flash maps, CPS
+behavior; no private handset data is committed (backups stay outside the repository as the docs require).
+
+**Interaction.** The checker reads the DM-36 facts from `boards/dm36/board.toml` (`progmem 0x100000`, data flash
+`0x1000000`, JEDEC `852018`, calibration area `0xC9000`, page id 2, protected ranges, open-firmware region
+`0x700000..0xE00000`); the bring-up plan's steps A–E and the worksheet's items 1–15 point to the same checks.
+
+### 58.5 CPS Transfer tab
+
+**Statement with bounds.** `desktop/cps/static/js/codeplug/transfer.js` exports `fitForTarget(m, limits = LIMITS)`,
+which trims the working model in place: channels whose integer number is `< 1` or `> channels`, and channels past
+the target's channel count, are dropped; contacts, RX lists, DTMF contacts and APRS configurations with an integer
+number outside `1..max`, or past their maximum, are dropped; each RX list's contacts are truncated to
+`rxListContacts`; zones past `zones` are dropped; each zone's channel list is truncated to `zoneChannels` and then
+its talk group channels (`isTalkGroupChannel`) to `zoneGroups`, keeping non-talk-group channels; scan lists past
+`limits.scanLists` (default `SCAN_LISTS_MAX`) are dropped. `remove()` clears references to every dropped record.
+`keepForTransfer(want, have)` preserves the target's identity blocks (`IDENTITY`), the quick-key/boot/PIN block
+(`TARGET_BLOCKS = [[0x7518, QUICK_KEYS + 20]]`), the identity settings keys and `TARGET_ONLY_KEYS` (audio, display,
+night, home/splash, UTC, extras, talkgroup display and FM broadcast presets/last station), leaving a newer-version
+settings area untouched. The Transfer tab in `editor/app.js` adds `readSourceRadio = readRadio({disconnect: true,
+pick: true})` (drops the connection before and after the read and always opens the port chooser) and `transferRadio`
+(drops any open connection, connects with `pick: true`, then `planWrite("transfer")`). `planWrite("transfer")`
+rejects with the problem list if any validation error exists, deep-copies the source model with
+`decode(encode(S.model))`, fits the copy, encodes it, applies `keepForTransfer`, and forces the kept image to be the
+plan; confirming writes that kept image and loads `decode(want)` as the editor model. `desktop/buildlib/build.py`
+puts `dm32`, `dm36` and `dm1701` in `data/radios.json`/editor screens (`W2_EDITOR_RADIOS`) while radio pages and
+install offers remain `self.boards = [dm32]`.
+
+**Precondition.** The editor holds an encodable model (no validation errors), the target radio has been read into
+`c.image`, and the target model limits are `LIMITS`/`SCAN_LISTS_MAX`. The target radio's own hardware blocks are
+present in `have.bytes`.
+
+**Effect.** A codeplug can be copied from a source radio (or opened file) to a target radio through the Transfer
+tab; records the target cannot store are dropped before encoding and the dropped counts are shown; the target's
+name, DMR ID, boot text, button/PIN block and audio/display/FM settings stay its own; cancelling the dialog leaves
+the source codeplug unchanged; after the copy the editor shows the target image. DM-36 and DM-1701 are present in
+the editor radio list for model detection and transfer, without a DM-36 install page or firmware offer.
+
+**Proof.** Every trimming operation only slices a list or calls `remove(m, table, list)` for records past a numeric
+limit; list lengths strictly decrease when changed, so `fitForTarget` terminates and is bounded by the input model
+sizes. `remove()` clears references to removed records, so the trimmed model still encodes; `changed` is true iff at
+least one dropped count is positive. `keepOwn` clones the image, copies exact byte ranges from `have` and replaces
+the listed settings keys only when the settings area state is not `newer`, so the target's identity/hardware bytes
+cannot be overwritten by the source; `transfer` forces `keep = true`, and `writeChosen(..., transfer)` writes
+`want` (the kept image) then loads its decoded form, never re-encoding the untransformed source. `planWrite`
+fits the deep copy before the dialog, so the source `S.model` is only read until the dialog is confirmed.
+`readSourceRadio` closes the connection before `connect({ pick: true })` and after the read, so the port chooser is
+fresh and the source port is released. `build.py` filters `editor_boards` for `json_data` and images but keeps
+`self.boards` limited to `W2_RADIO` for radio pages/install offers; `W2_RADIO` remains `dm32`.
+
+**What it does not touch.** Normal Write to Radio still uses `keepIdentity` with its optional checkbox; codeplug
+record formats/keys and firmware are unchanged; DM-36 flashing/install support is not added by the editor radio
+list; no web CPS, encryption or Lab2.0 content; other radios' pages are not added.
+
+**Interaction.** `editor/app.js` registers `transfer` in `TABS` and the Programming navigation group; `transfer.js`
+imports `LIMITS`, `SCAN_LISTS_MAX` and `remove`/`isTalkGroupChannel` from the existing model modules;
+`transport.js` builds `keepForTransfer` on the same `keepOwn` used by `keepIdentity`. Tests:
+`desktop/test/transfer.test.mjs` (fitForTarget limits/reference clearing and keepForTransfer identity/buttons/PIN/
+hardware preservation) and the existing editor/w2wfp suites.
+
+## 59. P2.5.0: debug instrumentation removed and release metadata
+
+### 59.1 Production build debug instrumentation removed
+
+**Statement with bounds.** No build option existed to compile out the silo bring-up instrumentation, so it is
+removed from the production tree. The removed objects are: `g_fr_dbg[32]` and every write in `core/air/air_framer.c`
+(`slice`, `sync_match`, `air_framer_rx_reset`); `g_sm_dbg[32]`, `g_rst_dbg[8]` and `g_tune_dbg[8]` and all their
+writes/read-modify-writes in `core/air/air_softmodem.c`, `drivers/modem/hrc7000/hrc7000_air.c` and
+`core/radio/radio_p25.c`; `g_p25cap[8000]`, `g_p25cap_arm`, `g_p25cap_idx`, `g_p25cap_done` and the capture block in
+`rx_samples` in `drivers/modem/hrc7000/hrc7000_air.c`; `trunk_grant_log`, the `dlog("p25g ...")` line, the
+`debuglink/dlog.h` include, the `p25_follow_hooks_t.grant_log` field, the `grant_log` helper and its calls and the
+`P25_GRANT_R_*` reason enum in `core/radio/radio_p25.c`, `core/p25/p25_follow.c` and `core/p25/p25_follow.h`. The
+imported tree has no separate `tx_stop` capture branch; the only `g_p25cap` reads/writes were the `rx_samples`
+capture block, and all `g_p25cap*` references are removed. After the removal, `rg` finds zero occurrences of these
+names outside documentation (the proof sections here name them).
+
+**Precondition.** A DM-32 or DM-36 production build of the tree after 58; `CONFIG_DLOG` may be 0 or 1 (debug link)
+for other modules.
+
+**Effect.** The firmware no longer reserves the 16,000-byte `g_p25cap` buffer or the debug counter arrays, and the
+receive interrupt/task paths no longer perform the diagnostic stores, read-modify-writes, sample-copy loop or
+per-grant callback/dlog call. The DM-32/DM-36 receive and transmit behavior is otherwise exactly the code of 58:
+LSM/legacy selection, retune/probe decisions, paging fallback, DAC route and all channel/filter logic are untouched.
+
+**Proof.** Every removed statement is either an assignment/increment of one of the removed diagnostic globals or a
+call to `grant_log`/`dlog` whose only effect was formatting a diagnostic line; none of the enclosing conditions or
+return values changes. In `air_framer.c`, the two `g_fr_dbg` blocks in `slice` are pure writes, `g_fr_dbg[16]++`
+preceded an unchanged `return false`, `g_fr_dbg[12..14]` were pure writes before the real tracking update, and the
+reset writes were pure. In `air_softmodem.c`, the removed `g_sm_dbg` writes surrounded real assignments
+(`m->lsm_on = ...`, `m->lsm_det = ...`, the auto-latch `m->lsm_on = 1`, the LSM clamps) without altering them; the
+`d > HOLE_US` branch still calls `air_softmodem_rx_reset(m)`; the `g_rst_dbg` writes were pure. In
+`hrc7000_air.c`, the removed `g_rst_dbg`/`g_tune_dbg` increments were pure; `dropped` was used only by the removed
+`g_tune_dbg[7]` write, so its declaration is removed with unchanged `a->tail = a->head` and `a->retune = true`; the
+`rx_samples` capture condition and copy loop ran only when the removed debugger-armed flags were set and had no
+effect on `air_softmodem_rx`, stats or tail update. In `radio_p25.c`, `trunk_grant_log` only called `dlog` with
+`CONFIG_DLOG` semantics, `follow_hooks` now has the three real hooks (tune, fallback, send), and the removed
+`g_tune_dbg` stores in `trunk_service` left `same_hz`, `same_p1`, `tune_cur_hz` and the retune branches intact. In
+`p25_follow.c`, every removed `grant_log(...)` call was a side-effect-free callback invocation; the surrounding
+`if` conditions and `return false`/`break`/follow logic are unchanged, the hold branch kept in `consider` returns
+`false` where `group_wanted` would return `false`, and the real `probe_n`/`probed`/`ch2` changes remain. The
+`p25_follow_hooks_t` initializers in `radio_p25.c` and `tests/host/p25TrunkTest.c` use three fields, matching the
+new struct. Therefore deleting the diagnostic objects cannot change any decision, sample, frame, tune or keying.
+
+**What it does not touch.** The debug link's own `dlog()` ring and debug facilities in other modules; the receive
+LSM/CQPSK algorithm of 58.1, the retune/probe logic of 58.2 and the paging/route logic of 58.3; transmit/PA paths;
+codeplug format; build options or feature flags. The 16 KB `g_p25cap` buffer is not referenced by any codeplug or UI.
+
+**Interaction.** `p25_follow_hooks_t` is constructed only in `radio_p25.c` and `tests/host/p25TrunkTest.c`; both
+use three-field initializers. The `g_tune_dbg` externs/definitions were shared across `air_softmodem.c`,
+`hrc7000_air.c` and `radio_p25.c`; all three are updated together. No board config, link map, debug-link command or
+`CONFIG_*` symbol references the removed names.
+
+### 59.2 Version, DM-36 listing and release notes
+
+**Statement with bounds.** The desktop app metadata is `desktop/package.json` version `2.5.0` (and the root/package
+entries in `desktop/package-lock.json`), with the description naming both DM-32UV and DM-36; the CPS version stamped
+by the release workflow is `${GITHUB_REF_NAME#[vP]}` from tag `P2.5.0`, i.e. `2.5.0`, producing the `2.5.0` installer
+and portable names. Firmware identity is tag/commit-driven: the image carries the tagged commit in `RFOUNDRY_GIT`
+and the workflow generates the CPS bundled-firmware record with `git describe --tags --always` (which is `P2.5.0` on
+the release tag) and the release tag names the release; the Makefile has no hardcoded firmware release version to
+bump (legacy `P*` tags do not match its `vYY.M` release-name pattern, so `RFOUNDRY_RELEASE` stays empty as it did
+for P2.4.1). `docs/spec/radios.md` lists the Baofeng DM-36 as `Supported
+([dm36-bringup.md](../testing/dm36-bringup.md))`, and `README.md` lists the supported radios as the Baofeng DM-32UV
+and Baofeng DM-36 (with the Retevis RT50 still planned). The `P2.5.0` GitHub release notes use the P2.4.0/P2.4.1
+format: `What's new:`, short plain paragraphs, a download line, and the Ko-fi line `https://ko-fi.com/w2wfp`, without
+website or update-check mentions; they state that the DM-36 is now supported and working and list the CPS Transfer
+tab, the paging fix and the Capacity Plus save fix.
+
+**Precondition.** Release tag `P2.5.0` on `main` at the release commit; a clean tree; the release workflow builds the
+DM-32 image and both desktop programs.
+
+**Effect.** Package metadata, installer names and About/version output report `2.5.0`; the firmware builds on both
+DM-32 and DM-36 with their board definitions; docs list DM-36 as supported; the release page carries the prepared
+notes and the same five asset names as P2.4.1 (firmware `.bin`, setup/portable `.exe`, arm64/x64 `.dmg`).
+
+**Proof.** `rg` over product metadata finds `2.5.0` in `desktop/package.json` and both root entries of
+`desktop/package-lock.json`; the workflow strips the leading `P` from `P2.5.0` to get `2.5.0`; the Makefile derives
+`RFOUNDRY_VERSION` from the commit and does not hardcode a product version, so no firmware source constant is left
+at 2.4.x. The checked-in `desktop/cps/static/firmware/bundled.json` is the build record from an earlier build (P2.4.0
+at the P2.4.1 tag too); the release workflow overwrites it from the freshly built DM-32 image and the tag before
+building the CPS, so the shipped apps carry the P2.5.0 record. Remaining `2.4.0`/`2.4.1` strings are test fixtures
+using P2.4.0 as sample input and historical spec examples (sections 17/57, updater examples), not product version
+fields. The release body is written in the same structure as P2.4.1 and the docs rows are literal edits to the
+supported-radio tables. No earlier release is modified.
+
+**What it does not touch.** Test fixture version strings; historical spec sections; dependency versions; codeplug
+formats; earlier GitHub releases; no website or update-check text is added to the release notes.
+
+**Interaction.** `P2.5.0` is a `P*` tag so `w2wfp-dm32.yml` runs the release job (`startsWith(github.ref, 'refs/tags/P')`)
+and the desktop jobs set npm to `2.5.0`; `check_no_web.py` requires release publishing only from such a version tag.
+The docs link to `dm36-bringup.md`, which is present in `docs/testing/`.
