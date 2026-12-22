@@ -206,9 +206,10 @@ jobs:
 
   desktop-mac:
     name: W2WFP CPS (macOS program)
-    # macos-15 is the arm64 Mac (macos-14 was retired on 2 November 2026); one machine builds both .dmg files
-    # because electron-builder only downloads the matching Electron for each chip
-    runs-on: macos-15
+    # macos-15-intel is the Intel Mac (macos-15 arm64 hosted runners were not acquired: jobs sat queued 15 minutes
+    # and were cancelled); one machine builds both .dmg files because electron-builder only downloads the matching
+    # Electron for each chip
+    runs-on: macos-15-intel
     needs: desktop-app
     steps:
       - uses: actions/checkout@v4

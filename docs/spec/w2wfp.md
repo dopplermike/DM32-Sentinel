@@ -148,7 +148,7 @@ The workflow builds both:
 | Job | Runner | Files | Artifact |
 |---|---|---|---|
 | `desktop` | windows-latest | `W2WFP-RadioWorks-CPS-Setup-<version>.exe` (an installer with a desktop shortcut) and `...-Portable-<version>.exe` (runs without installing) | `w2wfp-cps-windows` |
-| `desktop-mac` | macos-15 | `W2WFP-RadioWorks-CPS-<version>-arm64.dmg` (Apple silicon) and `...-x64.dmg` (Intel) | `w2wfp-cps-macos` |
+| `desktop-mac` | macos-15-intel | `W2WFP-RadioWorks-CPS-<version>-arm64.dmg` (Apple silicon) and `...-x64.dmg` (Intel) | `w2wfp-cps-macos` |
 
 Neither is signed with a paid certificate. Windows SmartScreen asks once ("More info", "Run anyway"). The Mac programs
 are ad-hoc signed (`mac.identity: "-"`, `hardenedRuntime: false`), which needs no Apple Developer account: an unsigned
