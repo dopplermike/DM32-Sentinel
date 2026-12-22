@@ -90,14 +90,16 @@ jobs:
         run: |
           PATH="$HOME/toolchains/csky-elf/bin:$PATH" make BOARD=dm32 stack-check
           PATH="$HOME/toolchains/csky-elf/bin:$PATH" make BOARD=dm36 stack-check
+      - name: Stage the images
+        run: |
+          mkdir -p build/w2wfp-firmware
+          cp build/dm32/rfoundry_dm32.bin build/dm36/rfoundry_dm36.bin build/w2wfp-firmware/
       - uses: actions/upload-artifact@v4
         with:
           name: w2wfp-firmware
           # The images only, kept a day: the account's artifact storage (shared by its private repositories) filled with
           # .elf and .map copies. The jobs after this one take them within minutes, and a release keeps its own copy
-          path: |
-            build/dm32/rfoundry_dm32.bin
-            build/dm36/rfoundry_dm36.bin
+          path: build/w2wfp-firmware/
           if-no-files-found: error
           retention-days: 1
 
