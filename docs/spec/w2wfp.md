@@ -1692,7 +1692,8 @@ Radio tab has an Identity section with a sub-tab per mode (DMR, NXDN, P25, MDC-1
   not a talk alias. The network host name and SNMP still show it, on the wire to a computer only.
 
 Tests: `identTest` (the zone's values, the fallbacks, the VFO), site `ident.test.mjs` (round trip, keys cut, values
-follow a moved zone, the Problems checks, the decimal and hexadecimal entry).
+follow a moved zone, the Problems checks, the decimal and hexadecimal entry), `identitypart.test.mjs` (the form's
+fields change the model, global and per zone; w2wfp.md 62).
 
 ## 51. E2.2: voice prompts
 
@@ -2382,3 +2383,56 @@ and Transfer behavior; version number (still 2.5.0); Lab2.0, W2WFP25 or encrypti
 images are present before packaging; `release` uploads the same six asset names and its body is the plain release notes.
 `desktop/buildlib/build.py` `W2_EDITOR_RADIOS` still supplies `radios.json`; the flasher filters to boards with bundled
 records.
+
+
+## 62. Identity fields: one column, editable, and the DM-36 name (bug report)
+
+**Statement with bounds.** On public `main` f93cd510 the Identity panel's fields (`desktop/cps/static/js/editor/identitypart.js`,
+moved out of `app.js` `identityPart`) render one field per line and every global and per-zone field edits the model.
+The panel keeps `.form-grid ed-radio-form` for the shared field styling and adds `form-list`; `site.css` sets
+`.ident-panel { grid-template-columns: minmax(0, 1fr); }` and `.ident-panel > .form-row { min-width: 0; }`.
+
+**Precondition.** `identityPart({ S, t, change, refresh })` draws the Identity section; `S.model.general` and each
+zone's `ident` follow w2wfp.md 50; `change(label, fn)` is one undoable edit and `refresh()` redraws the page.
+
+**Cause.** The panel used only `.form-grid` (an `auto-fill` multi-column grid of `15rem` minimum tracks) while its
+children were full-width `.form-row` fields with label, input and help. On public main that put the scope, ID and alias
+fields side by side in narrow columns (3 columns at a 960 px panel: `ID applies to` | `DMR ID` | `Alias applies to`,
+then `Talk alias` under the first), staggered by each row's help height. Public main's own stylesheet does not overlap
+them at 1400 px (measured boxes: inputs at distinct `x`/`y`; no intersection), so the overlap in the E 2.5.0 screenshot
+came from the E CPS's extra stylesheet or layout on top of the same markup. The shared cause is the multi-column
+container for fields meant to stack, which the single-column `.form-list` / `.ident-panel` rule removes on both lines.
+
+**Effect.** Each row spans the panel's column: Callsign, scope, ID, alias scope, alias, in that order. Each ID input
+and talk alias has an `id` (`ident-id-<mode>`, `ident-alias`) and its label's `for` points to it, so a click on the
+label or field reaches the input. P25 and MDC keep their decimal/hex format select and the other form beside the ID.
+Per-zone scope shows the zone table with one editable ID and alias cell per zone; the global fallback stays editable.
+
+**Proof (DOM and model).** For any mode `m`, the ID input's `change` handler calls
+`parseIdentId(value, fmt, range.min, range.max)`; when it returns `{value:n}` it calls `put(n)`:
+`dmr` writes `general.dmrId`, `mdc` writes `general.mdcId`, `nxdn`/`p25` write
+`modeSettings[4 or 2].unitId`; a per-zone cell calls `put(z, mId, n)` writing `z.ident[mId]`. The alias handler calls
+`identAliasOk(value, max)` and writes `general[<m>Alias]` (empty becomes `null`), or `z.ident[<m>Alias]` per zone.
+`identitypart.test.mjs` dispatches these `change` events in the DOM and asserts the exact model fields. Encoding then
+decoding the model returns the same fields (`encodeIdent`/`decodeIdent`, 0x8050-0x8058; checked for DMR, NXDN, P25,
+MDC IDs, the DMR and NXDN aliases and the per-zone values), so a saved codeplug reloads the values. Setting a zone's
+`ident` object replaces it, and `change` snapshots first, so `History.undo` restores `general`, `modeSettings` and each
+zone's previous `ident`; the test checks the model and the redrawn input after undo. A read from the radio decodes the
+same keys into the same model fields, and `identitypart` renders them unchanged (no conversion on display).
+
+**DM-36 header.** Public main has no separate persistent model header in the editor; the connection chip, the toast
+and the Connected radio list all use `c.radio.name`, chosen by `CpsSerial.identify` from `radios.json` `codeplug.names`
+matched case-insensitively to `probe.board`. On the DM-36, `boards/dm36/board.c` reports `.name = "Baofeng DM-36"`, and
+`radios.json`'s `dm36` entry has `name: "Baofeng DM-36"` and `codeplug.names` containing `"Baofeng DM-36"`; the match
+is exact, so public main says `Baofeng DM-36` in the toast and status. The `Baofeng DM-32UV` label in the E screenshot
+is not drawn by public main's editor, so no public header fix is made. `identitypart.test.mjs` checks the board name,
+the radio entry and the name list agree.
+
+**What it does not touch.** Firmware, codeplug keys or formats, save/read code, encryption, web CPS, Part 95, release
+metadata or tags; other Radio tab forms. No translation keys or English strings change.
+
+**Interaction.** Save and reload: `encode`/`decode` as in section 50. Undo/redo: one `change` per committed edit, with
+undo restoring the old value and redraw. Read from radio: the identity keys decode into the same model fields, and the
+form starts from them. Write: `keepIdentity`/`IDENTITY_KEYS` (transport.js) already include these keys, unchanged.
+Tests: `desktop/test/identitypart.test.mjs` (the fields in the DOM change the model, global and per zone, survive
+encode/decode, undo, and the DM-36 name check).

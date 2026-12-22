@@ -779,7 +779,10 @@ body > .ts-dropdown { font-size: var(--text-sm); z-index: 60; }
 /* Signaling tones in the Radio tab: a card per event with its outputs and a table of steps */
 .ed-radio-form + h3 { margin-top: var(--space-6); }
 .sig-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); margin: var(--space-3) 0 var(--space-5); align-items: start; }
-/* W2WFP: the Radio tab's identity sub-tabs (w2wfp.md 50) */
+/* W2WFP: the Radio tab's identity sub-tabs (w2wfp.md 50): the panel's fields stack one per line in the panel's
+   column, so long help text and wide text boxes never squeeze or overlap a neighbour (w2wfp.md 62) */
+.ident-panel { grid-template-columns: minmax(0, 1fr); }
+.ident-panel > .form-row { min-width: 0; }
 .ident-tabs { display: flex; gap: 0; margin: var(--space-2) 0 var(--space-3); border-bottom: 1px solid var(--border); }
 .ident-tab { font: inherit; padding: var(--space-2) var(--space-4); background: none; color: var(--muted, inherit); border: 1px solid transparent;
 	border-bottom: 2px solid transparent; margin-bottom: -1px; cursor: pointer; }
