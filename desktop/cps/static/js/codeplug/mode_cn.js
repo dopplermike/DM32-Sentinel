@@ -196,7 +196,8 @@ function talkgroupTable(api, s) {
 	return [
 		{ group: t("editor.cp.tgs") },
 		{ type: "note", key: "sys.cn_tgs", text: () => t("editor.cn.tgs_help", { max: CN_TGS }) },
-		{ type: "custom", key: "sys.cn_tgs_table", render: () => table },
+		// shown, not typed: nothing is read from this table on Save (syncFields writes the list from the channels)
+		{ type: "custom", key: "sys.cn_tgs_table", render: () => table, parse: () => [] },
 	];
 }
 

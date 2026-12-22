@@ -509,8 +509,10 @@ a zone per site of receive-only DMR channels (`importSystemFreqs`). A page witho
 A Capacity Plus or Linked Capacity Plus page (System Type containing "Capacity Plus", not "Connect Plus") whose sites
 give carriers makes a **Capacity Plus** system (`proto` "capplus", appended to `PROTOS` in 2.0): the radio's channel-mode
 layer type 5 (`mode_cp.js`), listen only, holding the repeater pool and 8-bit group addresses. The page has no control
-channel: each site's unique carriers in page order are paired two to a repeater, first the receive frequency, then the
-transmit frequency (`cpRepeaters`). A pair never crosses sites; an odd carrier left over is a repeater with RX only. The
+channel: each site's distinct carriers in page order become its repeaters, one carrier per repeater (`cpRepeaters`).
+RadioReference's site table lists repeater frequencies (LCN 01, 02, ...), not receive/transmit pairs, so a repeater's
+receive frequency is its carrier and its transmit frequency stays unknown (0, which a receive-only follower never
+tunes). A repeater never crosses sites; the same carrier repeated across sites is kept once. The
 pool is cut to `CP_REPS` (8) repeaters with a `cp_reps_left` note, and the system's options keep the import's defaults
 (private calls and late entry on, follow-all off). A multi-site page also writes the explicit Linked Capacity Plus site
 list (`cpSitePlan`): each page site whose repeaters form one contiguous run of the pool becomes a row
@@ -571,13 +573,17 @@ For every changed section, the invariant, its bounds, and the proof that the cod
    one character per loop (a frequency, `Ctrl`, or one word skipped), so it terminates; `addFreq` deduplicates by Hz and
    ORs `ctl`, so each distinct frequency appears once with a single `lcn`. Interaction: `s.control` is a subset of
    `s.freqs` and `importDmrSystem` writes each control entry with its LCN as `chan` and checks `T3_CHANS`/`T3_CTRL`.
-3. **Capacity Plus repeater pool.** Invariant: for each site, `cpRepeaters` pairs adjacent unique carriers
-   `(f[2i], f[2i+1])`, never across sites; `|repeaters| <= sum_s ceil(|unique carriers of s| / 2)` and the imported
-   pool has `<= CP_REPS = 8` entries. Proof: the outer loop runs per site over `hz` with step 2, so pairs stay inside a
-   site; `seen` removes duplicate pairs; `cpSitePlan` keeps only the first `CP_REPS` unique pairs and `importCpSystem` notes
-   `cp_reps_left` for the rest. Each pair has `rxHz > 0`, `txHz >= 0`, `cc` in `null` or `0..15` (from `sp.colorCode`), which is exactly
-   the `mode_cp.js` validation range; the encoded block has `4 + 9*reps + 2*tgs` bytes for one site (version 1), or
-   `+ 1 + 3*nsites` for version 2, with `reps <= 8` and `nsites <= CP_SITES = 8`.
+3. **Capacity Plus repeater pool.** Invariant: `cpRepeaters` makes one repeater per distinct carrier, in page order:
+   `{rxHz: hz, txHz: 0, cc: sp.colorCode ?? null}`, never pairing two carriers as a repeater's RX and TX; the same
+   carrier repeated across sites is kept once, and `|repeaters| <= |unique carriers across sites|`. The imported
+   pool has `<= CP_REPS = 8` entries. Proof: the outer loop visits only `s.freqs` and `seen` removes a repeated Hz;
+   `cpSitePlan` deduplicates within each site, keeps only the first `CP_REPS` carriers and `importCpSystem` notes
+   `cp_reps_left` for the rest. Each repeater has `rxHz > 0`, `txHz = 0`, `cc` in `null` or `0..15` (from
+   `sp.colorCode`), which is exactly the `mode_cp.js` validation range; the encoded block has `4 + 9*reps + 2*tgs`
+   bytes for one site (version 1), or `+ 1 + 3*nsites` for version 2, with `reps <= 8` and `nsites <= CP_SITES = 8`.
+   Interaction: `cpSitePlan` uses the same carrier-to-repeater order as `cpRepeaters`, so a multi-site page's site
+   slices stay contiguous in the capped pool; `cp_plug_parse` accepts `tx_hz = 0` and the follower tunes only
+   `rx_hz`, so all carriers of the page are in the pool the radio hunts.
 4. **Capacity Plus talkgroup addresses.** Invariant: every imported CP talkgroup has `1 <= id <= 255`
    (`o.maxId = 255`); rows above 255 are skipped and counted (`addr_range`), never wrapped. Proof: `importTalkgroups`
    rejects `id > o.maxId` before creating a contact/channel, and `cpSystem.validate`/`encode` filter and validate the
@@ -1851,3 +1857,71 @@ Tests: `desktop/test/w2wfp.test.mjs` ("DMR conventional: Tier I (direct) and Tie
 import, Auto timeslot, contacts and group lists") and `desktop/test/editor.test.mjs` ("DMR conventional channels show their
 tier..."), with the existing mode, editor, i18n and w2wfp tests. Bounds checked there: 64 talk groups and 100 channels
 per zone (`LIMITS`), 16-character names, radio band filtering, 1024-channel cap and the existing key map.
+
+## 57. P2.5.0: Capacity Plus repeater import and system Save (issue #37)
+
+### 57.1 One repeater per carrier on a Capacity Plus page
+
+**Statement with bounds.** For every Capacity Plus or Linked Capacity Plus page `sp`, `cpRepeaters(sp)` returns one
+entry per distinct carrier (`rxHz = hz`, `txHz = 0`, `cc = sp.colorCode ?? null`), in site and page order, with no
+carrier paired with another as its transmit frequency. The count is bounded by `0 <= |repeaters| <= |unique carriers
+across all sites|`, and `cpSitePlan(sp).reps` has at most `CP_REPS = 8` entries. Every entry satisfies `rxHz > 0`,
+`txHz = 0`, `cc` in `null` or `0..15`.
+
+**Precondition.** `sp.sites` is an array of parsed sites, each `s.freqs` an array of `{hz, ...}` with valid positive
+Hz values; `sp.colorCode` is `null` or `0..15`.
+
+**Effect.** Importing a page with `n` distinct carriers on one site writes `n` repeaters (up to 8), each with its
+carrier as the receive frequency and an unknown transmit frequency. A four-LCN single site such as Desert Sands
+Unified School District (LCNs 01-04: 451.100, 451.850, 451.950, 452.125) imports four repeaters, not two RX/TX pairs.
+A multi-site page writes one explicit `{site, first, nrep}` row per site whose repeaters form one contiguous slice of
+the capped pool, numbered with the page's site number (1..15).
+
+**Proof.** `cpRepeaters` iterates each site's `s.freqs`, skips an Hz already in `seen`, and pushes exactly one
+`{rxHz, txHz: 0, cc}` per new Hz; each push adds one element, so the result has at most one entry per distinct Hz
+across all sites and the loop terminates after `sum_s |s.freqs|` steps. `cpSitePlan` deduplicates Hz per site, maps a
+new Hz to the next slot only while `all.length < CP_REPS` (otherwise to 0, not pushed), and records `idxs` for the
+site's carriers; a site is kept only when its indices are contiguous, unclaimed, in `1..15`, unique and fewer than
+`CP_SITES = 8`, so every kept site is a disjoint slice of the `<= 8`-entry pool and every slice index is in range.
+No pair is ever formed, so `txHz` is always 0, which `mode_cp.js` accepts and `cp_plug_parse` accepts.
+
+**What it does not touch.** Capacity Plus talkgroup import, the `maxId = 255` 8-bit address rule, zone splitting at
+64 talk groups / 100 channels, the record encoding/decoding in `mode_cp.js`, and the firmware follower are unchanged.
+Tier III, P25 and Connect Plus site parsing and import are untouched.
+
+**Interaction.** `cpRepeaters` and `cpSitePlan` use the same carrier order, so a multi-site page's site slices remain
+contiguous in the capped pool and the record's version 2 site list keeps the same `{site, first, nrep}` meaning.
+The repeater table in the system form still edits each repeater's RX, TX and colour code; a user can fill TX later.
+Tests: `desktop/test/w2wfp.test.mjs` (Erie County page, sid 7720 multi-site page, DSUSD four-LCN page, multi-site
+site list) and `desktop/test/editor-form.test.mjs` (Capacity Plus system Save).
+
+### 57.2 A read-only table does not block or crash Save
+
+**Statement with bounds.** A `custom` field in a form whose render-only part omits `parse` contributes zero errors on
+Save. `formDialog`'s Save collects `f.parse?.(work) ?? []` for every visible custom field, so the error list length is
+above 0 only for fields whose `parse` returns errors. Capacity Plus's talkgroup table (`sys.cp_tgs_table`) and Connect
+Plus's (`sys.cn_tgs_table`) declare `parse: () => []` and read no inputs.
+
+**Precondition.** The system form is opened for a Capacity Plus or Connect Plus system; the working copy satisfies
+`form.fields` with a repeater pool / site table and `form.entries` as stored; the talkgroup table is read-only.
+
+**Effect.** On Save, the parser for the repeater pool, site list and site/LCN tables runs as before; the talkgroup
+table returns no errors; the dialog's `onSave` runs `api.change` and applies the edited fields, and the dialog closes.
+A validation rule that blocks a single-site Capacity Plus system with no dedicated control channel and a
+hunt/repeater pool is not present: `mode_cp.js` `classes` is empty (no `mode_no_control` warning), `validate` reports
+`cp_no_repeaters` only for an empty pool, and `validateModes` accepts a type 5 record with `entries = []`.
+
+**Proof.** Before the fix, `formDialog` called `f.parse(work)` unconditionally and `sys.cp_tgs_table` had no `parse`,
+throwing `TypeError: f.parse is not a function` before `onSave`; the Save button appeared dead or the dialog stayed
+open. The guard makes the call safe for any render-only custom field and the explicit `parse: () => []` keeps the
+contract uniform. `repeaterTable` and `siteTable` still validate each typed RX/TX/site cell and only write
+`form.fields` when `bad.length === 0`; `syncFields` still writes the talkgroup list from the channels before encode.
+The bounds of the saved fields are unchanged: repeaters `0..CP_REPS`, site slices inside the pool and disjoint,
+talkgroup addresses `1..255`, and the form's `onSave` copies the working fields onto the stored system.
+
+**What it does not touch.** Other system types' tables; channel/talkgroup editing; radio firmware; codeplug record
+format; i18n strings. A Connect Plus system gets the same safe Save path without changing its beta receive-only
+behavior.
+
+Tests: `desktop/test/editor-form.test.mjs` (Capacity Plus system form Save after editing a repeater RX frequency, and
+a custom render-only field not blocking Save) and `desktop/test/w2wfp.test.mjs` (Connect Plus talkgroup table parse).

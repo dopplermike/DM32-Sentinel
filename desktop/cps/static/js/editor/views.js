@@ -747,7 +747,7 @@ export function formDialog(title, fields, record, t, onSave, opts = {}) {
 		const bad = [];
 		for (const { f, input } of rows) {
 			if (f.type === "custom") {
-				if (!f.show || f.show(work, value)) bad.push(...(f.parse(work) ?? []));
+				if (!f.show || f.show(work, value)) bad.push(...(f.parse?.(work) ?? []));
 				continue;
 			}
 			if (f.type === "bool" || f.type === "pair" || f.type === "group" || f.type === "note") continue;

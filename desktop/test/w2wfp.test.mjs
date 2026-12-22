@@ -1808,13 +1808,14 @@ test("RadioReference system page: a Capacity Plus page makes a system the radio 
 	const sp = parseRrSystem(RR_CAP_PLUS);
 	assert.deepEqual([sp.proto, sp.variant], ["capplus", "capplus"]);
 	assert.deepEqual(sp.sites.map((s) => s.freqs.map((f) => f.hz)), [[451112500, 452212500, 453312500]]);
-	// two frequencies to a repeater: RX then TX, the odd one left as an RX alone
+	// one repeater per carrier: RX is the carrier, TX is unknown (0); adjacent carriers are never paired
 	assert.deepEqual(cpRepeaters(sp), [
-		{ rxHz: 451112500, txHz: 452212500, cc: null },
+		{ rxHz: 451112500, txHz: 0, cc: null },
+		{ rxHz: 452212500, txHz: 0, cc: null },
 		{ rxHz: 453312500, txHz: 0, cc: null },
 	]);
 	const pv = previewRrSystem(sp);
-	assert.deepEqual([pv.capplus, pv.repeaters, pv.repsLeft, pv.talkgroups], [true, 2, 0, 2]);
+	assert.deepEqual([pv.capplus, pv.repeaters, pv.repsLeft, pv.talkgroups], [true, 3, 0, 2]);
 
 	const m = empty();
 	const r = importRrSystem(m, sp);
@@ -1824,9 +1825,9 @@ test("RadioReference system page: a Capacity Plus page makes a system the radio 
 	const x = s.trunk;
 	assert.ok(m.systems.includes(x) && x.type === 5, "system type 5");
 	assert.equal(x.tx, false, "a follower never transmits");
-	assert.deepEqual(x.fields.repeaters, [{ rxHz: 451112500, txHz: 452212500, cc: null }, { rxHz: 453312500, txHz: 0, cc: null }]);
+	assert.deepEqual(x.fields.repeaters, cpRepeaters(sp));
 	assert.deepEqual([x.fields.followAll, x.fields.privateCalls, x.fields.lateEntry], [false, true, true]);
-	assert.deepEqual(r.counts, { channels: 2, zones: 1, contacts: 2, sites: 1, controls: 0, repeaters: 2, system: "Erie County Cap+" });
+	assert.deepEqual(r.counts, { channels: 2, zones: 1, contacts: 2, sites: 1, controls: 0, repeaters: 3, system: "Erie County Cap+" });
 	assert.deepEqual(m.channels.map((c) => [c.kind, c.system === x, c.contact.id, c.tagTx]), [[5, true, 101, false], [5, true, 102, false]]);
 	assert.deepEqual(m.channels.map((c) => c.rxHz), [451112500, 451112500], "a talk group takes the pool's first repeater as its record's frequency");
 
@@ -1834,18 +1835,19 @@ test("RadioReference system page: a Capacity Plus page makes a system the radio 
 	const v = getValue(decodeArea(encode(m).bytes).entries, 0x0100);
 	const h = decodeSystemRecord(v);
 	assert.equal(h.type, 5);
-	assert.equal(h.block.length, 4 + 9 * 2 + 2 * 2, "exactly the pool it holds");
+	assert.equal(h.block.length, 4 + 9 * 3 + 2 * 2, "exactly the pool it holds");
 	const u32 = (b, o) => b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24);
-	assert.deepEqual([...h.block.subarray(0, 4)], [1, 0x06, 2, 2], "version 1, the options, the two counts");
-	assert.deepEqual([u32(h.block, 4), u32(h.block, 8), h.block[12]], [451112500, 452212500, 0xFF]);
-	assert.deepEqual([u32(h.block, 13), u32(h.block, 17), h.block[21]], [453312500, 0, 0xFF]);
-	assert.deepEqual([...h.block.subarray(22)], [101, 0, 102, 0], "the group addresses, from the system's channels");
+	assert.deepEqual([...h.block.subarray(0, 4)], [1, 0x06, 3, 2], "version 1, the options, the two counts");
+	assert.deepEqual([u32(h.block, 4), u32(h.block, 8), h.block[12]], [451112500, 0, 0xFF]);
+	assert.deepEqual([u32(h.block, 13), u32(h.block, 17), h.block[21]], [452212500, 0, 0xFF]);
+	assert.deepEqual([u32(h.block, 22), u32(h.block, 26), h.block[30]], [453312500, 0, 0xFF]);
+	assert.deepEqual([...h.block.subarray(31)], [101, 0, 102, 0], "the group addresses, from the system's channels");
 
 	// a save and a read keep it, and the talk groups come back as the system's channels
 	const d = decode(encode(m));
 	assert.equal(d.w2systems[0].proto, "capplus");
 	assert.ok(d.w2systems[0].trunk && d.systems.includes(d.w2systems[0].trunk));
-	assert.deepEqual(d.w2systems[0].trunk.fields.repeaters, [{ rxHz: 451112500, txHz: 452212500, cc: null }, { rxHz: 453312500, txHz: 0, cc: null }]);
+	assert.deepEqual(d.w2systems[0].trunk.fields.repeaters, cpRepeaters(sp));
 	assert.deepEqual(d.channels.map((c) => [c.kind, c.contact.id]), [[5, 101], [5, 102]]);
 
 	// the same page again updates the system: no second one, no doubled talkgroups
@@ -1853,6 +1855,34 @@ test("RadioReference system page: a Capacity Plus page makes a system the radio 
 	assert.equal(m.w2systems.length, 1);
 	assert.equal(m.channels.length, 2);
 	assert.ok(again.notes.some((n) => n.code === "updated"));
+});
+
+// Issue #37: a single-site Capacity Plus page lists four repeater frequencies (LCN 01-04), not two RX/TX pairs.
+test("Capacity Plus single-site import (issue #37): four LCN carriers become four repeaters and the system validates", async () => {
+	const { parseRrSystem, importRrSystem, cpRepeaters, cpSitePlan } = await import("../cps/static/js/codeplug/rr.js");
+	const { empty, decode, encode, validate } = await import("../cps/static/js/codeplug/model.js");
+	const rows = Array.from({ length: 21 }, (_, i) => T(String(10 + i), "D", `TG ${10 + i}`, `Desert Sands ${10 + i}`, "Schools"));
+	const page = parseRrSystem([T("System Name:", "Desert Sands Unified School District"),
+		T("System Type:", "DMR Motorola Capacity Plus Single Site (TRBO)"), T("System Voice:", "DMR"),
+		T("SITE", "NAME", "COUNTY", "FREQUENCIES", ""), T("001 (1)", "Site 1", "Riverside", ""), "4 FREQS",
+		"01", "451.100", "02", "451.850", "03", "451.950", "04", "452.125",
+		"Desert Sands talkgroups Copy", T("DEC", "MODE", "ALPHA TAG", "DESCRIPTION", "TAG"), ...rows].join("\n"));
+	const hz = [451100000, 451850000, 451950000, 452125000];
+	assert.equal(page.proto, "capplus");
+	assert.deepEqual(cpRepeaters(page), hz.map((rxHz) => ({ rxHz, txHz: 0, cc: null })), "one repeater per LCN carrier, never paired");
+	const plan = cpSitePlan(page);
+	assert.deepEqual([plan.reps.length, plan.sites.length, plan.dropped], [4, 1, 0], "one site, four repeaters, no site list needed");
+	const m = empty();
+	const r = importRrSystem(m, page);
+	const x = m.w2systems[0].trunk;
+	assert.deepEqual(r.counts, { channels: 21, zones: 1, contacts: 21, sites: 1, controls: 0, repeaters: 4, system: "Desert Sands" });
+	assert.deepEqual(x.fields.repeaters, hz.map((rxHz) => ({ rxHz, txHz: 0, cc: null })));
+	assert.deepEqual(x.fields.sites, [], "one site writes no explicit site list");
+	assert.deepEqual(m.channels.map((c) => c.contact.id), rows.map((_, i) => 10 + i));
+	assert.equal(m.channels[0].rxHz, 451100000, "a talkgroup's stand-in frequency is the pool's first repeater");
+	assert.deepEqual(validate(m).filter((p) => p.level === "error"), [], "no validation error blocks Save");
+	const back = decode(encode(m));
+	assert.deepEqual(back.w2systems[0].trunk.fields.repeaters, x.fields.repeaters, "the four-repeater pool round trips");
 });
 
 test("Capacity Plus: an address above 255 can't be followed, and Connect Plus is still a different protocol", async () => {
@@ -1873,11 +1903,11 @@ test("Capacity Plus: an address above 255 can't be followed, and Connect Plus is
 		T("System Voice:", "DMR"), T("SITE", "NAME", "COUNTY", "FREQUENCIES", ""), T("001 (1)", "Hub", "Erie", ""),
 		"20 FREQS", ...Array.from({ length: 20 }, (_, i) => [`${String(i + 1).padStart(2, "0")}`, `${(451 + 0.1 * i).toFixed(4)}`]).flat()].join("\n"));
 	assert.equal(many.proto, "capplus", "Linked Capacity Plus is followed too");
-	assert.deepEqual([previewRrSystem(many).repeaters, previewRrSystem(many).repsLeft], [8, 2]);
+	assert.deepEqual([previewRrSystem(many).repeaters, previewRrSystem(many).repsLeft], [8, 12]);
 	const m2 = empty();
 	const r2 = importRrSystem(m2, many);
 	assert.equal(m2.w2systems[0].trunk.fields.repeaters.length, 8);
-	assert.ok(r2.notes.some((n) => n.code === "cp_reps_left" && n.n === 2));
+	assert.ok(r2.notes.some((n) => n.code === "cp_reps_left" && n.n === 12));
 
 	// Connect Plus is its own protocol (FID 0x06), not Capacity Plus or Tier III
 	const conplus = parseRrSystem([T("System Name:", "Harbor Con+"), T("System Type:", "DMR Motorola Connect Plus (TRBO)"),
@@ -1947,9 +1977,9 @@ test("RadioReference sid 7720 layout: Connect Plus sites and T talkgroups parse;
 	assert.deepEqual(bare.sections[0].rows.map((r) => [r.dec, r.mode, r.alpha]), [["500109", "T", "Erie County"], ["500110", "T Enc", "Erie County Tac"], ["500111", "T", "Buffalo Fire"]]);
 });
 
-// A Capacity Plus page in the sid 7720 layout: T talkgroups import, no Phase II count, repeaters never pair across sites,
+// A Capacity Plus page in the sid 7720 layout: T talkgroups import, no Phase II count, one repeater per carrier per site,
 // and more than 64 talkgroups split at 64 with zone_groups_split.
-test("RadioReference sid 7720 layout: Capacity Plus imports T talkgroups, pairs repeaters per site, and splits at 64", async () => {
+test("RadioReference sid 7720 layout: Capacity Plus imports T talkgroups, one repeater per carrier per site, and splits at 64", async () => {
 	const { parseRrSystem, previewRrSystem, importRrSystem, cpRepeaters } = await import("../cps/static/js/codeplug/rr.js");
 	const { empty, decode, encode, zoneTalkGroups } = await import("../cps/static/js/codeplug/model.js");
 	const page = (rows) => parseRrSystem([T("System Name:", "Erie County Cap+"),
@@ -1957,14 +1987,14 @@ test("RadioReference sid 7720 layout: Capacity Plus imports T talkgroups, pairs 
 		"Erie County Copy", T("DEC", "MODE", "ALPHA TAG", "DESCRIPTION", "TAG"), ...rows].join("\n"));
 	const sp = page([T("101", "T", "Highway", "Highway Dept", "Public Works"), T("102", "T Enc", "Parks", "Parks", "Public Works")]);
 	assert.equal(sp.proto, "capplus");
-	// site 1 pairs (424.875, 424.425), (424.625, 424.7125); site 2 pairs (463.6875, 464.225), (464.6125, 454.4625)
-	assert.deepEqual(cpRepeaters(sp).map((r) => [r.rxHz, r.txHz]), [[424875000, 424425000], [424625000, 424712500],
-		[463687500, 464225000], [464612500, 454462500]], "pairs stay inside a site");
+	// one repeater per carrier: site 1's four carriers, then site 2's four, each with TX unknown (0)
+	assert.deepEqual(cpRepeaters(sp).map((r) => [r.rxHz, r.txHz]), [[424875000, 0], [424425000, 0], [424625000, 0], [424712500, 0],
+		[463687500, 0], [464225000, 0], [464612500, 0], [454462500, 0]], "pairs stay inside a site");
 	const pv = previewRrSystem(sp, { skipEncrypted: true });
-	assert.deepEqual([pv.capplus, pv.repeaters, pv.phase2, pv.talkgroups, pv.encrypted], [true, 4, 0, 1, 1]);
+	assert.deepEqual([pv.capplus, pv.repeaters, pv.phase2, pv.talkgroups, pv.encrypted], [true, 8, 0, 1, 1]);
 	const m = empty();
 	const r = importRrSystem(m, sp, { skipEncrypted: false });
-	assert.deepEqual(r.counts, { channels: 2, zones: 1, contacts: 2, sites: 2, controls: 0, repeaters: 4, system: "Erie County Cap+" });
+	assert.deepEqual(r.counts, { channels: 2, zones: 1, contacts: 2, sites: 2, controls: 0, repeaters: 8, system: "Erie County Cap+" });
 	assert.deepEqual(m.channels.map((c) => [c.kind, c.contact.id]), [[5, 101], [5, 102]]);
 	assert.ok(!r.notes.some((n) => n.code === "phase2_skipped" || n.code === "phase2_system"));
 	assert.deepEqual(decode(encode(m)).channels.map((c) => [c.kind, c.contact.id]), [[5, 101], [5, 102]], "saves and reads back");
@@ -2037,7 +2067,7 @@ test("Capacity Plus in the System/Personality tab: protocol label, repeater coun
 	assert.ok(protoSel, "the protocol dropdown drew");
 	assert.ok(protoSel.kids.some((k) => k.attrs.value === "capplus" && k.kids.includes("Capacity Plus")), "the Capacity Plus option has its label");
 	assert.ok(all.some((x) => x.kids.includes(en["editor.w2k.trunk_help_capplus"])), "Capacity Plus help text");
-	assert.ok(all.some((x) => x.tag === "input" && x.attrs.value === "2 repeaters"), "the trunking box shows the repeater count");
+	assert.ok(all.some((x) => x.tag === "input" && x.attrs.value === "3 repeaters"), "the trunking box shows the repeater count");
 	assert.ok(!all.some((x) => x.kids.includes(en["editor.w2k.trunk_no_ctl"])), "no control-channel warning for Capacity Plus");
 	const adds = all.filter((x) => x.tag === "button" && x.kids.includes(en["editor.w2k.add"]) && x.attrs.onclick);
 	assert.equal(adds.length, 2, "system Add and personality Add");
@@ -2358,8 +2388,8 @@ test("RadioReference multi-site Capacity Plus import writes the explicit site li
 		"Erie County Copy", T("DEC", "MODE", "ALPHA TAG", "DESCRIPTION", "TAG"),
 		T("101", "T", "Highway", "Highway Dept", "Public Works")].join("\n"));
 	const plan = cpSitePlan(page);
-	assert.equal(plan.reps.length, 4);
-	assert.deepEqual(plan.sites, [{ site: 1, first: 1, nrep: 2 }, { site: 2, first: 3, nrep: 2 }], "each RadioReference site is one pool slice");
+	assert.equal(plan.reps.length, 8);
+	assert.deepEqual(plan.sites, [{ site: 1, first: 1, nrep: 4 }, { site: 2, first: 5, nrep: 4 }], "each RadioReference site is one pool slice");
 	assert.equal(plan.dropped, 0);
 	const shared = cpSitePlan({ sites: [{ site: 1, freqs: [{ hz: 451000000 }, { hz: 452000000 }] },
 		{ site: 2, freqs: [{ hz: 451000000 }, { hz: 452000000 }] }], colorCode: null });
@@ -2371,8 +2401,8 @@ test("RadioReference multi-site Capacity Plus import writes the explicit site li
 	const v = getValue(decodeArea(encode(m).bytes).entries, 0x0100);
 	const h = decodeSystemRecord(v);
 	assert.equal(h.block[0], 2, "the record is version 2");
-	assert.equal(h.block.length, 4 + 9 * 4 + 2 * 1 + 1 + 3 * 2, "pool, talkgroup and site list");
-	assert.deepEqual([...h.block.subarray(h.block.length - 7)], [2, 1, 1, 2, 2, 3, 2], "the app list bytes");
+	assert.equal(h.block.length, 4 + 9 * 8 + 2 * 1 + 1 + 3 * 2, "pool, talkgroup and site list");
+	assert.deepEqual([...h.block.subarray(h.block.length - 7)], [2, 1, 1, 4, 2, 5, 4], "the app list bytes");
 	const d = decode(encode(m));
 	assert.deepEqual(d.w2systems[0].trunk.fields.sites, plan.sites, "a save and read keep the apps");
 });
@@ -2396,9 +2426,11 @@ test("Connect Plus beta in the editor: label, locked listen-only, site/LCN table
 	const m = empty();
 	importRrSystem(m, sp);
 	const tr = m.w2systems[0].trunk;
-	const custom = cnSystem.tables({ model: m, t: (k) => en[k] ?? k, h: (tag, attrs, ...kids) => ({ tag, attrs: attrs ?? {}, kids: kids.flat(), addEventListener() {}, append() {}, appendChild() {}, replaceChildren() {} }), button: (l) => ({ l }) }, tr).before.find((x) => x.parse);
+	const cnTables = cnSystem.tables({ model: m, t: (k) => en[k] ?? k, h: (tag, attrs, ...kids) => ({ tag, attrs: attrs ?? {}, kids: kids.flat(), addEventListener() {}, append() {}, appendChild() {}, replaceChildren() {} }), button: (l) => ({ l }) }, tr);
+	const custom = cnTables.before.find((x) => x.parse);
 	const form = { fields: { ...tr.fields } };
 	assert.deepEqual(custom.parse(form), [], "site/LCN table parses");
+	assert.deepEqual(cnTables.after.find((x) => x.key === "sys.cn_tgs_table").parse(form), [], "the read-only talkgroup table parses with no errors");
 	assert.equal(form.fields.sites.length, 2);
 	assert.equal(form.fields.sites[0].lcns.length, 4);
 	assert.ok(form.fields.sites[0].lcns.length <= CN_LCNS);

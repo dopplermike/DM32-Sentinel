@@ -94,8 +94,8 @@ in as plain DMR channels.
 1. Open the system's page on RadioReference (System Type **DMR Capacity Plus** or **Linked Capacity Plus**).
 2. **Ctrl+A**, **Ctrl+C**, then paste it in the **EZ Importer** and click **Import**.
 
-It makes a **Capacity Plus** system, listen only: the site's frequencies become its repeaters, taken in pairs (the first
-frequency a repeater's receive side, the next its transmit side), and one receive-only channel per talkgroup. The radio
+It makes a **Capacity Plus** system, listen only: each frequency of the site becomes its own repeater, and one
+receive-only channel is made per talkgroup. The radio
 finds the site's rest channel, moves with it and plays the calls of the talkgroups it was given. On a Linked Capacity
 Plus page with several sites, the sites become an explicit site list in the system: the radio roams only to listed
 neighbour sites named by the site's neighbour report. It never registers, affiliates or transmits, so the site does
