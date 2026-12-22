@@ -28,6 +28,7 @@ import { makePlan, KEEP, MERGE } from "./plan.js";
 import { radioPicture, holdKeys, hasNoScreen } from "./radiotop.js";
 import { validRef, refShort, defaultRef, firmwareName, betaLink } from "./version.js";
 import { verify, segments, forDevBuild } from "./manifest.js";
+import { normalizeBundled, bundledRecord } from "./bundled.js";
 import { Dfu, DfuError, NormalModeError, WebUsbTransport, checkKey, usbSupported } from "./dfu.js";
 import { Link, LinkError, CableError, SerialStream, RFOUNDRY_USB, RFOUNDRY_NET, CABLES, probe, whyNoAnswer, noAnswerKey, serialSupported, serialApi, browserErrorKey, noDeviceChosen, knownRadioPort } from "./link.js";
 import { readRadio, makeBundle, openBundle, bundleFolder, notBundle, bundleName, describeFirmware, CODEPLUG_SPAN } from "./backup.js";
@@ -1168,8 +1169,15 @@ function updateView() {
 // ---------------------------------------------------------------------------------------------------------------
 // install and backup: the radio
 
+// The radios this program offers: when it ships bundled firmware, only the boards with a bundled image (the practice
+// radio stays in its own run so its step can still be drawn). DM-32UV and DM-36 are both in the P2.5.0 bundle; the
+// editor-only DM-1701 is not offered an install.
+function radioChoices() {
+	return S.data.radios.filter((r) => !bundledInfo || r.id === S.sim?.radio || !!bundledRecord(bundledInfo, r.flash.board));
+}
+
 function radioView() {
-	const list = h("div", { class: "choice-grid" }, S.data.radios.map((r) => {
+	const list = h("div", { class: "choice-grid" }, radioChoices().map((r) => {
 		const ok = available(r, S.task === "backup" ? "backup" : "install");
 		return h("button", { class: "choice", type: "button", "aria-pressed": String((S.card || S.radio)?.id === r.id), disabled: !ok,
 			onclick: () => { selectRadio(r); next(); } },
@@ -1184,7 +1192,7 @@ function radioView() {
 			const link = await connectSerial();
 			const p = await probeRadio(link);
 			if (!p) throw await noAnswer(link);
-			const found = cardForName(S.data.radios, S.data.fb, p.board);
+			const found = cardForName(radioChoices(), S.data.fb, p.board);
 			if (!found) throw new Error(t("flash.err.unknown_board", { board: p.board }));
 			selectReported(found);
 			optionsFromProbe(p);
@@ -1322,9 +1330,17 @@ function buildView() {
 		if (S.firmware || S.sim) next();
 	};
 	const forward = S.forward;
-	// W2WFP (w2wfp.md 34): the program's own firmware for this radio: nothing to choose, Next takes it
-	if (!VERSION_REF && bundledInfo && bundledInfo.board === S.radio?.id) {
-		const b = bundledInfo;
+	// W2WFP (w2wfp.md 34, 61): the program's own firmware for this radio: nothing to choose, Next takes it. A build with
+	// bundled firmware never falls back to the build service for a radio it does not carry an image for (practice mode
+	// keeps its unbundled simulated radios).
+	const bundled = !VERSION_REF && bundledInfo ? bundledRecord(bundledInfo, S.board?.id) : null;
+	if (!VERSION_REF && bundledInfo && (bundled || !S.sim)) {
+		if (!bundled) {
+			S.forward(null);
+			return h("div", { class: "flasher" }, panel(t("flash.build.title"),
+				notice(t("flash.build.bundled_missing", { name: bundledInfo.name }), "bad")));
+		}
+		const b = bundled;
 		const draw = () => {
 			if (S.firmware?.selection && S.firmware.selection !== selectionKey(sel)) S.firmware = null;
 			const building = S.build && S.build.selection === selectionKey(sel);
@@ -1570,32 +1586,37 @@ function nest(items) {
 
 const selectionKey = (sel) => `${VERSION_REF || ""}:${sel.radio.id}:${JSON.stringify(S.buildOptions || {})}:${[...sel.on].sort().join(",")}`;
 
-// W2WFP (w2wfp.md 34): the firmware this program ships with (static/firmware/bundled.json, written by the build):
-// Install and Update use it for its radio instead of the build service, so nobody has to find a custom build
+// W2WFP (w2wfp.md 34, 61): the firmware this program ships with (static/firmware/bundled.json, written by the build):
+// Install and Update use the record for the selected radio's board instead of the build service, so nobody has to find
+// a custom build and one CPS carries both DM-32UV and DM-36 images
 let bundledInfo;
-async function bundledFor(radioId) {
+async function bundledFor(boardId) {
 	if (bundledInfo === undefined) {
 		try {
 			const r = await fetch(`${ROOT}static/firmware/bundled.json`);
-			bundledInfo = r.ok ? await r.json() : null;
+			bundledInfo = r.ok ? normalizeBundled(await r.json()) : null;
 		} catch {
 			bundledInfo = null;
 		}
 	}
-	return bundledInfo && bundledInfo.board === radioId ? bundledInfo : null;
+	return bundledRecord(bundledInfo, boardId);
 }
 
 async function loadBundled(b, key, redraw) {
 	S.build = { selection: key, text: t("flash.build.bundled_loading", { name: b.name }) };
 	redraw();
 	try {
+		// the bundled record must be for the selected radio and the image must match the record and the board
+		if (!S.board || b.board !== S.board.id || !fb().boards[b.board]) throw new Error(t("flash.build.bundled_bad", { name: b.name }));
 		const r = await fetch(`${ROOT}static/firmware/${b.image}`);
 		if (!r.ok) throw new Error(t("flash.build.bundled_missing", { name: b.name }));
 		const img = new Uint8Array(await r.arrayBuffer());
-		const m = { ...(await forDevBuild(S.board, img)), version: b.version, git: b.git || "unknown", dev_build: false,
+		if (b.size && b.size !== img.length) throw new Error(t("flash.build.bundled_bad", { name: b.name }));
+		const m = { ...(await forDevBuild(fb().boards[b.board], img)), version: b.version, git: b.git || "unknown", dev_build: false,
 			variant: "w2wfp", features: b.features || "" };
 		if (b.sha256 && b.sha256 !== m.image.sha256) throw new Error(t("flash.build.bundled_bad", { name: b.name }));
 		await verify(m, img, fb(), S.board.id);
+		if (S.build?.selection !== key || selectionKey(S.selection) !== key) return;
 		S.firmware = { manifest: m, image: img, source: t("flash.build.bundled", { name: b.name, version: b.version }),
 			origin: "bundled", variant: "w2wfp", selection: key };
 		S.build = null;
@@ -1635,8 +1656,15 @@ async function buildImage({ board, flashBoard, ref, features, options, id }, sai
 // version (select.js secondSelection), kept with the radio's as S.firmware.second
 async function requestBuild(redraw) {
 	const sel = S.selection, key = selectionKey(sel);
-	const bundled = !VERSION_REF && await bundledFor(S.radio?.id);
-	if (bundled) return loadBundled(bundled, key, redraw);
+	const bundled = !VERSION_REF && await bundledFor(S.board?.id);
+	if (!VERSION_REF && bundledInfo && (bundled || !S.sim)) {
+		if (!bundled) {
+			S.build = { selection: key, error: { text: t("flash.build.bundled_missing", { name: bundledInfo.name }), rec: diag.currentError() } };
+			redraw();
+			return;
+		}
+		return loadBundled(bundled, key, redraw);
+	}
 	const current = () => S.build?.selection === key && selectionKey(S.selection) === key;
 	S.build = { selection: key, text: t("flash.build.sending") };
 	redraw();

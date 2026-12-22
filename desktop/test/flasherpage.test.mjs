@@ -162,6 +162,33 @@ test("the variant corrected at Connect: the page builds again for its board, the
 	assert.deepEqual(portCalls(p), []);
 });
 
+test("W2WFP: the CPS offers DM-32UV and DM-36 and loads the bundled image for the radio picked", async () => {
+	const img = (b) => new Uint8Array(4096).fill(b);
+	const files = { "radioworks_dm32.bin": img(0x11), "radioworks_dm36.bin": img(0x22) };
+	const sha = (x) => createHash("sha256").update(x).digest("hex");
+	const manifest = {
+		format: "rfoundry-bundled/1", name: "RadioWorks Firmware", version: "P2.5.0", git: "abc123",
+		images: {
+			dm32: { board: "dm32", image: "radioworks_dm32.bin", size: 4096, sha256: sha(files["radioworks_dm32.bin"]) },
+			dm36: { board: "dm36", image: "radioworks_dm36.bin", size: 4096, sha256: sha(files["radioworks_dm36.bin"]) },
+		},
+	};
+	for (const name of ["Baofeng DM-32UV", "Baofeng DM-36"]) {
+		const p = await openPage("", { bundled: { manifest, files } });
+		await p.press("Install");
+		await p.amateur();
+		assert.equal(p.find("Baofeng DM-32UV").length, 1);
+		assert.equal(p.find("Baofeng DM-36").length, 1);
+		assert.equal(p.find("Baofeng DM-1701").length, 0, "the editor-only radio is not offered for install");
+		await p.press(name);
+		assert.equal(p.step(), "Build");
+		await p.until(new RegExp(`This program comes with RadioWorks Firmware P2\\.5\\.0 for the ${name}`));
+		await p.press("Next", 300);
+		assert.equal(p.step(), "Connect");
+		assert.deepEqual(builtFor(p), [], "the bundled image was used, not the build service");
+	}
+});
+
 test("a version link to an older version: the build leaves out the features that version lacks, and the page says which", async () => {
 	const r = RADIOS.find((x) => !x.variants?.length && !x.flash.second && x.flash.backend !== "none");
 	const board = FB.boards[r.flash.board], size = 64;

@@ -1183,16 +1183,31 @@ with, so Install and Update need no build service and no custom build.
   description, the image's marker) is unchanged.
 - **Support line** (`W2_SUPPORT_URL`): About's "Support the project:" line, left out while it is empty.
 - **The shipped firmware** (`.github/workflows/w2wfp-dm32.yml`): the firmware job builds `rfoundry_dm32.bin` and
-  `rfoundry_dm36.bin`; the desktop-app job takes the DM-32UV image as
-  `desktop/cps/static/firmware/radioworks_dm32.bin` with `desktop/cps/static/firmware/bundled.json` (`tools/w2wfp/bundle_firmware.py`: name,
-  board, version from `git describe`, commit, size, SHA-256). Neither is committed (`.gitignore`). The release job
-  publishes both images as `radioworks_dm32.bin` and `radioworks_dm36.bin`.
-- **Flasher** (`desktop/cps/static/js/flasher/app.js`): `bundledFor` reads `bundled.json` once. For its radio the build
-  step has nothing to choose ("This program comes with RadioWorks Firmware ... Select Next"), and `requestBuild`
-  (Install and Update) loads the shipped image, checks its size and SHA-256 and the board's checks (`verify`), instead
-  of asking the build service. A version link, or "Use my own firmware build", still works as before.
+  `rfoundry_dm36.bin`; the desktop-app job takes the release images as `desktop/cps/static/firmware/radioworks_dm32.bin`
+  and `radioworks_dm36.bin` (on an existing tag release it reuses the release's exact asset bytes, so moving the tag
+  does not change them; a tag without a release uses the freshly built images) and writes
+  `desktop/cps/static/firmware/bundled.json` with `tools/w2wfp/bundle_firmware.py --version ... --git ... --image
+  dm32=... --image dm36=...`: format `rfoundry-bundled/1`, name, version from `git describe`, commit, and `images` with
+  one record per board (`board`, `image`, `size`, `sha256`). The images are not committed (`.gitignore`). The release
+  job publishes both images as `radioworks_dm32.bin` and `radioworks_dm36.bin`.
+- **Flasher** (`desktop/cps/static/js/flasher/app.js`, `bundled.js`): `bundledFor` reads `bundled.json` once and
+  `bundledRecord` picks the entry for the selected radio's board. The radio step lists the radios with a bundled image
+  (DM-32UV first, then DM-36; the editor-only DM-1701 is not offered). For the picked radio the build step defaults to
+  the bundled full image and has nothing to choose ("This program comes with RadioWorks Firmware ... Select Next");
+  `requestBuild` (Install and Update) loads the shipped image for that board, checks the record's board, size and
+  SHA-256 and the board's checks (`verify`), instead of asking the build service. A version link, or "Use my own
+  firmware build", still works as before.
+- **Selection safety** (`app.js`, `c7000ui.js`): `Detect Radio` probes a connected radio running RadioWorks and selects
+  the matching radio card when the model answers; if it cannot tell, the user must pick one of the two cards. A stock
+  radio is identified when the c7000 connect step reads its bootloader ID (`BFUV32-V2` for dm32, `BFUV36-V1` for dm36)
+  or a RadioFoundry probe answers. A reported model that differs from the picked radio stops with `flash.err.wrong_board`
+  or `flash.c7.connect.wrong_radio` and writes nothing; the write step rechecks the session model. If the model cannot
+  be read at all, the explicit user pick stands and the image is still checked by `verify`.
+- **Packages**: `desktop/package.json` packs `app/**/*`, so both images and `bundled.json` are in the Setup EXE, the
+  Portable EXE and both DMGs; the workflow checks both images in the app hand-off before packaging.
 - **Releases**: a version tag (`v*` or `P*`) runs the workflow and publishes a GitHub release with `radioworks_dm32.bin`,
-  `radioworks_dm36.bin` and the CPS installer and portable program.
+  `radioworks_dm36.bin`, the Setup and Portable EXEs and the arm64 and x64 DMGs; the release notes say the CPS carries
+  firmware for both radios and the user selects the radio.
 
 Tests: `desktop/test/buildfit.test.mjs` (the shipped firmware's failure shows like a build's); `desktop/test/updater.test.mjs`
 (release parsing, version compare, offline behavior, settings), `desktop/test/updatenotice.test.mjs` (probe and notice
@@ -2167,7 +2182,8 @@ present in `have.bytes`.
 tab; records the target cannot store are dropped before encoding and the dropped counts are shown; the target's
 name, DMR ID, boot text, button/PIN block and audio/display/FM settings stay its own; cancelling the dialog leaves
 the source codeplug unchanged; after the copy the editor shows the target image. DM-36 and DM-1701 are present in
-the editor radio list for model detection and transfer, without a DM-36 install page or firmware offer.
+the editor radio list for model detection and transfer (the DM-36 later also gets a bundled firmware offer in the
+CPS flasher; section 61).
 
 **Proof.** Every trimming operation only slices a list or calls `remove(m, table, list)` for records past a numeric
 limit; list lengths strictly decrease when changed, so `fitForTarget` terminates and is bounded by the input model
@@ -2260,18 +2276,19 @@ website or update-check mentions; they state that the DM-36 is now supported and
 tab, the paging fix and the Capacity Plus save fix.
 
 **Precondition.** Release tag `P2.5.0` on `main` at the release commit; a clean tree; the release workflow builds the
-DM-32 image and both desktop programs.
+DM-32 and DM-36 images and both desktop programs.
 
 **Effect.** Package metadata, installer names and About/version output report `2.5.0`; the firmware builds on both
 DM-32 and DM-36 with their board definitions; docs list DM-36 as supported; the release page carries the prepared
-notes and the same five asset names as P2.4.1 (firmware `.bin`, setup/portable `.exe`, arm64/x64 `.dmg`).
+notes and the six asset names described in section 60 (two firmware `.bin` files, Setup/Portable `.exe`, arm64/x64
+`.dmg`).
 
 **Proof.** `rg` over product metadata finds `2.5.0` in `desktop/package.json` and both root entries of
 `desktop/package-lock.json`; the workflow strips the leading `P` from `P2.5.0` to get `2.5.0`; the Makefile derives
 `RFOUNDRY_VERSION` from the commit and does not hardcode a product version, so no firmware source constant is left
 at 2.4.x. The checked-in `desktop/cps/static/firmware/bundled.json` is the build record from an earlier build (P2.4.0
-at the P2.4.1 tag too); the release workflow overwrites it from the freshly built DM-32 image and the tag before
-building the CPS, so the shipped apps carry the P2.5.0 record. Remaining `2.4.0`/`2.4.1` strings are test fixtures
+at the P2.4.1 tag too); the release workflow overwrites it from the freshly built DM-32 and DM-36 images and the tag
+before building the CPS, so the shipped apps carry the P2.5.0 record. Remaining `2.4.0`/`2.4.1` strings are test fixtures
 using P2.4.0 as sample input and historical spec examples (sections 17/57, updater examples), not product version
 fields. The release body is written in the same structure as P2.4.1 and the docs rows are literal edits to the
 supported-radio tables. No earlier release is modified.
@@ -2290,8 +2307,8 @@ sets `[status] level = "supported"` and `release = "stable"`, and its `[flash] n
 `w2wfp-dm32.yml` workflow builds `BOARD=dm36` beside `BOARD=dm32` (default and stack check, published C-SKY image and
 fallback), uploads `build/dm32/rfoundry_dm32.bin` and `build/dm36/rfoundry_dm36.bin`, and the release job attaches
 `radioworks_dm32.bin` and `radioworks_dm36.bin` with the four CPS assets to the existing `P2.5.0` release. The `P2.5.0`
-tag points at the commit with these changes. No firmware source, feature switch, version number (still 2.5.0) or CPS
-application code changes.
+tag points at the commit with these changes. No firmware source, feature switch or version number (still 2.5.0)
+changes; the CPS bundling and radio-selection change is in section 61.
 
 **Precondition.** The `P2.5.0` tag is moved to the commit; `boards/dm36/board.toml` is a supported/stable registry entry;
 the release workflow builds both DM-32UV and DM-36 images with the same C-SKY toolchain and stack check.
@@ -2309,8 +2326,59 @@ release still tag-gated. The release asset list from the workflow/API has the tw
 files.
 
 **What it does not touch.** Firmware behavior and build options; numeric version strings (2.5.0); CPS application
-logic, including the bundled DM-32UV firmware record; earlier releases; any Lab2.0, W2WFP25 or encryption code; web CPS.
+logic (the later bundled DM-32UV and DM-36 changes are section 61); earlier releases; any Lab2.0, W2WFP25 or encryption code; web CPS.
 
 **Interaction.** `w2wfp-dm32.yml` triggers on `P*` tags and updates the existing release with the same asset names plus
 `radioworks_dm36.bin`; `tools/release_build.sh --toolchain csky` now includes dm36 because its release status is
 `stable`; the DM-36 board tests and host tests are covered by the existing firmware and host test steps.
+
+## 61. P2.5.0: CPS carries firmware for both DM-32UV and DM-36
+
+**Statement with bounds.** The P2.5.0 CPS carries both release images, `radioworks_dm32.bin` and `radioworks_dm36.bin`,
+in every desktop asset (Setup EXE, Portable EXE, arm64 DMG, x64 DMG). `w2wfp-dm32.yml` stages both images into
+`desktop/cps/static/firmware/` and `tools/w2wfp/bundle_firmware.py` writes `desktop/cps/static/firmware/bundled.json`
+as `rfoundry-bundled/1` with a top-level name/version/git and one `images` record per board (`dm32`, `dm36`) holding
+`board`, `image`, `size` and `sha256`. On the existing `P2.5.0` release the workflow downloads the two release assets
+and embeds those exact bytes (the firmware job's rebuild at the moved tag has a different embedded commit, so it is
+not used for the assets); the release job uploads those same bytes again, so only the four CPS assets change. A tag
+without a release yet uses the freshly built images. `desktop/package.json`'s electron-builder `files` includes
+`app/**/*`, so both images and `bundled.json` are in all four packages; the portable EXE uses the same packaged `app/`
+tree and needs no separate mechanism. The CPS version stays 2.5.0 and the firmware sources, board definitions and
+version numbers do not change.
+
+**Precondition.** Release tag `P2.5.0` points at the commit; the firmware job uploaded both `rfoundry_dm32.bin` and
+`rfoundry_dm36.bin` from the same tag; the tag workflow rebuilds all six assets on the existing release.
+
+**Effect.** The Install radio step offers the DM-32UV (first, the primary choice) and the DM-36, and does not offer the
+editor-only DM-1701; choosing a card is required. The build step defaults to the bundled full image for the picked
+radio (nothing to choose or build), and Install and Update load the record for that radio's board. A radio running
+RadioWorks is auto-detected over USB by `Detect Radio` (RadioFoundry debug link probe, selecting the matching card when
+the model answers); a stock radio is identified when its bootloader's ID string is read (`BFUV32-V2` -> `dm32`,
+`BFUV36-V1` -> `dm36`). If neither answers the model, the user must pick one of the two cards; if the reported model
+differs from the picked radio, the c7000 connect step stops before any write with `flash.err.wrong_board` or
+`flash.c7.connect.wrong_radio` and nothing is written. The bundled loader checks the record's board matches the
+selected radio's board, the size, the SHA-256 and `verify()` against the selected board before the image is accepted;
+the write step rechecks the session's reported model before writing. The editor and Transfer tab keep their radio list
+(`dm32`, `dm36`, `dm1701`). The two firmware release assets are byte-for-byte unchanged from the previous P2.5.0
+release and the four CPS assets are replaced. The release notes say the CPS carries firmware for both radios and the
+user selects the radio, in the `What's new:` paragraph style with the free-download and Ko-fi lines.
+
+**Proof.** `tools/w2wfp/bundle_firmware.py` hashes each image into `images[board]`, and the workflow asserts both boards
+are present in `bundled.json` and both image files are present before `desktop/build_app.py` and again in the app tree
+handed to Windows and macOS. The desktop-app and release jobs fetch the existing tag's two release assets over the
+public release URL for a tag build and log their SHA-256; on `P2.5.0` the release assets remain the original bytes. `desktop/cps/static/js/flasher/bundled.js` `normalizeBundled`/`bundledRecord` return a
+record only when its `board` equals the selected board; `loadBundled` rejects a board, size, SHA-256 or `verify()`
+mismatch; and `c7000ui.js` checks `c.model` before the write. Tests: `desktop/test/bundled.test.mjs` (both records,
+legacy record, tool output hashes) and a `desktop/test/flasherpage.test.mjs` walk of both bundled radios with no
+build-service request. `check_no_web.py`, `check_public.py`, `check_doc_links.py`, `desktop/test/run.sh` and
+`desktop/build_app.py --strict` pass. The release asset hashes are checked after the tag run: `radioworks_dm32.bin` and
+`radioworks_dm36.bin` remain `73f732506cc7d5d0243d6dd510f1df5d26c7eb0a388088a950ef85ea98702fd0` and
+`7d979c2a9506b070a026cdcdf9bf8c7a9bfa859a76f62e7df3c4d2a80aa070dd`, and the four CPS assets change.
+
+**What it does not touch.** Firmware source, board definitions and behavior; the amateur-band warning; codeplug/editor
+and Transfer behavior; version number (still 2.5.0); Lab2.0, W2WFP25 or encryption code; web CPS; earlier releases.
+
+**Interaction.** `w2wfp-dm32.yml` `desktop-app` stages the two images and record; `desktop` and `desktop-mac` check both
+images are present before packaging; `release` uploads the same six asset names and its body is the plain release notes.
+`desktop/buildlib/build.py` `W2_EDITOR_RADIOS` still supplies `radios.json`; the flasher filters to boards with bundled
+records.

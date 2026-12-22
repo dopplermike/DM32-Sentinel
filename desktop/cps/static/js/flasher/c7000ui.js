@@ -1522,6 +1522,11 @@ function writeOne() {
 	const c = session();
 	const fw = S().firmware;
 	const d = c.decision;
+	// the model reported at connect must still be the selected radio: never write another model's image
+	if (c.model && c.model !== boardId()) {
+		const other = (S().data.radios || []).find((r) => r.flash.board === c.model);
+		return panel(t("flash.write.title"), notice(t("flash.c7.connect.wrong_radio", { name: S().radio.name, other: other?.name || c.model }), "bad"));
+	}
 	const top = radioTop(S().radio, { led: "wait", screen: screenNow() }, { hasLed: hasLed() });
 	const map = sectorMap(C());
 	// a radio with a second chip: each chip's blocks stay in the card through the stages after its write

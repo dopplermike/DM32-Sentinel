@@ -28,9 +28,10 @@ DEFAULT_REPO = "https://github.com/w2wfp/radioworks"
 COMMUNITY_URL = "https://www.facebook.com/groups/radiofoundry/"
 # W2WFP (docs/spec/w2wfp.md 34): where to support the project, on every page
 SUPPORT_URL = "https://ko-fi.com/w2wfp"
-W2_RADIO = "dm32"	# the radio RadioWorks ships for
-# The Codeplug Editor reads the radio list from data/radios.json: give it the DM-36 too for radio-to-radio copies,
-# and the DM-1701 the #sim practice radio reports as
+W2_RADIO = "dm32"	# the primary radio whose boot picture the cards use (RadioWorks ships firmware for dm32 and dm36)
+# The CPS flasher and Codeplug Editor read the radio list from data/radios.json: RadioWorks ships firmware for the
+# DM-32UV (W2_RADIO) and DM-36; the DM-1701 is in the editor list for radio-to-radio copies and as the #sim practice
+# radio. The flasher offers only the radios with an image in static/firmware/bundled.json (docs/spec/w2wfp.md 61).
 W2_EDITOR_RADIOS = (W2_RADIO, "dm36", "dm1701")
 BOARD_ORDER = {"supported": 0, "testing": 1, "in_progress": 2, "planned": 3}
 
@@ -112,8 +113,8 @@ class Site:
 		self.variants = repo.variants()
 		vids = [v["id"] for v in self.variants]
 		all_boards, self.planned = repo.boards(list(self.fmap), vids)
-		# W2WFP (docs/spec/w2wfp.md 34): RadioWorks ships for the DM-32UV and nothing else. The Codeplug Editor also
-		# gets the DM-36 in data/radios.json for its Transfer tab, without a radio page or an install offer
+		# W2WFP (docs/spec/w2wfp.md 34, 61): RadioWorks ships firmware for the DM-32UV and DM-36. Both are in
+		# data/radios.json for the flasher and editor; the DM-1701 is editor-only (Transfer and the #sim practice radio).
 		self.editor_boards = [b for b in all_boards if b["id"] in W2_EDITOR_RADIOS]
 		self.boards = [b for b in all_boards if b["id"] == W2_RADIO]
 		self.planned = []

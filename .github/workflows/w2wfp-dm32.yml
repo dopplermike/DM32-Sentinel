@@ -121,15 +121,40 @@ jobs:
           path: build/fw
       - name: Ship the firmware with the CPS
         run: |
-          mkdir -p desktop/cps/static/firmware
-          cp build/fw/rfoundry_dm32.bin desktop/cps/static/firmware/radioworks_dm32.bin
-          python3 tools/w2wfp/bundle_firmware.py desktop/cps/static/firmware/radioworks_dm32.bin dm32 \
-            "$(git describe --tags --always)" "$(git rev-parse HEAD)" > desktop/cps/static/firmware/bundled.json
+          mkdir -p desktop/cps/static/firmware build/fw/release
+          # An existing tag release (P2.5.0) already carries the exact firmware assets: reuse those bytes so moving the
+          # tag and rebuilding the CPS leaves the two firmware assets unchanged. A tag without a release yet uses the
+          # images the firmware job just built.
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] \
+            && curl -fsSL --retry 3 --connect-timeout 20 -o build/fw/release/radioworks_dm32.bin \
+               "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/radioworks_dm32.bin" \
+            && curl -fsSL --retry 3 --connect-timeout 20 -o build/fw/release/radioworks_dm36.bin \
+               "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/radioworks_dm36.bin"; then
+            cp build/fw/release/radioworks_dm32.bin desktop/cps/static/firmware/radioworks_dm32.bin
+            cp build/fw/release/radioworks_dm36.bin desktop/cps/static/firmware/radioworks_dm36.bin
+            echo "firmware: existing release assets"
+          else
+            cp build/fw/rfoundry_dm32.bin desktop/cps/static/firmware/radioworks_dm32.bin
+            cp build/fw/rfoundry_dm36.bin desktop/cps/static/firmware/radioworks_dm36.bin
+            echo "firmware: freshly built images"
+          fi
+          test -s desktop/cps/static/firmware/radioworks_dm32.bin
+          test -s desktop/cps/static/firmware/radioworks_dm36.bin
+          python3 tools/w2wfp/bundle_firmware.py \
+            --version "$(git describe --tags --always)" --git "$(git rev-parse HEAD)" \
+            --image dm32=desktop/cps/static/firmware/radioworks_dm32.bin \
+            --image dm36=desktop/cps/static/firmware/radioworks_dm36.bin \
+            > desktop/cps/static/firmware/bundled.json
+          python3 -c 'import json; d = json.load(open("desktop/cps/static/firmware/bundled.json")); assert set(d["images"]) == {"dm32", "dm36"}, d'
           cat desktop/cps/static/firmware/bundled.json
+          sha256sum desktop/cps/static/firmware/radioworks_dm32.bin desktop/cps/static/firmware/radioworks_dm36.bin
       - name: Build the desktop app pages
         run: |
           python3 -m pip install -q -r desktop/requirements.txt
           python3 desktop/build_app.py --out build/desktop-app
+          test -s build/desktop-app/static/firmware/radioworks_dm32.bin
+          test -s build/desktop-app/static/firmware/radioworks_dm36.bin
+          test -s build/desktop-app/static/firmware/bundled.json
       - uses: actions/upload-artifact@v4
         with:
           name: w2wfp-cps-app
@@ -154,6 +179,9 @@ jobs:
         shell: bash
         run: |
           test -f desktop/app/codeplug/index.html
+          test -s desktop/app/static/firmware/radioworks_dm32.bin
+          test -s desktop/app/static/firmware/radioworks_dm36.bin
+          test -s desktop/app/static/firmware/bundled.json
           cp LICENSE desktop/LICENSE.txt
           cp NOTICE.md desktop/NOTICE.md
       # A release's CPS carries the tag's version (v1.2.0 -> 1.2.0), so its file names and About match the release;
@@ -195,6 +223,9 @@ jobs:
       - name: Check the app pages are there
         run: |
           test -f desktop/app/codeplug/index.html
+          test -s desktop/app/static/firmware/radioworks_dm32.bin
+          test -s desktop/app/static/firmware/radioworks_dm36.bin
+          test -s desktop/app/static/firmware/bundled.json
           cp LICENSE desktop/LICENSE.txt
           cp NOTICE.md desktop/NOTICE.md
       - name: The CPS's version is the tag's
@@ -252,17 +283,34 @@ jobs:
         with:
           name: w2wfp-cps-macos
           path: cps-mac
-      - name: Name the firmware
+      - name: Stage the release assets
         run: |
-          cp fw/rfoundry_dm32.bin radioworks_dm32.bin
-          cp fw/rfoundry_dm36.bin radioworks_dm36.bin
+          mkdir -p rel build/fw/release
+          # Keep an existing release's firmware assets byte-for-byte: fetch them and upload the same bytes again, so the
+          # moved P2.5.0 tag only replaces the four CPS assets. A first tag build uses the newly built images.
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] \
+            && curl -fsSL --retry 3 --connect-timeout 20 -o build/fw/release/radioworks_dm32.bin \
+               "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/radioworks_dm32.bin" \
+            && curl -fsSL --retry 3 --connect-timeout 20 -o build/fw/release/radioworks_dm36.bin \
+               "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/radioworks_dm36.bin"; then
+            cp build/fw/release/radioworks_dm32.bin rel/radioworks_dm32.bin
+            cp build/fw/release/radioworks_dm36.bin rel/radioworks_dm36.bin
+            echo "firmware: existing release assets"
+          else
+            cp fw/rfoundry_dm32.bin rel/radioworks_dm32.bin
+            cp fw/rfoundry_dm36.bin rel/radioworks_dm36.bin
+            echo "firmware: freshly built images"
+          fi
+          cp cps/*.exe cps-mac/*.dmg rel/
+          ls -l rel
+          sha256sum rel/*
       - uses: softprops/action-gh-release@v2
         with:
           name: RadioWorks ${{ github.ref_name }}
           body: |
             What's new:
 
-            DM-36 support. The Baofeng DM-36 is now supported and working, and its firmware (`radioworks_dm36.bin`) is included in this release. It receives P25 (including simulcast LSM/CQPSK), DMR, NXDN and FM, and analog two-tone paging works on it. The DM-32UV gets the same P25 and paging fixes in this firmware. The DM-36 is in the CPS radio list for editing and transfer.
+            DM-36 support. The Baofeng DM-36 is now supported and working, and its firmware is included in this release. The CPS now carries firmware for both the DM-32UV and the DM-36: select your radio in the CPS and it flashes the matching firmware, and stops if the connected radio does not match. The DM-36 receives P25 (including simulcast LSM/CQPSK), DMR, NXDN and FM, and analog two-tone paging works on it. The DM-32UV gets the same P25 and paging fixes in this firmware. The DM-36 is in the CPS radio list for editing and transfer.
 
             CPS Transfer tab. The CPS can now copy a codeplug from one radio to another. It trims channels, zones, contacts and lists to what the target radio can store, and keeps the target radio's name, DMR ID, buttons, PIN and audio and display settings. The DM-36 and DM-1701 are now in the editor radio list.
 
@@ -272,10 +320,9 @@ jobs:
 
             Free download, firmware and CPS for Windows and Mac: github.com/w2wfp/radioworks
 
-            If RadioWorks is useful to you, you can support it at ko-fi.com/w2wfp.
+            If RadioWorks is useful to you, you can support it at https://ko-fi.com/w2wfp.
           files: |
-            radioworks_dm32.bin
-            radioworks_dm36.bin
-            cps/*.exe
-            cps-mac/*.dmg
-          generate_release_notes: true
+            rel/radioworks_dm32.bin
+            rel/radioworks_dm36.bin
+            rel/*.exe
+            rel/*.dmg

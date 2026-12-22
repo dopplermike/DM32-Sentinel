@@ -99,8 +99,8 @@ function grantedPort(radio, count) {
 // The page at address hash. Returns the page's root and helpers; calls lists every serial and USB call the page made
 // (the APIs stand for a browser where a RadioFoundry radio's port was granted to the app before: radio answers on it,
 // as fake.js FakeVersionRadio does). service(url, init): the build service's answer (JSON) to a request, or undefined to
-// refuse it; search: the page address's query (a version link)
-export async function openPage(hash, { radio = null, service = null, search = "" } = {}) {
+// refuse it; search: the page address's query (a version link); bundled: {manifest, files} for static/firmware/
+export async function openPage(hash, { radio = null, service = null, search = "", bundled = null } = {}) {
 	const calls = [];
 	const count = (name, ret) => (...args) => { calls.push(name); return ret(...args); };
 	const port = grantedPort(radio, count);
@@ -124,7 +124,17 @@ export async function openPage(hash, { radio = null, service = null, search = ""
 		localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
 		// the app's data; anything else (the build service) is only counted, with what was sent, and refused
 		fetch: async (url, init = {}) => {
-			const name = String(url).replace(/^.*data\//, "");
+			const raw = String(url);
+			if (bundled) {
+				if (raw.endsWith("static/firmware/bundled.json"))
+					return { ok: true, status: 200, json: async () => bundled.manifest };
+				const fm = raw.match(/static\/firmware\/([^/?#]+)$/);
+				if (fm && bundled.files?.[fm[1]]) {
+					const data = bundled.files[fm[1]];
+					return { ok: true, status: 200, arrayBuffer: async () => data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) };
+				}
+			}
+			const name = raw.replace(/^.*data\//, "");
 			if (DATA[name]) return { ok: true, json: async () => JSON.parse(DATA[name]()) };
 			calls.push(`fetch ${init.method || "GET"} ${url}${init.body ? ` ${init.body}` : ""}`);
 			const answer = service?.(String(url), init);

@@ -3,7 +3,7 @@
 
 # RadioWorks User Guide
 
-This guide shows you how to set up and use **RadioWorks Firmware** on a Baofeng DM-32UV. It explains every feature in
+This guide shows you how to set up and use **RadioWorks Firmware** on a Baofeng DM-32UV or DM-36. It explains every feature in
 plain words, with examples you can copy.
 
 You do not need to know how firmware works. If you can program a repeater into a radio, you can do everything here.

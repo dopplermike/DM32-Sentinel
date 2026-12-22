@@ -849,3 +849,16 @@ test("connect step: the radio's greeting read at the wrong rate is said as a cab
 	assert.equal(state.c7.stream, null, "the session forgot the cable");
 	assert.equal([forwards.at(-1)].flat().filter(Boolean).at(-1).textContent, "Try Again");
 });
+
+test("write step refuses another model reported in the session before any write", () => {
+	const radios = json("radios.json").radios;
+	const picked = radios.find((r) => r.id === "dm32");
+	const other = radios.find((r) => r.id === "dm36");
+	assert.ok(other, "the DM-36 is in the radio table");
+	const state = { radio: picked, task: "install", forward() {}, data: { fb, radios }, board: fb.boards[picked.flash.board],
+		firmware: { image: new Uint8Array(8192), source: "test", manifest: { version: "t", board: picked.flash.board } },
+		c7: { model: other.flash.board, stub: { writeProgram() { throw new Error("must not write"); } }, log: { add() {} } } };
+	c7ui.init({ S: state, fb: () => fb, helpLink: () => null, reset() {}, render() {}, errorText: (e) => e.message });
+	const box = c7ui.writeView();
+	assert.match(box.textContent, /This firmware is for the Baofeng DM-32UV, but the connected radio is a Baofeng DM-36\. Nothing was written\./);
+});

@@ -35,8 +35,9 @@ New here? Read the **[RadioWorks User Guide](docs/guide/README.md)**.
    `.dmg` for your chip (Apple silicon: `arm64`, Intel: `x64`), drag it to Applications, and right-click → Open the first
    time (the program is not signed with an Apple Developer ID).
 2. **Plug in** your DM-32UV or DM-36 with its programming cable.
-3. **Install:** open the CPS, choose **Install**, and follow the steps. The program backs up your radio first. The
-   firmware comes inside the program, so there is nothing to build or download.
+3. **Install:** open the CPS, choose **Install**, pick your radio (**DM-32UV** or **DM-36**), and follow the steps. The
+   program backs up your radio first. The firmware for both radios comes inside the program, so there is nothing to
+   build or download.
 4. **Program:** open the **Codeplug Editor** in the CPS to set up your channels, zones and contacts, then write them
    to the radio.
 

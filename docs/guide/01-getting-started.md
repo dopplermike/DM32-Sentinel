@@ -7,7 +7,7 @@
 
 ## What you need
 
-- A **Baofeng DM-32UV**.
+- A **Baofeng DM-32UV** or **Baofeng DM-36**.
 - Its **USB programming cable**. The radio has no USB port of its own, so the cable is the only way in.
 - A **Windows computer** or a **Mac**. Linux works too with the browser version (Chrome or Edge).
 - About **15 minutes** the first time.
@@ -41,14 +41,14 @@ first time:
 ## Step 2: Put RadioWorks on the radio
 
 1. Plug the cable into the computer and the radio. Turn the radio on.
-2. Open the CPS and choose **Install**.
+2. Open the CPS and choose **Install**. Pick your radio (**DM-32UV** or **DM-36**).
 3. Follow the steps on the screen. The program:
    - **backs up your radio first**, including its original firmware and channels. Keep that backup file somewhere
      safe. It is how you go back to stock.
    - copies the **voice codec** out of your radio's original firmware. DMR, P25 and NXDN voice need it. RadioWorks
      never ships it; it comes from your own radio. If you skip the firmware backup, the installer asks for Baofeng's
      firmware file (`DM32.01.01.049.bin`) instead. Without either one, FM works but digital voice does not.
-   - writes RadioWorks Firmware. The firmware comes inside the CPS, so there is nothing to build or download.
+   - writes RadioWorks Firmware for the radio you picked. The firmware for both the DM-32UV and DM-36 comes inside the CPS, so there is nothing to build or download.
 4. When it finishes, the radio restarts and shows the RadioWorks start screen.
 
 > **If the install can't start:** turn the radio off. Hold **PTT** and **SK1** (the side key just under PTT) and turn
