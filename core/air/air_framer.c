@@ -69,11 +69,6 @@ static uint32_t syms_us(const air_framer_t *fr, uint16_t n)
 	return (uint32_t)(((uint64_t)n * 1000000u) / fr->mode->profile.sym_rate);
 }
 
-// Read-only bring-up counters for the live framer path (g_fr_dbg, read over the debug link; no control effect)
-// 0 lsm, 1 lvl, 2 off, 3 thr, 4 syncs, 5 rejects, 6 misses, 7 frames, 8 lvl_min, 9 lvl_max,
-// 10 off_min, 11 off_max, 12 fit_lvl, 13 fit_off, 14 fit_count, 15 reset_count, 16 fit_fail, 17 soft_in
-volatile int32_t g_fr_dbg[32];
-
 static uint8_t slice_at(const air_framer_t *fr, int8_t s, int16_t num, int16_t den)
 {
 	int16_t v = (int16_t)(s - fr->off);
@@ -97,40 +92,12 @@ static uint8_t slice_at(const air_framer_t *fr, int8_t s, int16_t num, int16_t d
 
 static uint8_t slice(const air_framer_t *fr, int8_t s)
 {
-	if (!fr->lsm) {
-		int16_t th = (int16_t)((int32_t)fr->lvl * 2 / 3);
-		g_fr_dbg[0] = 0;
-		g_fr_dbg[1] = fr->lvl;
-		g_fr_dbg[2] = fr->off;
-		g_fr_dbg[3] = th;
-		g_fr_dbg[4] = fr->stats.syncs;
-		g_fr_dbg[5] = fr->stats.rejects;
-		g_fr_dbg[6] = fr->stats.misses;
-		g_fr_dbg[7] = fr->stats.frames;
-		g_fr_dbg[17] = fr->soft_in;
-		if (fr->lvl < g_fr_dbg[8]) g_fr_dbg[8] = fr->lvl;
-		if (fr->lvl > g_fr_dbg[9]) g_fr_dbg[9] = fr->lvl;
-		if (fr->off < g_fr_dbg[10]) g_fr_dbg[10] = fr->off;
-		if (fr->off > g_fr_dbg[11]) g_fr_dbg[11] = fr->off;
+	if (!fr->lsm)
 		return slice_at(fr, s, 2, 3);
-	}
 	// The LSM front end has already centred the soft stream and scaled its outer level to AIR_SOFT_OUTER;
 	// a noisy sync fit here would only add offset/level jitter
 	int16_t th = (int16_t)((int32_t)AIR_SOFT_OUTER * LSM_SLICE_NUM / LSM_SLICE_DEN);
 
-	g_fr_dbg[0] = 1;
-	g_fr_dbg[1] = fr->lvl;
-	g_fr_dbg[2] = fr->off;
-	g_fr_dbg[3] = th;
-	g_fr_dbg[4] = fr->stats.syncs;
-	g_fr_dbg[5] = fr->stats.rejects;
-	g_fr_dbg[6] = fr->stats.misses;
-	g_fr_dbg[7] = fr->stats.frames;
-	g_fr_dbg[17] = fr->soft_in;
-	if (fr->lvl < g_fr_dbg[8]) g_fr_dbg[8] = fr->lvl;
-	if (fr->lvl > g_fr_dbg[9]) g_fr_dbg[9] = fr->lvl;
-	if (fr->off < g_fr_dbg[10]) g_fr_dbg[10] = fr->off;
-	if (fr->off > g_fr_dbg[11]) g_fr_dbg[11] = fr->off;
 	if (fr->mode->profile.levels == 2)
 		return s >= 0 ? 1 : 3;
 	if (s >= th)
@@ -215,13 +182,8 @@ __attribute__((hot)) static bool sync_match(air_framer_t *fr, const air_sync_t *
 		*errs = pop64((x | (x >> 1)) & REG_LOW);
 		return *errs <= s->max_errs;
 	}
-	if (pop64(x & REG_SIGN) > s->max_errs || !sync_fit(fr, s, &lvl, &off)) {
-		g_fr_dbg[16]++;
+	if (pop64(x & REG_SIGN) > s->max_errs || !sync_fit(fr, s, &lvl, &off))
 		return false;
-	}
-	g_fr_dbg[12] = lvl;
-	g_fr_dbg[13] = off;
-	g_fr_dbg[14]++;
 	if (track) {
 		lvl = (int16_t)(lvl0 + (lvl - lvl0) / 4);
 		off = (int16_t)(off0 + (off - off0) / 4);
@@ -527,9 +489,6 @@ void air_framer_rx_reset(air_framer_t *fr)
 	fr->run = 0;
 	fr->reg = 0;
 	fr->relock = false;
-	g_fr_dbg[15]++;
-	g_fr_dbg[1] = g_fr_dbg[8] = g_fr_dbg[9] = fr->lvl;
-	g_fr_dbg[2] = g_fr_dbg[10] = g_fr_dbg[11] = fr->off;
 }
 
 __attribute__((hot)) void air_framer_rx(air_framer_t *fr, const air_chunk_t *c)

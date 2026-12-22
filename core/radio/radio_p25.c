@@ -8,7 +8,6 @@
 #include "board.h"
 #include "radio/voice_gain.h"
 #include "radio/radio_p25.h"
-#include "debuglink/dlog.h"
 #include "p25/p25_codeplug.h"
 #include "codeplug/codeplug_modes.h"
 #include "radio/radio_bands.h"
@@ -514,16 +513,7 @@ static bool trunk_send(uint32_t hz, const uint8_t blk[P25_TSBK_BYTES], void *ctx
 	return true;
 }
 
-static void trunk_grant_log(uint32_t now, uint8_t op, uint16_t tg, uint16_t ch, uint16_t ch2, uint32_t src, uint32_t dst,
-			    bool unit, uint8_t followed, uint8_t why, void *ctx)
-{
-	(void)now;
-	(void)ctx;
-	dlog("p25g op=%u tg=%u ch=%u ch2=%u src=%u dst=%u u=%u ok=%u why=%u", (unsigned)op, (unsigned)tg, (unsigned)ch,
-	     (unsigned)ch2, (unsigned)src, (unsigned)dst, unit ? 1u : 0u, (unsigned)followed, (unsigned)why);
-}
-
-static const p25_follow_hooks_t follow_hooks = { trunk_tune, NULL, trunk_send, trunk_grant_log };	// no fallback yet (p25-trunking.md 7)
+static const p25_follow_hooks_t follow_hooks = { trunk_tune, NULL, trunk_send };	// no fallback yet (p25-trunking.md 7)
 
 // The follower's configuration from the codeplug's (p25-trunking.md 6), and the engine's: the system's NAC, our unit
 // ID, trunking signaling on, what PTT calls. tx: the channel allows transmitting (its tag); the system's listen only
@@ -815,7 +805,6 @@ const p25p2_stats_t *radio_p25_p2_stats(void)
 
 // Radio task: a retune the follower asked is carried out (the receiver, the engine's squelch for a group call, the
 // engine told), then the follower is told and ticked. From begin and every tick
-extern volatile int32_t g_tune_dbg[8];	// read-only live retune diagnostics
 static uint32_t tune_cur_hz;
 
 static void trunk_service(p25_mem_t *m)
@@ -841,15 +830,7 @@ static void trunk_service(p25_mem_t *m)
 		uint32_t hz = t->hz;
 		p25_engine_cfg_t c = *engine_cfg(m);
 		bool same_hz = tune_cur_hz != 0 && hz == tune_cur_hz;
-		g_tune_dbg[0]++;
-		if (same_hz)
-			g_tune_dbg[1]++;
-		else if (tune_cur_hz != 0)
-			g_tune_dbg[2]++;
 		tune_cur_hz = hz;
-		g_tune_dbg[3] = (int32_t)(hz / 1000u);
-		g_tune_dbg[4] = t->what;
-		g_tune_dbg[5] = (int32_t)c.rx_tgid;
 
 		c.rx_tgid = t->what == P25_FOLLOW_TUNE_GROUP || t->what == P25_FOLLOW_TUNE_TALK ? (uint16_t)t->id : 0u;
 #if P25_P2_RX

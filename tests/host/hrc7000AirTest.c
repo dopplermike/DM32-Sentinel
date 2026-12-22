@@ -71,8 +71,10 @@ static const hrc7000_dmr_ops_t ops = {
 
 #define GOT_MAX	200000
 static int16_t got[GOT_MAX];
-static int ngot, nresets, sm_opens;
+static int ngot, nresets, nretunes, sm_opens;
 static int reset_at[4096];
+static int retune_at[4096];
+static uint32_t retune_t[4096];
 static uint32_t sample_t[0x8000];	// the time each sample value was made (values wrap at 0x8000)
 static int bad_times;
 
@@ -107,6 +109,17 @@ void air_softmodem_rx_reset(air_softmodem_t *m)
 		reset_at[nresets] = ngot;
 	}
 	nresets++;
+}
+
+// A known retune keeps the soft modem's state: the stand-in records it apart from a reset
+void air_softmodem_rx_retuned(air_softmodem_t *m, uint32_t t_us)
+{
+	(void)m;
+	if (nretunes < (int)(sizeof(retune_at) / sizeof(retune_at[0]))) {
+		retune_at[nretunes] = ngot;
+		retune_t[nretunes] = t_us;
+	}
+	nretunes++;
 }
 
 // One chunk out per call: its first symbol's time is the first sample's, so the event path is checked too
@@ -244,7 +257,7 @@ static void setup(void)
 	now = 1000000;
 	rf_on = rf_off = pa_arms = lock_depth = lock_max = notifies = 0;
 	rf_state = false;
-	ngot = nresets = sm_opens = nevs = bad_times = 0;
+	ngot = nresets = nretunes = sm_opens = nevs = bad_times = 0;
 	gen = 0;
 	next_sw = 1;
 	hrc7000_attach(&dev, regs, buf);
@@ -281,16 +294,19 @@ static bool dmr_set_up(void)
 	       REG(C7_SYS_INTERP_MASK) == 0x1234u && REG(C7_LAYER2_TXRX_CTRL) == 0;
 }
 
-// Samples got in order, one apart, except right at a reset
+// Samples got in order, one apart, except right at a reset or a known retune (which drops old-channel samples)
 static bool continuous(int from)
 {
-	int r = 0;
+	int r = 0, u = 0;
 	for (int i = from + 1; i < ngot; i++) {
 		while (r < nresets && reset_at[r] < i) {
 			r++;
 		}
-		bool at_reset = r < nresets && reset_at[r] == i;
-		if (!at_reset && got[i] != (int16_t)((got[i - 1] + 1) & 0x7FFF)) {
+		while (u < nretunes && retune_at[u] < i) {
+			u++;
+		}
+		bool at_break = (r < nresets && reset_at[r] == i) || (u < nretunes && retune_at[u] == i);
+		if (!at_break && got[i] != (int16_t)((got[i - 1] + 1) & 0x7FFF)) {
 			printf("  sample %d: %d after %d\n", i, got[i], got[i - 1]);
 			return false;
 		}
@@ -417,13 +433,13 @@ static void test_rx_session(void)
 	CHECK(ngot == 33 * HALF && nresets == 2 && reset_at[1] == 32 * HALF);
 	CHECK(got[32 * HALF] == (int16_t)((33 * HALF) & 0x7FFF) && continuous(0));
 
-	// A restart drops what the ring holds and starts the receiver over at the next half
+	// A restart drops what the ring holds and keeps the settled receiver: the next half is a retune, not a reset
 	copy_half();
 	hrc7000_air_rx_restart(A);
 	copy_half();
 	hrc7000_air_poll(A);
-	CHECK(ngot == 34 * HALF && nresets == 3 && reset_at[2] == 33 * HALF && continuous(0));
-	CHECK(got[33 * HALF] == (int16_t)((35 * HALF) & 0x7FFF));
+	CHECK(ngot == 34 * HALF && nresets == 2 && nretunes == 1 && retune_at[0] == 33 * HALF && continuous(0));
+	CHECK(got[33 * HALF] == (int16_t)((35 * HALF) & 0x7FFF) && retune_t[0] == sample_t[(35 * HALF) & 0x7FFF]);
 	CHECK(bad_times == 0 && lock_max == 1);
 
 	hrc7000_air_close(A, true);

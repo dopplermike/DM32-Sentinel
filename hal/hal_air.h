@@ -92,6 +92,7 @@ typedef struct {
 	int16_t rssi_dbm;		// 0 unknown
 	const uint8_t *hard;		// dibits, as the provider sliced them
 	const int8_t *soft;		// one per symbol, AIR_SOFT_OUTER = +3 at nominal; NULL without AIR_FIT_SOFT
+	uint8_t lsm;			// provider picked the calibrated LSM/CQPSK slicer (23/30 outer threshold); 0 = legacy 2/3
 } air_chunk_t;
 
 // air_tx_chunk_t.flags
