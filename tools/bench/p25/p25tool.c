@@ -1018,6 +1018,12 @@ static int cmd_disc(const char *in, const opts_t *o)
 	if (!air_softmodem_rx_open(&g_m, &p25_air_mode.profile, (uint32_t)rate, cpk16,
 				   (uint16_t)opt_double(o, "--slope-hz", 0), sm_out, NULL))
 		die("the soft modem takes 8 to 48 kHz", NULL);
+	if (flag(o, "--lsm"))
+		air_softmodem_rx_lsm(&g_m, AIR_SOFTMODEM_LSM_FORCE);
+	else if (flag(o, "--auto"))
+		air_softmodem_rx_lsm(&g_m, AIR_SOFTMODEM_LSM_AUTO);
+	else if (flag(o, "--legacy"))
+		air_softmodem_rx_lsm(&g_m, AIR_SOFTMODEM_LSM_LEGACY);
 	// --eq T0,T1,...[@AT]: the tap's receive equalizer (hal_baseband_t.rx_eq), Q14 at the capture's rate
 	if (opt(o, "--eq")) {
 		static int16_t eq[AIR_SOFTMODEM_EQ_MAX];

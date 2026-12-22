@@ -15,6 +15,9 @@ repeatable and skips cleanly what it can't reach. What each level is for and whe
 | RSSI check | the radio and the SDR bench | `tools/bench/rssi_cal.py` | `docs/testing/rssi-calibration.md` |
 | Manual bench cases | the bench board, a person at the radio | `tools/bench/bench_line.py HOST run bench_tx ARGS` | `docs/testing/dmr-bench.md` |
 | DM-32UV first hardware test | a DM-32UV on its programming cable, a dummy load | step by step | `docs/testing/dm32-bringup.md` |
+| DM-36 read-only first test | a DM-36 on its programming cable | step by step | `docs/testing/dm36-bringup.md` |
+| DM-36 hardware-fact worksheet | a DM-36 on its programming cable | one item at a time | `docs/testing/dm36-hardware-facts.md` |
+| DM-36 read-only backup check | a DM-36 program and data flash backup, and the probe log | `python3 tools/check_backup.py --board dm36 PROGRAM.bin DATA.bin --probe PROBE.txt` | `docs/spec/hardware-dm36.md`, section 11 |
 | MD-380 first hardware test | an MD-380 / MD-390 / RT3 on USB, a dummy load, an SDR or signal generator | step by step | `docs/testing/md380-bringup.md` |
 | MD-9600 first hardware test | an MD-9600 / RT90 on USB, DC supply, a dummy load, a signal source | step by step | `docs/testing/md9600-bringup.md` |
 

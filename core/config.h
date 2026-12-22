@@ -65,6 +65,10 @@
 #ifndef CONFIG_VOICE_CAPTURE
 #define CONFIG_VOICE_CAPTURE		0
 #endif
+// P25 LSM/CQPSK automatic receive-slicer detection (DM-36 enables it; DM-32 keeps legacy behavior)
+#ifndef CONFIG_P25_LSM_AUTO
+#define CONFIG_P25_LSM_AUTO		0
+#endif
 #ifndef CONFIG_ZONE_SHARE
 #define CONFIG_ZONE_SHARE		CONFIG_DMR
 #endif

@@ -325,8 +325,10 @@ plus `PAGE_PCM_SLACK_MS`, and `fm_tx_end` stops the PCM path when any other path
 page. The page sidetone plays only after a complete page. Invariants: `sm->ptt` is true only while a keying is held
 or pending; `page_on` implies the page is in TX (or aborting this poll); every page keying has a bounded exit back
 to receive; a second page request while one is on air is refused without touching the running page; channel keys and
-channel selection stay live once the page exits. Test: `radioFeaturesTest` `test_page_keying` (DM-32 caps with the
-start tone on the speaker, tone failure, key refusal, PTT held, PTT release, TOT, PCM done and PCM stuck busy).
+channel selection stay live once the page exits. `page_start` and `page_end` also clear `sm->press_toned`, so a page
+never leaves a stale press-tone state for the next FM key-up. Test: `radioFeaturesTest` `test_page_keying` (DM-32 caps
+with the start tone on the speaker, tone failure, key refusal, PTT held, PTT release, TOT, PCM done and PCM stuck
+busy).
 
 The radio's menu gets a **Page** entry on a channel whose pager is on, and in the Contacts-style list for a
 talkgroup. Two confirmations, in this order:
@@ -341,7 +343,7 @@ What goes on air, per mode:
 
 | Mode | How the tones go out | State |
 |---|---|---|
-| FM | the tones as PCM through the modem's prompt FIFO (`hal_afsk.h` `tx_gen_start`, the path APRS and the MDC burst use), at about 60 % of the channel's rated deviation: `PAGER_FM_AMP` at 25 kHz, `PAGER_FM_AMP_NARROW` at 12.5 kHz (the samples are the deviation on this path, so the wide value fills a narrow channel twice over). The modem's own tone generator stops near 1.5 kHz of deviation, short of what a page goes out at | built |
+| FM | the tones as PCM through the modem's prompt FIFO (`hal_afsk.h` `tx_gen_start`, the path APRS and the MDC burst use), at about 60 % of the channel's rated deviation: `PAGER_FM_AMP` at 25 kHz, `PAGER_FM_AMP_NARROW` at 12.5 kHz (the samples are the deviation on this path, so the wide value fills a narrow channel twice over). The modem's own tone generator stops near 1.5 kHz of deviation, short of what a page goes out at. On the DM-36 the prompt FIFO/mixer route does not reach the FM modulator (measured), so its pages use `tx_tone` through `BOARD_PAGE_TX_TONE`: about 1.5 kHz, the 12.5 kHz page level, short for 25 kHz | built |
 | DMR, NXDN, P25 | the tones as the call's first frames, through the voice encoder (`beep_gen_t` into the AMBE/IMBE path, as `sigtone.c`'s air copy does) | next |
 | all | the tones on the speaker too, so the operator hears what was sent | next |
 

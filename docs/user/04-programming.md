@@ -57,6 +57,21 @@ The write dialog offers **Keep this radio's name, DMR ID and boot text** when th
 it on, each radio keeps its own and gets everything else from the file. The editor remembers the choice for the next
 radio.
 
+### Radio to radio copy
+
+The **Transfer** tab copies the programming from one radio to another. Choose **Read source radio** and pick the
+source radio's port. The editor lets go of that port after the read. Choose **Copy to target radio** and pick the
+target radio's port in the port chooser; connect the target radio first if it is on another cable. The tab lists the
+counts against the target's memory limits (channels, zones, contacts, RX group lists, DTMF contacts, APRS
+configurations and scan lists). If the codeplug is larger than the target allows, the extra records are dropped before
+the copy and listed in the message.
+
+The copy keeps the target radio's own name, DMR ID and boot text, its button assignments and boot PIN, and its audio,
+display and FM broadcast settings. Channels, zones, contacts, systems and other programming come from the source
+radio. This respects the target radio's buttons and memory without copying the source radio's identity or hardware
+set-up. After the copy the editor shows the target radio's codeplug, so later edits and writes keep the target's
+own settings.
+
 The first write to a radio that came straight from its original firmware may ask to **Prepare Radio**. The original
 firmware's data is still in the area where RadioFoundry keeps its settings, and until that area is erased the radio
 can't store a codeplug or keep its settings when turned off. The [web installer](02-installing.md) does this by itself

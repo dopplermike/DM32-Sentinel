@@ -22,6 +22,9 @@ typedef struct {
 	// The tones go out on the modem's own FM transmitter (MOD1, on the reference) because the RF chip modulates only its
 	// microphone: hrc_afsk_attach() opens the modem's FM limiter, and tx_route uses hrc_afsk_modem_tx()
 	bool modem_tx;
+	// The board's prompt FIFO path does not modulate its FM transmitter: flat generator requests (paging) are refused
+	// so the radio core falls back to its tone generator (tx_tone)
+	bool page_tx_tone;
 } hrc_afsk_board_t;
 
 #if CONFIG_APRS_AFSK

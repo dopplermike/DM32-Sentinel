@@ -240,6 +240,13 @@ static bool group_wanted(const p25_follow_t *f, uint16_t tg, uint32_t now)
 	return false;
 }
 
+static void grant_log(const p25_follow_t *f, uint32_t now, uint8_t op, uint16_t tg, uint16_t ch, uint16_t ch2,
+		      uint32_t src, uint32_t dst, bool unit, bool followed, uint8_t why)
+{
+	if (f->hooks->grant_log)
+		f->hooks->grant_log(now, op, tg, ch, ch2, src, dst, unit, followed ? 1u : 0u, why, f->ctx);
+}
+
 static void refuse(p25_follow_t *f, uint8_t why, uint16_t tg)
 {
 	f->view.refused = why;
@@ -256,13 +263,20 @@ static bool consider(p25_follow_t *f, uint8_t op, bool unit, uint16_t ch, uint16
 	uint32_t hz;
 
 	if (unit) {
-		if ((c->flags & P25_FOLLOW_NO_UNIT) || !c->unit_id || (dst != c->unit_id && src != c->unit_id))
+		if ((c->flags & P25_FOLLOW_NO_UNIT) || !c->unit_id || (dst != c->unit_id && src != c->unit_id)) {
+			grant_log(f, now, op, tg, ch, 0, src, dst, true, false, P25_GRANT_R_UNIT);
 			return false;
+		}
+	} else if (f->hold_tg && c->hold_ms && !elapsed(now, f->t_hold, c->hold_ms) && tg != f->hold_tg) {
+		grant_log(f, now, op, tg, ch, 0, src, dst, false, false, P25_GRANT_R_HOLD);
+		return false;
 	} else if (!group_wanted(f, tg, now)) {
+		grant_log(f, now, op, tg, ch, 0, src, dst, false, false, P25_GRANT_R_WANT);
 		return false;
 	} else if (src && src == c->unit_id) {
 		// A group call that names us as its talker is not one to listen to: the site repeating the grant of a call
 		// we don't hold (its answer to our request is acc_grant's), or another unit with our identity
+		grant_log(f, now, op, tg, ch, 0, src, dst, false, false, P25_GRANT_R_OWN_SRC);
 		return false;
 	}
 	// The call just left on its terminator: its updates go on a little while, and so do the grants of our own call
@@ -277,8 +291,16 @@ static bool consider(p25_follow_t *f, uint8_t op, bool unit, uint16_t ch, uint16
 			f->t_left = now;
 		// A two-slot (Phase 2) channel gets no look: the slot's own end (MAC_END_PTT) is final, as upstream has it
 		if (f->left_enc || !update || (src && src == c->unit_id) || (i->flags & IDEN_TDMA) ||
-		    (f->probed && !elapsed(now, f->t_left, P25_FOLLOW_PROBE_GAP_MS)))
+		    (f->probed && (f->probe_n >= 2 || !elapsed(now, f->t_left, P25_FOLLOW_PROBE_GAP_MS)))) {
+			uint8_t why = P25_GRANT_R_REJOIN;
+
+			if (f->left_enc)
+				why = P25_GRANT_R_ENC;
+			else if (f->probed && (f->probe_n >= 2 || !elapsed(now, f->t_left, P25_FOLLOW_PROBE_GAP_MS)))
+				why = P25_GRANT_R_PROBED;
+			grant_log(f, now, op, tg, ch, 0, src, dst, false, false, why);
 			return false;
+		}
 		look = true;
 	}
 	if (has_svc && (svc & P25_SVC_PROTECTED) && (c->flags & P25_FOLLOW_SKIP_ENC)) {
@@ -287,18 +309,23 @@ static bool consider(p25_follow_t *f, uint8_t op, bool unit, uint16_t ch, uint16
 		f->left_ch = ch;
 		f->left_tg = tg;
 		f->left_enc = true;
+		f->probed = false;
+		f->probe = false;
 		f->t_left = now;
+		grant_log(f, now, op, tg, ch, 0, src, dst, false, false, P25_GRANT_R_ENC);
 		return false;
 	}
 	if (!(i->flags & IDEN_VALID) || !(hz = chan_hz(f, ch))) {
 		count(&f->view.no_iden);
 		refuse(f, P25_REFUSE_NO_IDEN, tg);
+		grant_log(f, now, op, tg, ch, 0, src, dst, false, false, P25_GRANT_R_NO_IDEN);
 		return false;
 	}
 	// Phase 2 receive takes two-slot carriers only; other TDMA channel types stay refused
 	if ((i->flags & IDEN_TDMA) && (!c->phase2 || i->slots != 2)) {
 		f->view.tdma++;	// wraps, never sticks: the radio task's Phase 2 notice watches it move
 		refuse(f, P25_REFUSE_TDMA, tg);
+		grant_log(f, now, op, tg, ch, 0, src, dst, false, false, P25_GRANT_R_TDMA);
 		return false;
 	}
 	// A two-slot carrier's channel numbers count its slots: the carrier is the number over the slots (chan_hz), the
@@ -314,8 +341,12 @@ static bool consider(p25_follow_t *f, uint8_t op, bool unit, uint16_t ch, uint16
 	f->left_ch = ch;
 	f->tdu_wait = false;
 	f->probe = look;
+	f->probed = false;
+	if (!look)
+		f->probe_n = 0;
 	f->t_call = f->t_good = now;
 	count(&f->view.follows);
+	grant_log(f, now, op, tg, ch, 0, src, dst, unit, true, P25_GRANT_R_NONE);
 	tune(f, hz, unit ? P25_FOLLOW_TUNE_UNIT : P25_FOLLOW_TUNE_GROUP, unit ? dst : tg);
 	return true;
 }
@@ -329,6 +360,12 @@ static void leave(p25_follow_t *f, uint8_t why, uint32_t now)
 	f->tdu_wait = false;
 	f->probe = false;
 	f->probed = why == LEAVE_PROBE;
+	if (why == LEAVE_PROBE) {
+		if (f->probe_n < 255)
+			f->probe_n++;
+	} else {
+		f->probe_n = 0;
+	}
 
 	if (!f->view.unit_call && f->cfg->hold_ms && why != LEAVE_ENC) {
 		f->hold_tg = f->view.tg;
@@ -766,10 +803,16 @@ static void on_block(p25_follow_t *f, const uint8_t blk[P25_TSBK_BYTES], uint16_
 
 		count(&f->view.grants);
 		// While we ask for a channel, nothing else is followed
-		if (acc_grant(f, m.opcode, g, now) || f->view.req == P25_REQ_WAIT || f->view.req == P25_REQ_QUEUED)
+		if (acc_grant(f, m.opcode, g, now)) {
+			grant_log(f, now, m.opcode, g->tg, g->ch, g->ch2, g->src, g->dst, g->unit, true, P25_GRANT_R_NONE);
 			break;
+		}
+		if (f->view.req == P25_REQ_WAIT || f->view.req == P25_REQ_QUEUED) {
+			grant_log(f, now, m.opcode, g->tg, g->ch, g->ch2, g->src, g->dst, g->unit, false, P25_GRANT_R_TXREQ);
+			break;
+		}
 		if (!consider(f, m.opcode, g->unit, g->ch, g->tg, g->dst, g->src, g->has_svc, g->svc, now) && g->ch2 &&
-		    m.opcode == P25_OP_GRP_V_UPDT)
+		    m.opcode == P25_OP_GRP_V_UPDT && (g->ch2 != g->ch || g->tg2 != g->tg))
 			consider(f, m.opcode, false, g->ch2, g->tg2, 0, 0, false, 0, now);
 		break;
 	}

@@ -78,6 +78,7 @@ typedef struct {
 	bool soft_in;			// the chunk in hand has soft values
 	bool soft_out;			// ... and frames cut from it carry them (soft_in is off while a replay runs)
 	bool relock;			// a replay after the head hook said no is running: no second one inside it
+	bool lsm;			// the current provider uses the calibrated LSM/CQPSK slicer threshold
 	uint16_t run;			// symbols in a row since the last reset or gap (saturates): how much history is valid
 	uint16_t ring;			// search: the history ring's length in the frame buffer, 0 none kept
 	uint16_t ring_at;

@@ -12,7 +12,7 @@
 
 import { CodeplugImage, EDITOR_REGIONS, IDDB_HEADER, CODEPLUG_SPAN } from "./image.js";
 import { readHeader, extent, AREA1, AREA1_SIZE, AREA2 } from "./iddb.js";
-import { GENERAL, BOOT_TEXT } from "./records.js";
+import { GENERAL, BOOT_TEXT, QUICK_KEYS } from "./records.js";
 import { decodeArea, getValue, setValue, deleteValue, dedupe, putArea, KEY } from "./kv.js";
 import { KEY_IDENT_ZONE, KEY_DMR_ALIAS, KEY_CALLSIGN, IDENT_IDS, IDENT_ALIASES } from "./ident.js";
 import { KEY_NXDN_ALIAS } from "./nxdnalias.js";
@@ -49,24 +49,45 @@ export const IDENTITY = [[GENERAL, GENERAL + 12], [BOOT_TEXT, BOOT_TEXT + 32]];
 export const IDENTITY_KEYS = [KEY_CALLSIGN, KEY_DMR_ALIAS, KEY_NXDN_ALIAS, KEY.mdcId, KEY_IDENT_ZONE,
 	...IDENT_IDS.map((r) => r.key), ...IDENT_ALIASES.map((r) => r.key), MODE_KEY.setting + nxdnKind.id, MODE_KEY.setting + p25Kind.id];
 
-// want with the radio's own identity (have: its bytes as read) in place of the file's: the bytes above, and the
-// identity keys as the radio has them (absent there: removed). An area of a newer version is left alone
-export function keepIdentity(want, have) {
+// What makes a target radio's hardware its own when a codeplug is copied from another radio (Transfer tab): its boot
+// screen/PIN and quick-key block (open-firmware-cps.md 7.2) and its audio and display settings. The target's buttons
+// stay as programmed on that radio and its boot PIN is not replaced by the source radio's.
+export const TARGET_BLOCKS = [[0x7518, QUICK_KEYS + 20]];
+export const TARGET_ONLY_KEYS = [KEY.micSens, KEY.micGain, KEY.micGainFm, KEY.micGainDmr, KEY.micGainNxdn,
+	KEY.micGainP25, KEY.rxSens, KEY.eqRx, KEY.eqTx, KEY.mdcSidetone, KEY.nightColor, KEY.nightLevel,
+	KEY.homeLayout, KEY.splash, KEY.displayStyle, KEY.displayMode, KEY.utcOffset, KEY.styleExtras, KEY.tgShow,
+	0x804C, 0x804D];	// 0x804C/0x804D: the radio's own FM broadcast presets and last station (w2wfp.md 47)
+
+// want with the radio's own blocks and keys (have: its bytes as read) in place of the file's. An area of a newer
+// version is left alone
+function keepOwn(want, have, blocks, keys) {
 	const out = want.clone();
-	for (const [a, b] of IDENTITY) {
+	for (const [a, b] of blocks) {
 		out.ensure(b);
 		out.bytes.set(have.bytes.subarray(a, b), a);
 	}
 	const area = decodeArea(out.bytes), radio = decodeArea(have.bytes).entries;
-	if (area.state !== "newer" && IDENTITY_KEYS.some((k) => !sameBytes(getValue(area.entries, k), getValue(radio, k)))) {
+	if (area.state !== "newer" && keys.some((k) => !sameBytes(getValue(area.entries, k), getValue(radio, k)))) {
 		let entries = dedupe(area.entries);
-		for (const k of IDENTITY_KEYS) {
+		for (const k of keys) {
 			const v = getValue(radio, k);
 			entries = v == null ? deleteValue(entries, k) : setValue(entries, k, v);
 		}
 		putArea(out.bytes, entries);
 	}
 	return out;
+}
+
+// want with the radio's own identity (have: its bytes as read) in place of the file's: the bytes above, and the
+// identity keys as the radio has them (absent there: removed). An area of a newer version is left alone
+export function keepIdentity(want, have) {
+	return keepOwn(want, have, IDENTITY, IDENTITY_KEYS);
+}
+
+// want with a target radio's identity, buttons/PIN block and hardware settings kept: a codeplug copied from another
+// radio programs its channels, zones, contacts and systems without replacing the target's own hardware set-up
+export function keepForTransfer(want, have) {
+	return keepOwn(want, have, [...IDENTITY, ...TARGET_BLOCKS], [...IDENTITY_KEYS, ...TARGET_ONLY_KEYS]);
 }
 
 // Regions of the codeplug a write may change

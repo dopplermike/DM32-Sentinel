@@ -12578,6 +12578,7 @@ static void page_start(radio_sm_t *sm, uint32_t a, uint32_t b, uint32_t now_ms)
 		sm->page_starting = true;
 		ptt_down(sm, now_ms);
 		sm->page_starting = false;
+		sm->press_toned = false;	// the page owns the start: no stale press-tone state
 #if CONFIG_MDC
 		sm->mdc_skip = false;
 #endif
@@ -12675,6 +12676,7 @@ static void page_end(radio_sm_t *sm, bool complete, uint32_t now_ms)
 	// keyed: a board may close its speaker path while it transmits (the DM-32 does), and the tones would be lost
 	sm->page_side_n = complete && sm->page_sidetone != 0 ? sm->page_n : 0u;	// page_n goes with the carrier (fm_tx_end)
 	sm->page_on = false;
+	sm->press_toned = false;	// a finished page leaves no press-tone state behind
 	if (sm->page_keyed) {
 		sm->page_keyed = false;
 		ptt_release(sm, false, now_ms);

@@ -18,9 +18,11 @@ import { personalityTab, zoneChannelTab } from "./kpg.js";
 import { scanTab } from "./scan.js";
 import { pagingTab } from "./paging.js";
 import { securityTab } from "./security.js";
+import { transferTab } from "./transfer.js";
 import { talkgroupsTab } from "./talkgroups.js";
 import { isTalkgroup } from "../codeplug/contactfolders.js";
-import { CpsSerial, TransportError, estimate, keepIdentity, iddbRanges, idDbEnd } from "../codeplug/transport.js";
+import { CpsSerial, TransportError, estimate, keepIdentity, keepForTransfer, iddbRanges, idDbEnd } from "../codeplug/transport.js";
+import { fitForTarget } from "../codeplug/transfer.js";
 import { FastError } from "../codeplug/fastlink.js";
 import { areaForWrite, KEYS, RECORD_KEYS, SIG_HZ_MAX, SIG_HZ_UNIT, SIG_MS_MAX, SIG_STEPS } from "../codeplug/kv.js";
 import { toSerial, CLICK_WAIT_MS } from "../flasher/netmode.js";
@@ -47,7 +49,7 @@ const EQ_STYLES = ["flat", "clear", "bright", "bass", "warm", "lowcut"];
 // W2WFP (w2wfp.md 17.2): the DMR ID Database is part of the Contacts tab, not a tab of its own
 // W2WFP paging (paging.js, docs/spec/paging.md): the Paging tab builds the pagers a channel is given, and the radio's
 // Pager menu sends a page from one. The FM audio route that hears a page is built (paging.md 2.2)
-const TABS = ["radio", "w2pers", "w2zone", "w2scan", "w2pager", "w2sec", "channels", "zones", "talkgroups", "w2contacts", "contacts", "rxLists", "dtmfContacts", "aprs", "systems", "problems"];
+const TABS = ["radio", "w2pers", "w2zone", "w2scan", "w2pager", "w2sec", "transfer", "channels", "zones", "talkgroups", "w2contacts", "contacts", "rxLists", "dtmfContacts", "aprs", "systems", "problems"];
 const TABLE_MAX = { channels: LIMITS.channels, zones: LIMITS.zones, contacts: LIMITS.contacts, rxLists: LIMITS.rxLists, dtmfContacts: LIMITS.dtmfContacts, aprs: LIMITS.aprs };
 
 const S = {
@@ -178,7 +180,7 @@ function refresh() {
 // The left side's categories: the same tabs as before, grouped the way a radio's programming software lists them
 const NAV = [
 	["editor.nav.configuration", ["radio", "w2pager", "w2scan", "w2sec"]],
-	["editor.nav.programming", ["w2pers", "w2zone", "talkgroups", "w2contacts"]],
+	["editor.nav.programming", ["w2pers", "w2zone", "talkgroups", "w2contacts", "transfer"]],
 	["editor.nav.advanced", ["channels", "zones", "systems", "contacts", "rxLists", "dtmfContacts", "aprs"], true],
 ];
 // The table a tab's count comes from (W2WFP: the KPG-style screens edit the channels, zones and contacts)
@@ -367,6 +369,7 @@ function renderView(p) {
 	if (tab === "w2scan") return view.replaceChildren(scanTab(kpgCtx()));	// W2WFP: scan lists
 	if (tab === "w2pager") return view.replaceChildren(pagingTab(kpgCtx()));	// W2WFP: pagers (paging.md 3)
 	if (tab === "w2sec") return view.replaceChildren(securityTab(kpgCtx()));	// W2WFP: the codeplug password and the wipe
+	if (tab === "transfer") return view.replaceChildren(transferTab(kpgCtx()));	// W2WFP: radio-to-radio transfer
 	if (tab === "talkgroups" || tab === "w2contacts" || tab === "iddb") {	// W2WFP (w2wfp.md 37, 17.2)
 		const unit = tab !== "talkgroups";
 		const tools = h("div", { class: "w2-btns" }, button(t("editor.w2c.import_tg"), () => openRrImport(api()), { quiet: true }));
@@ -1298,7 +1301,7 @@ function newCodeplug() {
 
 // --- Radio ---
 
-async function connect() {
+async function connect({ pick = false } = {}) {
 	// a connection whose port went away (a radio unplugged, or restarted after a write) is made again: kept, every
 	// later read or write went to nothing and failed with no answer
 	if (S.conn?.transport.lost) {
@@ -1323,7 +1326,8 @@ async function connect() {
 		// its serial port first, where WebUSB reaches it (netmode.js); it goes back when it restarts. The wait is short:
 		// the chooser below must still open in this click
 		await toSerial({ http: false, ms: CLICK_WAIT_MS });
-		const known = await knownRadioPort([RFOUNDRY_USB, ...CABLES]);
+		// pick: always show the chooser, so a transfer can select a target on another port
+		const known = pick ? null : await knownRadioPort([RFOUNDRY_USB, ...CABLES]);
 		let port = known?.port;
 		if (!port) {
 			try {
@@ -1654,10 +1658,12 @@ function readSkippedIddb() {
 	});
 }
 
-async function readRadio() {
+async function readRadio({ disconnect = false, pick = false } = {}) {
 	const go = () => exclusive(async () => {
 		try {
-			const c = await connect();
+			// a source-radio read always opens the port chooser on a fresh connection
+			if (disconnect) await dropConnection();
+			const c = await connect({ pick });
 			if (!c) return;
 			await onLine(c);
 			// the ID database can be megabytes: its header first, and a long read of it offered, not made. Then one read
@@ -1692,6 +1698,8 @@ async function readRadio() {
 			S.iddbSkipped = db && !readDb ? { count: db.count, bytes: dbBytes, seconds } : null;
 			if (S.iddbSkipped) refresh();
 			say(t("editor.read_done", { radio: c.radio.name, channels: S.model.channels.length, contacts: S.model.contacts.length }), "ok");
+			// the Transfer tab lets go of the source port so Copy can choose the target radio
+			if (disconnect) await dropConnection();
 			// the database's format against what this radio's firmware reads (iddb-compact.md 6)
 			const fmt = S.model.iddb?.format;
 			if (fmt === "C" && !c.transport.compact) {
@@ -1750,11 +1758,31 @@ async function offerUpdate(c) {
 	}, () => {}, { cancel: t("editor.update.later") });
 }
 
-function writeRadio() {
-	return exclusive(planWrite);
+function writeRadio(mode = "") {
+	const m = typeof mode === "string" ? mode : "";	// a click event passed as the handler's argument is not a mode
+	return exclusive(() => planWrite(m));
 }
 
-async function planWrite() {
+// Copy the current codeplug to another radio: choose the target on a fresh port chooser, fit the copy to the target
+// limits, then write it with the target's own identity, buttons/PIN and hardware settings kept
+function transferRadio() {
+	return exclusive(async () => {
+		try {
+			// the source radio's port is still open after Read source radio or Read from Radio: release it so the chooser
+			// can show every port and the target is not written to the source
+			if (S.conn) await dropConnection();
+			const c = await connect({ pick: true });
+			if (!c) return;
+		} catch (e) {
+			await fail("connect", e);
+			return;
+		}
+		await planWrite("transfer");
+	});
+}
+
+async function planWrite(mode = "") {
+	const transfer = mode === "transfer";
 	const errors = problems().filter((p) => p.level === "error");
 	if (errors.length) {
 		say(t("editor.err.fix_first", { n: errors.length }), "bad");
@@ -1766,8 +1794,21 @@ async function planWrite() {
 		if (!c) return;
 		stage = "prepare radio";
 		if (!await ensureStorage(c)) return;
+		// Fit a copy, not the source model: a cancelled copy dialog leaves the source codeplug unchanged
+		let m = S.model;
+		if (transfer) {
+			stage = "fit codeplug";
+			m = decode(encode(S.model));
+			const fit = fitForTarget(m, LIMITS);
+			if (fit.changed) {
+				const d = fit.dropped;
+				say(t("editor.transfer.fitted", { channels: d.channels, zones: d.zones, contacts: d.contacts, rxLists: d.rxLists,
+					members: d.zoneChannels + d.zoneGroups,
+					others: d.dtmfContacts + d.aprs + d.scanLists + d.rxListContacts }), "warn");
+			}
+		}
 		stage = "encode codeplug";
-		const file = encode(S.model);
+		const file = encode(m);
 		stage = "check radio";
 		await onLine(c);
 		if (!c.image) {
@@ -1783,7 +1824,7 @@ async function planWrite() {
 		if (iddb && dbHeader(file.bytes)?.format === "C" && !c.transport.compact) older = convertDb(file, "N", { end: c.transport.end });
 		// a database past this radio's room (a file or draft made for a bigger radio, or built with no radio chosen) is
 		// never sent: it is offered cut to fit, or removed
-		if (iddb && !older && idDbEnd(file.bytes) > c.transport.end) return offerFit(c);
+		if (iddb && !older && idDbEnd(file.bytes) > c.transport.end) return offerFit(c, mode);
 		stage = "plan write";
 		// the same codeplug with this radio's own identity kept (transport.js keepIdentity), and what each would send
 		// (compared byte for byte: two plans can send the same number of bytes. The second is planned only when there
@@ -1791,11 +1832,11 @@ async function planWrite() {
 		// An opened file (including a restored draft) is a replacement, not an edit of this radio's keys.
 		// Using its bytes as a merge baseline silently drops unchanged channel tags and trunking systems.
 		areaForWrite(file.bytes, c.image.bytes, S.areaSource === c ? S.model.base?.bytes : null);
-		const kept = keepIdentity(file, c.image);
+		const kept = transfer ? keepForTransfer(file, c.image) : keepIdentity(file, c.image);
 		const differs = kept.bytes.some((x, i) => x !== file.bytes[i]);
 		const plans = { file: await c.transport.plan(file, c.image, { iddb, cache: c.cache }) };
 		plans.kept = differs ? await c.transport.plan(kept, c.image, { iddb, cache: c.cache }) : plans.file;
-		let keep = keepPref() && differs;
+		let keep = transfer ? true : keepPref() && differs;
 		const choice = () => (keep ? { want: kept, ...plans.kept } : { want: file, ...plans.file });
 		diag.note("write plan", { bytes: choice().bytes, sectors: choice().plan.length, iddb, keep });
 		const prepared = c.prepared ? `${t("editor.storage.done", { radio: c.radio.name })} ` : "";
@@ -1814,8 +1855,10 @@ async function planWrite() {
 		};
 		summarize();
 		const body = [summary];
-		// offered only when the radio's identity differs from the file's: otherwise there's nothing to keep
-		if (differs) {
+		if (transfer) {
+			body.push(h("p", { class: "small muted" }, t("editor.transfer.kept")));
+		} else if (differs) {
+			// offered only when the radio's identity differs from the file's: otherwise there's nothing to keep
 			const g = decodeGeneral(c.image.bytes), none = t("editor.keep_identity_none");
 			const box = h("input", { type: "checkbox", checked: keep, onchange: () => {
 				keep = box.checked;
@@ -1825,9 +1868,9 @@ async function planWrite() {
 			body.push(h("label", {}, box, " ", t("editor.keep_identity")),
 				h("p", { class: "small muted" }, t("editor.keep_identity_help", { name: g.radioName || none, id: g.dmrId || none })));
 		}
-		dialog(t("editor.write"), body, t("editor.write"), (close) => {
+		dialog(transfer ? t("editor.transfer.dialog_title") : t("editor.write"), body, transfer ? t("editor.transfer.copy_ok") : t("editor.write"), (close) => {
 			close();
-			writeChosen(c, choice(), iddb, prepared);
+			writeChosen(c, choice(), iddb, prepared, transfer);
 		});
 	} catch (e) {
 		await fail(stage, e);
@@ -1861,7 +1904,7 @@ function advancedPref(v) {
 
 // The ID database cut to the names this radio has room for, or removed when the editor can't read its records, as
 // one undoable change; then the write starts again
-function offerFit(c) {
+function offerFit(c, mode = "") {
 	const db = S.model.iddb;
 	const cut = db?.format === "N" || db?.format === "C";
 	const label = t(cut ? "editor.iddb.fit" : "editor.rid.remove_db");
@@ -1873,7 +1916,7 @@ function offerFit(c) {
 		});
 		S.iddbChanged = true;
 		if (r) say(t("editor.iddb.fitted", { n: fmtNum(r.count), dropped: fmtNum(r.dropped) }), "warn");
-		writeRadio();
+		writeRadio(mode);
 	});
 }
 
@@ -1889,7 +1932,7 @@ function keepPref(v) {
 	return !!v;
 }
 
-function writeChosen(c, { want }, iddb, prepared) {
+function writeChosen(c, { want }, iddb, prepared, transfer = false) {
 	return exclusive(async () => {
 		let step = "write codeplug";
 		try {
@@ -1907,11 +1950,17 @@ function writeChosen(c, { want }, iddb, prepared) {
 			if (iddb) c.dbKnown = true;
 			keepRadioImage(c);
 			S.iddbChanged = false;
-			S.model.base = want;
-			S.areaSource = c;
-			S.model.iddb = dbHeader(want.bytes);	// format N when it went to a radio that reads only that
-			S.dirty = false;
-			refresh();
+			if (transfer) {
+				// the written image has the target's identity and hardware settings kept: decode it so the next edit or
+				// write starts from that image and cannot put the source's identity back
+				load(decode(want), `${c.radio.id}-codeplug`, { fromRadio: true });
+			} else {
+				S.model.base = want;
+				S.areaSource = c;
+				S.model.iddb = dbHeader(want.bytes);	// format N when it went to a radio that reads only that
+				S.dirty = false;
+				refresh();
+			}
 			say(prepared + t("editor.write_done", { radio: c.radio.name, bytes: fmtNum(res.bytes) }), "ok");
 		} catch (e) {
 			await fail(step, e);
@@ -2008,6 +2057,7 @@ function api() {
 		// the radio's ID database when a read skipped it ({count, bytes, seconds}), and reading it now
 		get iddbSkipped() { return S.iddbSkipped; },
 		readSkippedIddb,
+		readRadio, readSourceRadio: () => readRadio({ disconnect: true, pick: true }), transferRadio,
 		encode: () => encode(S.model),
 		// W2WFP (codeplug-lock.md 7): fn(link) on the connected radio, connecting first; done: what to say when it worked
 		lockLink: (fn, done) => exclusive(async () => {

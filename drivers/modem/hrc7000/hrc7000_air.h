@@ -94,8 +94,10 @@ typedef struct hrc7000_air {
 	uint32_t saved_mask, saved_bw, saved_coef;	// SYS_INTERP_MASK, FM_BANDWIDTH, FM_DEV_COEF before the copy set-up
 	volatile uint32_t head, tail;	// samples, free running: the interrupt moves head, the task tail
 	uint32_t t_half[2];	// the time of each ring half's first sample
-	bool gap;		// the next half taken does not follow the ring's last (lost or a new set-up)
+	bool gap;			// the next half taken does not follow the ring's last (lost or a new set-up)
+	bool retune;		// the next half starts a new channel: keep the settled front end running
 	bool gap_half[2];	// ... per ring half as taken: the session's receiver starts over there
+	bool retune_half[2];	// ... per ring half as taken: a known channel change, not lost samples
 	uint32_t t_copy;	// the last half that came (taken or dropped for a full ring) or the set-up: the watchdog's start
 
 	// The session

@@ -39,10 +39,19 @@ const hal_flash_map_t board_flash_map = {
 	.native_size = 0x100000u,
 };
 
+#if CONFIG_AIR
+// Measured on this radio's receive path from the live P25 control channel (hardware-dm36.md 8.3): the flat tap
+// leaves too little of the band and the DM-32's inverse overdrives it; this filter opens the 4-level eye. Fitted on
+// a 20 s discriminator capture with the P25 bench receiver during P25 bench work, with a temporary FD6818 AF level of
+// B2F4 (510 of 792 TSBK blocks valid); the board's DMR setting stays B2F8
+static const int16_t copy_eq[8] = { 47, -3033, 4342, 14116, 1035, 1561, -2847, 1161 };
+const hal_baseband_t dm36_copy = HRC_BASEBAND(3200u, copy_eq, 8, 3);
+#endif
+
 const board_t board = {
 	.name = "Baofeng DM-36",
 #include "../dm32/board_fields.h"
 #if CONFIG_AIR
-	.baseband = &hrc_baseband,
+	.baseband = &dm36_copy,
 #endif
 };

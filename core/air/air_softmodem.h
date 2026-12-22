@@ -61,17 +61,19 @@ typedef struct {
 	int32_t env;				// slow average of its magnitude, x 1024 (a tap of unknown scale only)
 	int32_t env_fast;			// the same over 2^TRACK_SHIFT_MIN samples: a step in the level
 	uint32_t gain;				// summed input counts to line units, x 65536 (GAIN_MAX at most)
-	uint8_t track_shift;			// their time constant: 2^shift samples
-	bool gain_known;			// the tap gave counts_per_khz: the level is not tracked, only fitted on syncs
-	bool running;				// samples have come since the open or the last reset
-	bool locked;				// a sync set the timing and levels not long ago: the averages hold
-	int16_t in[2 * AIR_SOFTMODEM_TAPS];	// the newest input samples, each written twice, TAPS apart: the last TAPS
-	uint8_t in_at;				// are always one run, in[in_at + 1] the oldest
+	// One byte of flags: the soft modem sits over the slot engine's TX state, so keep the size down
+	uint8_t gain_known : 1;		// the tap gave counts_per_khz: the level is not tracked, only fitted on syncs
+	uint8_t running : 1;			// samples have come since the open or the last reset
+	uint8_t locked : 1;			// a sync set the timing and levels not long ago: the averages hold
+	uint8_t fitted : 1;			// the sample before this one was fitted: last_q is its error
+	uint8_t gap : 1;			// the next chunk follows a hole in the samples
+	uint8_t lsm_mode : 2;			// AIR_SOFTMODEM_LSM_*: legacy, force, auto
+	uint8_t lsm_on : 1;			// calibrated LSM slicer active
+	int16_t in[2 * AIR_SOFTMODEM_TAPS];	// the newest input samples, each written twice, TAPS apart: the last TAPS are always one run
 	uint8_t slope_shift;			// the slope tap offset's window, 2^shift samples, from an open ...
 	uint16_t step, den;			// input samples per filtered sample, as a fraction
 	uint16_t pos;				// the next filtered sample's place between two input samples, in 1/den
-	uint16_t ph_r;				// pos x phases / den, kept without a divide: its remainder ...
-	uint8_t ph;				// ... and its whole part, the interpolator phase
+	uint16_t ph_r;				// pos x phases / den, kept without a divide: its remainder, and ph its whole part
 	uint8_t slope_n;			// ... which doubles each time this wraps (256 samples), to 2^10
 	// The receive filter (an integrate and dump over box samples, or NXDN's, fir) and its output, the line
 #if AIR_SOFTMODEM_NXDN_RX
@@ -82,50 +84,60 @@ typedef struct {
 	int16_t two_past;			// a slope tap's two-sided sum (TWO_K, air_softmodem.c): the next symbol's past half
 						// less its line value, x8 line units
 	int32_t acc;
-	uint8_t sum_at, box;		// box: the samples summed, 1 with the filter (its output is the level)
 #if AIR_SOFTMODEM_NXDN_RX
 	bool fir;
 #endif
 	int8_t line[AIR_SOFTMODEM_LINE];	// line units (16 per symbol level at nominal), a ring: the newest at line_at - 1
 	uint8_t line_at;
 	uint8_t line_n;				// valid samples in it (saturates)
-	uint8_t phase;				// line_at modulo SPS: the sample phase, steps' index
-	bool fitted;				// the sample before this one was fitted: last_q is its error
 	// The sync search's gate: per sample phase, one bit per symbol back (bit 0 the newest): that sample was above
 	// the one a symbol before it. A pattern is fitted only where the large steps of its last 17 symbols are all
 	// there but one
 	uint16_t steps[AIR_SOFTMODEM_SPS];
 	uint16_t gate_up[AIR_SYNCS_MAX];	// per pattern: the bits of its steps up ...
 	uint16_t gate_mask[AIR_SYNCS_MAX];	// ... and which bits are steps of four levels or more (0: no gate)
-	uint8_t valid;				// bit i: pattern i can be fitted (its length, more than one level)
 	uint8_t leak;				// a slope tap's: the sum loses 1 / 2^leak a sample (0: a flat tap)
 	uint8_t hp_leak;			// a high-pass undone (rx_hp): its sum's leak (0: none) ...
 	uint16_t hp_gain;			// ... and the sum's share, 2 pi corner / rate, x 4096
 	// The receive equalizer (rx_eq): its taps (NULL none), their count, time 0, and its input, a ring with the newest
 	// at eq_pos (the state lives in memory lent from the slot engine: a single ring, not a doubled one)
 	const int16_t *eq;
-	uint8_t eq_n, eq_at, eq_pos;
 	int16_t eq_in[AIR_SOFTMODEM_EQ_MAX];
 	// The sync search: the best fit so far of the peak being climbed
 	uint16_t cand_q, cand_prev_q, last_q;	// fit errors (0xFFFF none): the candidate's, the sample's before it
 	int16_t cand_lvl, cand_off;		// x 256
-	uint8_t cand_sync;
-	uint8_t hold;				// samples before a new candidate may start (the far side of a peak)
 	// Symbols out
 	uint8_t due;				// how far back in the line the next symbol's center is, in samples
 	int8_t sub;				// ... and the rest of it, in 1/16 sample (positive: later)
 	uint16_t scale;				// line units to soft values, x 256 (from the last sync's level)
 	int16_t off;				// the last sync's offset, line units x 256
 	uint16_t since_sync;			// symbols since a sync set the timing (saturates)
-	uint8_t sync_wait;			// symbols until a found sync's first one goes out, + 1; 0 none
 	uint8_t sync_wait_id;
-	bool gap;				// the next chunk follows a hole in the samples
-	uint8_t n;				// symbols in the chunk being filled
 	int16_t sync_at;
 	uint8_t sync_id;
 	uint8_t flags;
 	int16_t base;				// a slope or undone high-pass tap's decision-directed baseline, soft units x 16
 	uint32_t t_chunk_us;
+	// P25 LSM/CQPSK receive selection and tracking (see air_softmodem_rx_lsm): carrier/phase offset, timing
+	// accumulator, and the automatic-slicer window counts packed 6/6/4 bits (n, inner-mode samples, low samples)
+	int16_t lsm_dc;				// decision-directed carrier/phase offset, soft units x 16
+	int16_t lsm_tacc;			// decision-directed timing error accumulator
+	uint16_t lsm_det;
+	// Narrow fields packed into bitfields to keep the state within the slot engine's TX span
+	uint8_t track_shift : 4;		// average time constant: 2^shift samples (4..10)
+	uint8_t in_at : 3;		// newest input sample in in[] (TAPS 8)
+	uint8_t ph : 4;			// interpolator phase (PHASES 12)
+	uint8_t sum_at : 5;		// newest box/filter sample (up to 30)
+	uint8_t box : 3;		// samples summed (1..5)
+	uint8_t valid : 8;		// bit i: pattern i can be fitted
+	uint8_t phase : 3;		// line_at modulo SPS (5)
+	uint8_t cand_sync : 3;		// sync pattern of the candidate (up to 7)
+	uint8_t hold : 3;		// samples before a new candidate (SPS 5)
+	uint8_t eq_n : 4;		// equalizer taps (up to 8)
+	uint8_t eq_at : 3;		// its time 0 (below n, up to 7)
+	uint8_t eq_pos : 3;		// its ring index (up to 7)
+	uint8_t n : 6;			// symbols in the chunk being filled (up to 48)
+	uint8_t sync_wait : 5;		// symbols until a found sync goes out, + 1 (up to 29)
 	int8_t soft[AIR_SOFTMODEM_CHUNK];	// (the hard symbols are sliced from these when the chunk goes out)
 } air_softmodem_t;
 
@@ -145,6 +157,13 @@ bool air_softmodem_rx_open(air_softmodem_t *m, const air_profile_t *p, uint32_t 
 // a corner out of range for the rate
 #define AIR_SOFTMODEM_HP_UNDO_HZ	5
 bool air_softmodem_rx_hp(air_softmodem_t *m, uint16_t hp_hz);
+// P25 LSM/CQPSK receive selection, after rx_open and before samples: 0 legacy C4FM, 1 force the calibrated
+// LSM/CQPSK slicer, 2 automatic detector (picks it when the inner discriminator mode is compressed). The DM-36
+// firmware defaults to 2 for the P25 C4FM profile; the DM-32 firmware defaults to 0. Returns true when accepted.
+#define AIR_SOFTMODEM_LSM_LEGACY	0
+#define AIR_SOFTMODEM_LSM_FORCE	1
+#define AIR_SOFTMODEM_LSM_AUTO		2
+bool air_softmodem_rx_lsm(air_softmodem_t *m, uint8_t mode);
 // Equalize the tap's path (hal_baseband_t.rx_eq), after rx_open: n taps at the tap's rate, Q14, the board's measured
 // inverse of its receive path, 1 at 1 kHz; tap at is time 0, the taps after it the samples before. NULL: flat. The
 // table is the caller's and must outlive the session. False (nothing changed): more than AIR_SOFTMODEM_EQ_MAX taps,
@@ -156,8 +175,10 @@ bool air_softmodem_rx_path(air_softmodem_t *m, const hal_baseband_t *bb);
 // The integrator's leak for a slope tap at rate_hz: the sum loses 1 / 2^leak a sample, the power of two nearest the
 // corner slope_hz asks for. *corner_hz (may be NULL) the corner that gives. 0: no slope, or none in range
 uint8_t air_softmodem_leak(uint32_t rate_hz, uint16_t slope_hz, uint16_t *corner_hz);
-// Forget the signal (a retune, the end of a transmission): timing and levels start over, the next chunk says GAP
+// Forget the signal (the end of a transmission): timing and levels start over, the next chunk says GAP
 void air_softmodem_rx_reset(air_softmodem_t *m);
+// A known retune break: keep the settled front end state, accept the new sample time and mark GAP
+void air_softmodem_rx_retuned(air_softmodem_t *m, uint32_t t_us);
 // n samples of one channel, the first taken at t_us on the provider's clock. Calls out for each chunk that fills
 // and for what is left at the end of the call (a chunk never waits for the next call)
 void air_softmodem_rx(air_softmodem_t *m, const int16_t *samples, uint16_t n, uint32_t t_us);

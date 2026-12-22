@@ -15,6 +15,7 @@ iddb_small = "RadioFoundry writes only the data flash from 0x700000 to 0xE00000 
 
 [docs]
 hardware = "docs/spec/hardware-dm36.md"
+bringup = "docs/testing/dm36-bringup.md"
 
 [hardware]
 bands = "136-174 / 400-470 MHz rated, UHF tuning to 480 MHz"

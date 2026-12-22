@@ -17,6 +17,7 @@
 
 #include <string.h>
 
+#include "../config.h"
 #include "../dsp/fxp.h"
 #include "air_syms.h"
 
@@ -41,6 +42,43 @@ _Static_assert((EQ_MAX & (EQ_MAX - 1)) == 0, "the equalizer's ring is a power of
 #define LVL_MIN_KNOWN	(LVL_NOM * 7 / 12)	// as the framer's limits
 #define LVL_MIN_TRACKED	(LVL_NOM / 4)		// the tracked level sits low after noise: the fit corrects it
 #define OFF_MAX		(LINE_LVL * 3 / 2 * 256)	// half the outer level
+#define SLIP_WRAP	(AIR_SOFT_OUTER * 3 / 2)	// 4.5 level units: a slipped phase-step symbol is at least 5 units out
+#ifndef LSM_TRACK
+#define LSM_TRACK		1
+#endif
+// LSM/CQPSK slicer calibration: the discriminator's inner symbol mode is compressed toward the outer mode
+// (about 1.75 / 3.0 instead of 1 / 3). Threshold 2.30 / 3.0 of the outer level, symmetric on both branches
+#define LSM_THR		((AIR_SOFT_OUTER * 23 + 15) / 30)
+#define LSM_MID_LO	(AIR_SOFT_OUTER * 5 / 12)	// automatic detector window, about 40..74 soft units
+#define LSM_MID_HI	(LSM_THR)
+#define LSM_SCALE_MAX	(AIR_SOFT_OUTER * 16)
+#ifndef LSM_CARRIER_GAIN
+#define LSM_CARRIER_GAIN	1		// shift right of the decision-directed carrier/phase error
+#endif
+#ifndef LSM_INNER
+#define LSM_INNER		((AIR_SOFT_OUTER * 13) / 20)	// decision target inside the compressed LSM eye
+#endif
+#ifndef LSM_TIME_GAIN
+#define LSM_TIME_GAIN		3		// shift right of the decision-directed timing error
+#endif
+#ifndef LSM_TIME_STEP
+#define LSM_TIME_STEP		64		// accumulator units per 1/16-sample timing step
+#endif
+// Read-only bring-up counters for the live path (g_sm_dbg, read over the debug link; no control effect)
+// 0 mode, 1 active, 2 latches, 3 auto_resets, 4 det_n, 5 det_mid, 6 det_low, 7 lat_n, 8 lat_mid, 9 lat_low,
+// 10 sps, 11 mf_num, 12 mf_den, 13 input_rate, 14 sym_rate, 15 step, 16 den, 17 sub, 18 due,
+// 19 sub_min, 20 sub_max, 21 tacc, 22 tacc_min, 23 tacc_max, 24 dc, 25 dc_min, 26 dc_max,
+// 27 soft_thr, 28 locked, 29 since_sync, 30 resets, 31 box
+volatile int32_t g_sm_dbg[32];
+// Reset reason counters: 0 gap_half, 1 timestamp hole, 2 total reset, 3 last hole d, 4 max |hole d|,
+// 5 ring overruns, 6 halves taken, 7 no_half
+volatile int32_t g_rst_dbg[8];
+// Retune/stream diagnostics (defined here for every air provider): 0 requests, 1 same-hz skipped, 2 changed tunes,
+// 3 last kHz, 4 last what, 5 last rx_tgid, 6 retunes that kept the soft modem running, 7 old-channel samples dropped at retune
+volatile int32_t g_tune_dbg[8];
+#ifndef LSM_MF_095
+#define LSM_MF_095	1
+#endif
 #define TRACK_SHIFT_MIN	4
 #define TRACK_SHIFT_MAX	10
 #define HOLE_US		2000			// input time off by more: samples were lost
@@ -327,6 +365,48 @@ void air_softmodem_rx_reset(air_softmodem_t *m)
 	m->integ = 0;
 	m->base = 0;
 	m->two_past = 0;
+	m->lsm_dc = 0;
+	m->lsm_tacc = 0;
+	m->lsm_det = 0;
+	g_sm_dbg[30]++;
+	if (m->lsm_mode == AIR_SOFTMODEM_LSM_AUTO && m->lsm_on)
+		g_sm_dbg[3]++;
+	m->lsm_on = (uint8_t)(m->lsm_mode == AIR_SOFTMODEM_LSM_FORCE);
+	g_sm_dbg[0] = m->lsm_mode;
+	g_sm_dbg[1] = m->lsm_on;
+	g_sm_dbg[4] = g_sm_dbg[5] = g_sm_dbg[6] = 0;
+	g_sm_dbg[17] = m->sub;
+	g_sm_dbg[18] = m->due;
+	g_sm_dbg[19] = g_sm_dbg[20] = m->sub;
+	g_sm_dbg[21] = g_sm_dbg[22] = g_sm_dbg[23] = m->lsm_tacc;
+	g_sm_dbg[24] = g_sm_dbg[25] = g_sm_dbg[26] = m->lsm_dc;
+}
+
+// A known retune break: keep the filters, timing, carrier/phase loop and AUTO latch settled; accept the next half's
+// sample timestamp and mark one GAP chunk so the framer starts clean.
+void air_softmodem_rx_retuned(air_softmodem_t *m, uint32_t t_us)
+{
+	m->t_next_us = t_us;
+	m->gap = true;
+}
+
+static bool lsm_capable(const air_softmodem_t *m)
+{
+	return m->p != NULL && m->p->levels == 4 && m->p->shape == AIR_SHAPE_C4FM && m->p->shape_param == 20;
+}
+
+bool air_softmodem_rx_lsm(air_softmodem_t *m, uint8_t mode)
+{
+	if (m == NULL || !lsm_capable(m) || mode > AIR_SOFTMODEM_LSM_AUTO)
+		return false;
+	m->lsm_mode = mode;
+	m->lsm_on = (uint8_t)(mode == AIR_SOFTMODEM_LSM_FORCE);
+	m->lsm_dc = 0;
+	m->lsm_tacc = 0;
+	m->lsm_det = 0;
+	g_sm_dbg[0] = mode;
+	g_sm_dbg[1] = m->lsm_on;
+	return true;
 }
 
 bool air_softmodem_rx_open(air_softmodem_t *m, const air_profile_t *p, uint32_t rate_hz, uint16_t counts_per_khz,
@@ -342,6 +422,18 @@ bool air_softmodem_rx_open(air_softmodem_t *m, const air_profile_t *p, uint32_t 
 	m->p = p;
 	m->out = out;
 	m->ctx = ctx;
+	m->lsm_mode = (uint8_t)((CONFIG_P25_LSM_AUTO && p->levels == 4 && p->shape == AIR_SHAPE_C4FM &&
+				p->shape_param == 20) ? AIR_SOFTMODEM_LSM_AUTO : AIR_SOFTMODEM_LSM_LEGACY);
+	for (unsigned i = 0; i < 32; i++)
+		g_sm_dbg[i] = 0;
+	for (unsigned i = 0; i < 8; i++)
+		g_rst_dbg[i] = 0;
+	g_sm_dbg[0] = m->lsm_mode;
+	g_sm_dbg[10] = SPS;
+	g_sm_dbg[11] = 19;	// 0.95-symbol matched filter: 4.75 / 5 samples
+	g_sm_dbg[12] = 20;
+	g_sm_dbg[13] = (int32_t)rate_hz;
+	g_sm_dbg[14] = (int32_t)p->sym_rate;
 	m->rate_hz = (uint16_t)rate_hz;
 	m->step = step;
 	m->den = den;
@@ -373,6 +465,9 @@ bool air_softmodem_rx_open(air_softmodem_t *m, const air_profile_t *p, uint32_t 
 		m->gain = 65536u / m->box;
 		m->env = m->env_fast = 3 * LINE_LVL * 1024;
 	}
+	g_sm_dbg[15] = m->step;
+	g_sm_dbg[16] = m->den;
+	g_sm_dbg[31] = m->box;
 	for (uint8_t i = 0; i < p->nsyncs && i < AIR_SYNCS_MAX; i++) {
 		const air_sync_t *s = &p->sync[i];
 		int16_t s1 = 0, s2 = 0;
@@ -420,9 +515,10 @@ SM_HOT static void flush(air_softmodem_t *m)
 	memset(hard, 0, sizeof hard);
 	for (unsigned i = 0; i < m->n; i++) {
 		int v = m->soft[i];
+		int th = m->lsm_on ? LSM_THR : 2 * AIR_SOFT_OUTER / 3;
 
 		air_sym_put(hard, (uint16_t)i, m->p->levels == 2 ? (v >= 0 ? 1 : 3)
-			    : v >= 2 * AIR_SOFT_OUTER / 3 ? 1 : v >= 0 ? 0 : v >= -2 * AIR_SOFT_OUTER / 3 ? 2 : 3);
+			    : v >= th ? 1 : v >= 0 ? 0 : v > -th ? 2 : 3);
 	}
 	c.t_us = m->t_chunk_us;
 	c.nsyms = m->n;
@@ -432,6 +528,7 @@ SM_HOT static void flush(air_softmodem_t *m)
 	c.rssi_dbm = 0;
 	c.hard = hard;
 	c.soft = m->soft;
+	c.lsm = m->lsm_on;
 	m->n = 0;
 	m->out(&c, m->ctx);
 }
@@ -496,10 +593,95 @@ SM_HOT static void emit(air_softmodem_t *m, uint32_t t_us)
 		e = m->base + (((v - d) * 16) >> (v > BASE_OVER || v < -BASE_OVER ? BASE_OVER_SHIFT : BASE_SHIFT));
 		m->base = (int16_t)fxp_clamp(e, -BASE_MAX, BASE_MAX);
 	}
+	// P25's CQPSK, carried on the C4FM profile, and H-DQPSK send their four levels as phase steps of a linear I/Q
+	// signal. Where its vector passes near zero the discriminator can slip a whole turn (2 pi), which an integrate and
+	// dump over a symbol sees as 8 level units off (256 soft counts at AIR_SOFT_OUTER / 3 a level): wrap it back. A
+	// slipped symbol lands at least 5 level units out, so the wrap starts at SLIP_WRAP (4.5 units): a C4FM symbol at
+	// high noise just past four units keeps its sign and is clamped. C4FM and the other frequency pulses do not slip.
+	if (!m->lsm_on && (m->p->shape == AIR_SHAPE_C4FM || m->p->shape == AIR_SHAPE_HDQPSK) && (v >= SLIP_WRAP || v <= -SLIP_WRAP))
+		v = ((v + 128) & 255) - 128;
 	if (v > 127)
 		v = 127;
 	if (v < -127)
 		v = -127;
+	// LSM/CQPSK: detect the compressed inner mode when auto is selected, then run the calibrated slicer,
+	// decision-directed carrier/phase loop and timing loop across the call. The legacy C4FM path is untouched.
+	// Detection latches for a locked signal: a C4FM signal has almost no symbols at the inner mode of an LSM
+	// signal (40..74 soft units here), while an LSM signal has about a third to a half of its symbols there.
+	g_sm_dbg[1] = m->lsm_on;
+	g_sm_dbg[17] = m->sub;
+	g_sm_dbg[18] = m->due;
+	if (m->sub < g_sm_dbg[19]) g_sm_dbg[19] = m->sub;
+	if (m->sub > g_sm_dbg[20]) g_sm_dbg[20] = m->sub;
+	g_sm_dbg[28] = m->locked;
+	g_sm_dbg[29] = m->since_sync > 0x7FFF ? 0x7FFF : (int32_t)m->since_sync;
+	g_sm_dbg[27] = m->lsm_on ? LSM_THR : (2 * AIR_SOFT_OUTER / 3);
+	if (m->lsm_mode == AIR_SOFTMODEM_LSM_AUTO && !m->lsm_on && m->locked && m->since_sync <= 96) {
+		int32_t a = v < 0 ? -v : v;
+		unsigned n = m->lsm_det & 63u, mid = (m->lsm_det >> 6) & 63u, low = (m->lsm_det >> 12) & 15u;
+
+		n++;
+		if (a >= LSM_MID_LO && a <= LSM_MID_HI)
+			mid++;
+		if (a < 24 && low < 15)
+			low++;
+		if (n >= 48) {
+			// LSM has a dense inner mode and little near-zero noise; C4FM hits almost none of the inner eye
+			if (mid * 100 >= n * 20 && low * 100 <= n * 12) {
+				m->lsm_on = 1;
+				g_sm_dbg[2]++;
+				g_sm_dbg[7] = (int32_t)n;
+				g_sm_dbg[8] = (int32_t)mid;
+				g_sm_dbg[9] = (int32_t)low;
+			}
+			n = mid = low = 0;
+		}
+		m->lsm_det = (uint16_t)(n | (mid << 6) | (low << 12));
+	}
+	g_sm_dbg[4] = (int32_t)(m->lsm_det & 63u);
+	g_sm_dbg[5] = (int32_t)((m->lsm_det >> 6) & 63u);
+	g_sm_dbg[6] = (int32_t)((m->lsm_det >> 12) & 15u);
+	if (m->lsm_on) {
+		int32_t d, e, dl;
+
+		v -= m->lsm_dc >> 4;
+		if (v > 127)
+			v = 127;
+		if (v < -127)
+			v = -127;
+#if LSM_TRACK
+		if (m->locked) {
+			int32_t a = v < 0 ? -v : v;
+
+			d = (a > LSM_THR ? AIR_SOFT_OUTER : LSM_INNER);
+			if (v < 0)
+				d = -d;
+			e = v - d;
+			m->lsm_dc = (int16_t)fxp_clamp(m->lsm_dc + (e >> LSM_CARRIER_GAIN), -LSM_SCALE_MAX, LSM_SCALE_MAX);
+			// Decision-directed timing loop: slope at the symbol center times the decision error
+			dl = line_back(m, m->due - 1u) - line_back(m, m->due + 1u);
+			m->lsm_tacc = (int16_t)fxp_clamp(m->lsm_tacc - ((e * dl * (int32_t)m->scale) >> (12 + LSM_TIME_GAIN)),
+							  -4 * LSM_TIME_STEP, 4 * LSM_TIME_STEP);
+			g_sm_dbg[21] = m->lsm_tacc;
+			if (m->lsm_tacc < g_sm_dbg[22]) g_sm_dbg[22] = m->lsm_tacc;
+			if (m->lsm_tacc > g_sm_dbg[23]) g_sm_dbg[23] = m->lsm_tacc;
+			g_sm_dbg[24] = m->lsm_dc;
+			if (m->lsm_dc < g_sm_dbg[25]) g_sm_dbg[25] = m->lsm_dc;
+			if (m->lsm_dc > g_sm_dbg[26]) g_sm_dbg[26] = m->lsm_dc;
+			if (m->lsm_tacc >= LSM_TIME_STEP && m->sub < 8) {
+				m->sub++;
+				m->lsm_tacc -= LSM_TIME_STEP;
+			} else if (m->lsm_tacc <= -LSM_TIME_STEP && m->sub > -8) {
+				m->sub--;
+				m->lsm_tacc += LSM_TIME_STEP;
+			}
+		}
+#else
+		(void)d;
+		(void)e;
+		(void)dl;
+#endif
+	}
 	sync = m->sync_wait && --m->sync_wait == 0;
 	if (sync && m->n && m->sync_at >= 0)
 		flush(m);		// a chunk names one sync
@@ -725,8 +907,18 @@ SM_HOT static void filtered(air_softmodem_t *m, int32_t v, uint32_t t_us)
 		m->due = (uint8_t)(m->due - SPS);
 	}
 	// A lock ends when the syncs stop coming: the averages follow the input again
-	if (m->locked && m->since_sync > (sync_spacing(m->p) ? 2u * sync_spacing(m->p) : 4800u) + 2 * AIR_SYNC_SYMS_MAX)
+	if (m->locked && m->since_sync > (sync_spacing(m->p) ? 2u * sync_spacing(m->p) : 4800u) + 2 * AIR_SYNC_SYMS_MAX) {
 		m->locked = false;
+		if (m->lsm_mode == AIR_SOFTMODEM_LSM_AUTO) {
+			if (m->lsm_on)
+				g_sm_dbg[3]++;
+			m->lsm_on = 0;
+			m->lsm_det = 0;
+			m->lsm_dc = 0;
+			m->lsm_tacc = 0;
+			g_sm_dbg[1] = 0;
+		}
+	}
 }
 
 SM_HOT void air_softmodem_rx(air_softmodem_t *m, const int16_t *samples, uint16_t n, uint32_t t_us)
@@ -750,8 +942,13 @@ SM_HOT void air_softmodem_rx(air_softmodem_t *m, const int16_t *samples, uint16_
 	if (m->running) {
 		int32_t d = (int32_t)(t_us - m->t_next_us);
 
-		if (d > HOLE_US || d < -HOLE_US)
+		if (d > HOLE_US || d < -HOLE_US) {
+			g_rst_dbg[1]++;
+			g_rst_dbg[3] = d;
+			if (d > g_rst_dbg[4]) g_rst_dbg[4] = d;
+			if (-d > g_rst_dbg[4]) g_rst_dbg[4] = -d;
 			air_softmodem_rx_reset(m);
+		}
 	}
 	m->running = true;
 	unsigned leak = RFOUNDRY_SLOPE_TAP ? m->leak : 0, hp_leak = m->hp_leak, ishift = 0;
@@ -836,11 +1033,23 @@ SM_HOT void air_softmodem_rx(air_softmodem_t *m, const int16_t *samples, uint16_
 			} else
 #endif
 			{
-				m->acc += y - m->sum[sa];
+				int16_t oldest = m->sum[sa];
+				int32_t fs = m->acc + y - oldest;
+
+				m->acc = fs;
 				m->sum[sa] = (int16_t)y;
 				m->sum_at = (uint8_t)(sa + 1 == box ? 0 : sa + 1);
+				// LSM/CQPSK: 0.95-symbol matched filter, 4.75 of the 5 interpolated samples (end weights 7/8)
+#if LSM_MF_095
+				if (m->lsm_on)
+					fs -= ((int32_t)oldest + y) >> 3;
+#endif
+				filtered(m, fs, t_us - delay_us);
 			}
-			filtered(m, m->acc, t_us - delay_us);
+#if AIR_SOFTMODEM_NXDN_RX
+			if (m->fir)
+				filtered(m, m->acc, t_us - delay_us);
+#endif
 			m->pos = (uint16_t)(m->pos + m->step);
 			m->ph = (uint8_t)(m->ph + ph_step);
 			if (r >= den) {

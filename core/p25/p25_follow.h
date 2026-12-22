@@ -112,6 +112,9 @@ typedef struct {
 	// Send blk (a sealed inbound block) on hz, the control channel's inbound frequency, as soon as it can, then
 	// receive on the control channel again. False: it can't transmit now (counted; the request is sent again later)
 	bool (*send)(uint32_t hz, const uint8_t blk[P25_TSBK_BYTES], void *ctx);
+	// Diagnostics: one call for every grant considered, followed or not, with its talk group and reason
+	void (*grant_log)(uint32_t now, uint8_t op, uint16_t tg, uint16_t ch, uint16_t ch2, uint32_t src, uint32_t dst,
+			  bool unit, uint8_t followed, uint8_t why, void *ctx);
 } p25_follow_hooks_t;
 
 enum { P25_FOLLOW_OFF, P25_FOLLOW_HUNT, P25_FOLLOW_CONTROL, P25_FOLLOW_VOICE };
@@ -121,6 +124,20 @@ enum {
 	P25_REFUSE_ENC,		// encrypted, and cfg says skip
 	P25_REFUSE_TDMA,	// a two-slot (TDMA) voice channel, and cfg.phase2 off
 	P25_REFUSE_NO_IDEN,	// its channel identifier is not known (yet)
+};
+// Per-grant log decision reasons (for diagnostics; zero means followed)
+enum {
+	P25_GRANT_R_NONE,
+	P25_GRANT_R_UNIT,	// unit-to-unit call not for this radio
+	P25_GRANT_R_HOLD,	// talk group outside the current hold window
+	P25_GRANT_R_WANT,	// talk group not in the channel/listen list and follow-all is off
+	P25_GRANT_R_OWN_SRC,	// group grant names this radio as talker
+	P25_GRANT_R_REJOIN,	// grant for a call just left or skipped encrypted
+	P25_GRANT_R_PROBED,	// update for a probed call too soon after the last probe
+	P25_GRANT_R_ENC,	// encrypted and skip is on
+	P25_GRANT_R_NO_IDEN,	// channel identifier not known
+	P25_GRANT_R_TDMA,	// two-slot channel refused
+	P25_GRANT_R_TXREQ,	// grant arrived while a voice request was pending
 };
 // Registration and affiliation (view.reg)
 enum {
@@ -225,6 +242,7 @@ typedef struct {
 	uint16_t hold_tg, left_tg, left_ch;
 	uint16_t learn[P25_FOLLOW_LEARN];
 	uint8_t nlearn;
+	uint8_t probe_n;		// failed probe looks for the call just left (bounded retune churn)
 	uint8_t good;		// the last control channel that answered, 0xFF none
 	uint8_t tried;		// candidates tried in this pass
 	uint8_t phase;		// in a hunt: dwell, identity wait, backoff

@@ -174,7 +174,7 @@ static bool tx_busy(void)
 // W2WFP: a generator's samples (hal_afsk.h tx_gen_start)
 static bool tx_gen_start(uint16_t (*gen)(int16_t *out, uint16_t n, void *ctx), void *ctx, bool flat)
 {
-	if (modem == NULL || busy || gen == NULL) {
+	if (modem == NULL || busy || gen == NULL || (flat && hooks->page_tx_tone)) {
 		return false;
 	}
 	if (!route(true)) {

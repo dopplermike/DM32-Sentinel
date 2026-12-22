@@ -7,6 +7,9 @@
 
 #if CONFIG_AIR	// the whole file
 
+extern volatile int32_t g_rst_dbg[8];
+extern volatile int32_t g_tune_dbg[8];
+
 #define WORK_MODE_PHY		C7_WORK_MODE_PHY	// timeslot mode: on air back to back with every slot sent (10.2)
 #define L2_PHY_TX_MASTER	0x82u	// txen, tx_master_mode: own TX slot timing
 #define L2_PASSIVE		0xC0u
@@ -186,21 +189,27 @@ static AIR_ISR void take_half(hrc7000_air_t *a, uint32_t t)
 	uint32_t h = a->head;
 	if (h - a->tail > HRC7000_AIR_RING - HALF) {
 		a->st.overruns++;
+		g_rst_dbg[5]++;
 		a->gap = true;		// the samples after the ring's are not the next ones
 		a->t_copy = t;		// a half came: the reader, not the copy, is behind (a tap nobody reads for a while)
 		return;
 	}
 	if (hrc7000_fm_rx_audio(a->dev, &a->buf->ring[h % HRC7000_AIR_RING]) == 0) {
 		a->st.no_half++;
+		g_rst_dbg[7]++;
 		return;
 	}
 	a->t_half[(h / HALF) % 2u] = t - (HALF - 1u) * SAMPLE_US;
-	a->gap_half[(h / HALF) % 2u] = a->gap;	// the task's receiver starts over at this half
+	uint32_t hs = (h / HALF) % 2u;
+	a->gap_half[hs] = a->gap;	// the task's receiver starts over at this half
+	a->retune_half[hs] = a->retune;	// ... or continues settled across a known channel change
 	a->gap = false;
+	a->retune = false;
 	a->t_copy = t;		// a half taken holds the watchdog off; an interrupt with no half (no_half) does not
 	__atomic_thread_fence(__ATOMIC_RELEASE);
 	a->head = h + HALF;
 	a->st.halves++;
+	g_rst_dbg[6]++;
 }
 
 // --- Transmit (10.2) ---
@@ -247,6 +256,9 @@ static AIR_ISR void fill_half(hrc7000_air_t *a, const air_tx_chunk_t *c, bool la
 	}
 	a->half ^= 1u;		// only the half the next slot reads: writing both corrupted the end of the slot on air
 }
+
+int16_t g_p25cap[8000];
+volatile uint32_t g_p25cap_arm, g_p25cap_idx, g_p25cap_done;
 
 static AIR_ISR void write_half(hrc7000_air_t *a, const air_tx_chunk_t *c)
 {
@@ -534,8 +546,11 @@ void hrc7000_air_rx_restart(hrc7000_air_t *a)
 {
 	lock(a);
 	if (a->open && a->copy) {
-		a->tail = a->head;	// what the ring holds is from the old channel
-		a->gap = true;
+		uint32_t dropped = a->head - a->tail;
+
+		g_tune_dbg[7] += (int32_t)dropped;
+		a->tail = a->head;	// what the ring holds is from the old channel (counted, not silent)
+		a->retune = true;	// a known channel change: keep the settled front end running
 	}
 	unlock(a);
 }
@@ -576,11 +591,22 @@ static void rx_samples(hrc7000_air_t *a)
 		if (t == h || !a->open) {
 			return;
 		}
-		if (a->gap_half[(t / HALF) % 2u]) {
+		uint32_t hslot = (t / HALF) % 2u;
+		if (a->gap_half[hslot]) {
+			g_rst_dbg[0]++;
 			air_softmodem_rx_reset(a->sm);	// lost samples or a new set-up before this one: timing starts over
+		} else if (a->retune_half[hslot]) {
+			g_tune_dbg[6]++;
+			air_softmodem_rx_retuned(a->sm, sample_time(a, t));
 		}
 		uint32_t t0 = now(a);
 		air_softmodem_rx(a->sm, &a->buf->ring[t % HRC7000_AIR_RING], HALF, sample_time(a, t));
+		if (g_p25cap_arm && !g_p25cap_done) {
+			const int16_t *src = &a->buf->ring[t % HRC7000_AIR_RING];
+			for (uint16_t ci = 0; ci < HALF && g_p25cap_idx < 8000; ci++)
+				g_p25cap[g_p25cap_idx++] = src[ci];
+			if (g_p25cap_idx >= 8000) { g_p25cap_done = 2; g_p25cap_arm = 0; }
+		}
 		a->st.modem_us += now(a) - t0;
 		a->st.modem_span_us += HALF * SAMPLE_US;
 		__atomic_thread_fence(__ATOMIC_RELEASE);

@@ -175,6 +175,11 @@ static bool afsk_tx;		// APRS tones play through the prompt FIFO into the modula
 #ifndef BOARD_FM_AF_GATED
 #define BOARD_FM_AF_GATED	0
 #endif
+// BOARD_PAGE_TX_TONE: the prompt FIFO/mixer route does not reach this board's FM modulator (DM-36, measured): flat
+// PCM page requests are refused so the radio core falls back to tx_tone
+#ifndef BOARD_PAGE_TX_TONE
+#define BOARD_PAGE_TX_TONE	0
+#endif
 
 // A PCM callback may write the FM output only after RF setup has finished.
 static volatile bool fm_af_ready;
@@ -422,17 +427,22 @@ static const hrc_rfburst_board_t rf_board = { .on = burst_on, .off = burst_off, 
 static void dmr_tx_end(void);
 
 // burst_off() puts the FD6818 back on the RX frequency: the slots between our bursts hear a repeater's outbound
-#if CONFIG_AIR && !defined(BOARD_EXTERNAL_DESCRIPTOR)
 // The receive copy through this radio's RF chip: flat to about 2.7 kHz, and to 3.2 kHz with this measured inverse
+#if CONFIG_AIR
+#ifndef BOARD_RX_COPY
+#define BOARD_RX_COPY dm32_copy
 static const int16_t copy_eq[8] = { -711, 2291, -7732, 26366, -3784, 54, 342, -442 };
 const hal_baseband_t dm32_copy = HRC_BASEBAND(3200u, copy_eq, 8, 3);
+#else
+extern const hal_baseband_t BOARD_RX_COPY;	// the board's own descriptor (board.c)
+#endif
 #endif
 
 // air_verified: P25 (conventional and trunked) and NXDN at both rates checked both ways (hardware-dm32.md 17.3)
 static const hrc_dmr_board_t dmr_board = { .burst = &rf_board, .tx_end = dmr_tx_end, .listen_split = true,
 	.air_verified = true,
-#if CONFIG_AIR && !defined(BOARD_EXTERNAL_DESCRIPTOR)
-	.copy = &dm32_copy,
+#if CONFIG_AIR
+	.copy = &BOARD_RX_COPY,
 #endif
 };
 
@@ -459,6 +469,9 @@ static void aprs_listen_route(bool on);
 #endif
 static const hrc_afsk_board_t afsk_board = {
 	.tx_route = afsk_tx_route, .listen = aprs_listen_route, .amp_per_level = BOARD_AFSK_AMP_PER_LEVEL,
+#if BOARD_PAGE_TX_TONE
+	.page_tx_tone = true,	// pages fall back to the modem's tone generator (tx_tone)
+#endif
 };
 #endif
 
@@ -1090,11 +1103,19 @@ static bool afsk_tx_route(bool on)
 		return false;
 	}
 	afsk_tx = on;
-	hrc7000_codec_mute(&modem, on, false);
 	if (!BOARD_PATH_PIN_BY_MODE) {
 		hrc_pin_write(PIN_MIC_PATH, !on);
 	}
+	// Ring play alone puts a bare carrier on the air: the prompt FIFO's DAC reaches the FM modulator through the
+	// codec mixer (modem-hrc7000.md 8.4). Its ADC zeroing keeps the microphone out; the codec mic mute would mute
+	// the mix too
+	if (on) {
+		hrc7000_codec_dac_to_tx(&modem, true);
+	}
 	ring_play();
+	if (!on) {
+		hrc7000_codec_dac_to_tx(&modem, false);
+	}
 	return true;
 }
 #endif

@@ -28,6 +28,9 @@
 #define BOARD_PATH_PIN_BY_MODE   1
 #define BOARD_AFSK_AMP_PER_LEVEL 55u // retain the DM-36 level with its mode-selected microphone path
 #define BOARD_FM_AF_GATED        1
+// The prompt FIFO/mixer route does not reach the DM-36 FM modulator (measured): flat PCM page requests are refused
+// so the radio core falls back to the modem's tone generator (tx_tone)
+#define BOARD_PAGE_TX_TONE       1
 
 // DMR key-up: the PA comes up from its own drive without a boost, from one drive write (hardware-dm36.md 8.3).
 // At the lowest UHF power setting the SDR measured 0.4 dB overshoot, up 0.86 ms before the first symbol, where the
@@ -41,6 +44,12 @@
 // Set-up B with the DM-36's DMR level into the HR_C7000 (0x48 = B2F8) and its air band entry
 // (drivers/rf/fd6818/fd6818_setup_b.c)
 #define BOARD_FD6818_VARIANT_B   fd6818_variant_b_dmr_b2f8
+
+// The board's own receive copy (board.c) is the soft modem's receive path as well as board.baseband
+#if CONFIG_AIR
+extern const hal_baseband_t dm36_copy;
+#define BOARD_RX_COPY            dm36_copy
+#endif
 
 // shortcut: this handset's K = 774 gives 103 raw per volt; read factory K when another handset needs a different scale.
 #undef BAT_RAW_PER_10V

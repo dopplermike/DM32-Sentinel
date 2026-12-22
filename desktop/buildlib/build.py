@@ -29,6 +29,9 @@ COMMUNITY_URL = "https://www.facebook.com/groups/radiofoundry/"
 # W2WFP (docs/spec/w2wfp.md 34): where to support the project, on every page
 SUPPORT_URL = "https://ko-fi.com/w2wfp"
 W2_RADIO = "dm32"	# the radio RadioWorks ships for
+# The Codeplug Editor reads the radio list from data/radios.json: give it the DM-36 too for radio-to-radio copies,
+# and the DM-1701 the #sim practice radio reports as
+W2_EDITOR_RADIOS = (W2_RADIO, "dm36", "dm1701")
 BOARD_ORDER = {"supported": 0, "testing": 1, "in_progress": 2, "planned": 3}
 
 
@@ -108,9 +111,11 @@ class Site:
 		self.fmap = {f["name"]: f for f in self.features}
 		self.variants = repo.variants()
 		vids = [v["id"] for v in self.variants]
-		self.boards, self.planned = repo.boards(list(self.fmap), vids)
-		# W2WFP (docs/spec/w2wfp.md 34): RadioWorks ships for the DM-32UV and nothing else
-		self.boards = [b for b in self.boards if b["id"] == W2_RADIO]
+		all_boards, self.planned = repo.boards(list(self.fmap), vids)
+		# W2WFP (docs/spec/w2wfp.md 34): RadioWorks ships for the DM-32UV and nothing else. The Codeplug Editor also
+		# gets the DM-36 in data/radios.json for its Transfer tab, without a radio page or an install offer
+		self.editor_boards = [b for b in all_boards if b["id"] in W2_EDITOR_RADIOS]
+		self.boards = [b for b in all_boards if b["id"] == W2_RADIO]
 		self.planned = []
 		self.boards.sort(key=lambda b: (BOARD_ORDER[b["status"]], b["order"]))
 		self.flash = repo.flash_boards()
@@ -126,7 +131,7 @@ class Site:
 		for name, entry in self.screens["screens"].items():
 			if entry["group"] not in self.screens["groups"]:
 				self.warn("desktop/cps/data/screens.json: screen %s has group %s, not in \"groups\"" % (name, entry["group"]))
-		for b in self.boards:
+		for b in self.editor_boards:
 			names = repo.screens(b["gallery"])
 			b["screens"] = [n for n in names if self.screen(n) is not None] if device.has_display(b) else []
 			if b["flash"].get("board") and b["flash"]["board"] not in self.flash["boards"]:
@@ -141,7 +146,7 @@ class Site:
 
 	def json_data(self):
 		radios = []
-		for b in self.boards:
+		for b in self.editor_boards:
 			r = {k: b[k] for k in ("id", "name", "maker", "model", "also", "kind", "order", "status", "bands",
 					       "power", "gallery", "cpu", "display", "docs", "flash", "backup", "unsupported",
 					       "unsupported_reasons", "not_written", "not_written_reasons", "unconfirmed", "unconfirmed_reasons", "default_off", "required", "config", "screens", "codeplug", "volts",
@@ -267,15 +272,18 @@ class Site:
 		shutil.copytree(repo.path("desktop", "cps", "static"), os.path.join(self.out, "static"))
 		self.version_imports(os.path.join(self.out, "static", "js"))
 		shutil.rmtree(os.path.join(self.out, "static", "img", "radios", "src"), ignore_errors=True)
-		for b in self.boards:
+		for b in self.editor_boards:
 			img = device.render(b, b["name"])
 			self.write("static/img/radios/%s-frame.svg" % b["id"], img["frame"])
 			b["frame_geometry"] = img["geometry"]
 			b["render"] = img
-			with open(repo.path("docs", "ux", "screens", b["gallery"], "boot.png"), "rb") as f:
-				boot = f.read()
-			self.shots.use(b["gallery"], img["geometry"]["screen_pct"]["width"] if device.has_display(b) else 0)
-			self.write("static/img/radios/%s.svg" % b["id"], device.boot(img, boot) if device.has_display(b) else img["frame"])
+			if b["id"] == W2_RADIO:
+				with open(repo.path("docs", "ux", "screens", b["gallery"], "boot.png"), "rb") as f:
+					boot = f.read()
+				self.shots.use(b["gallery"], img["geometry"]["screen_pct"]["width"] if device.has_display(b) else 0)
+				self.write("static/img/radios/%s.svg" % b["id"], device.boot(img, boot) if device.has_display(b) else img["frame"])
+			else:
+				self.write("static/img/radios/%s.svg" % b["id"], img["frame"])
 		self.tool = toolzip.write(os.path.join(self.out, "downloads"))
 		data = self.json_data()
 		for name, obj in data.items():
