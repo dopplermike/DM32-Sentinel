@@ -15,10 +15,12 @@ export class FakeCpsRadio {
 	// smaller than the board's flash map needs: no settings region (STORAGE answers unavailable). region: the STORAGE
 	// INFO region byte instead of ours or foreign (0: a map whose flash didn't start). radioInfo: area 9
 	// answered, with the chip's size (core/cps/cps_openfw.c). rangeForeign: null a build whose STORAGE INFO ends
-	// before the flags byte; true an ID database range holding foreign data until a claim, false one that is ours
+	// before the flags byte; true an ID database range holding foreign data until a claim, false one that is ours.
+	// lockMode: a codeplug password set and not given (1 reading guarded, 2 writing, 3 both; codeplug-lock.md 3):
+	// CPLOCK STATUS says so and X 1 refuses a write when writing is guarded
 	constructor({ board = "DM-1701", base = 0, end = 0xE00000, size = 0x1000000, image = null, cable = false, foreign = false, uid = 0x11,
-		features = "FM,DMR", release = null, gitTime = 0, noMap = false, radioInfo = false, region = null, rangeForeign = null } = {}) {
-		Object.assign(this, { board, base, end, cable, foreign, uid, features, release, gitTime, noMap, radioInfo, region, rangeForeign });
+		features = "FM,DMR", release = null, gitTime = 0, noMap = false, radioInfo = false, region = null, rangeForeign = null, lockMode = 0 } = {}) {
+		Object.assign(this, { board, base, end, cable, foreign, uid, features, release, gitTime, noMap, radioInfo, region, rangeForeign, lockMode });
 		this.spi = new Uint8Array(size).fill(0xFF);
 		if (image) this.spi.set(image.subarray(0, Math.min(image.length, end - base)), base);
 		this.writes = [];		// [addr, length] of every X 2
@@ -42,6 +44,9 @@ export class FakeCpsRadio {
 			}
 			const ok = (...b) => frame(f.cmd | 0x80, f.seq, new Uint8Array([0, ...b]));
 			if (f?.cmd === 0x0B) return ok(...new Uint8Array(28).fill(this.uid));	// INFO_CHIP: the UID's low word 0x11111111 by default
+			if (f?.cmd === 0x72 && f.payload[0] === 1) {	// CPLOCK STATUS: set, locked, wait, busy, progress, mode
+				return ok(this.lockMode ? 1 : 0, this.lockMode ? 1 : 0, 0, 0, 0, this.lockMode);
+			}
 			if (f?.cmd === 0x0F && this.noMap) return frame(0x8F, f.seq, new Uint8Array([4]));
 			const range = !this.foreign && this.rangeForeign === true;
 			if (f?.cmd === 0x0F && f.payload[0] === 0) {
@@ -75,7 +80,7 @@ export class FakeCpsRadio {
 		}
 		if (req[0] === 0x58) {
 			if (req[1] === 1) {
-				if (this.foreign || this.sector) {
+				if (this.foreign || this.sector || (this.lockMode & 2)) {	// foreign, pending, or writing guarded by the lock
 					this.sector = null;	// a sector still pending is dropped with the refusal, as the radio does
 					return new Uint8Array([0x2D]);
 				}

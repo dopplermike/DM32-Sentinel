@@ -53,6 +53,10 @@ callsign, DMR ID and contacts, so it's left out unless you add it. Developers ca
 
 **Writing a codeplug fails with "The radio refused to write the codeplug". What now?**
 
+Read what the message says first. If it says the codeplug is password protected, connect again and type the password.
+If the radio is busy, wait a moment and write it again. If it says the radio will not store a codeplug at that
+address, check that the connected radio is the right model and runs the latest RadioWorks firmware.
+
 If the radio came straight from its original firmware, choose **Write to Radio** again: the editor offers **Prepare
 Radio**, which erases the original firmware's data from the area RadioFoundry keeps its settings in. Without that, the radio
 refuses every write and forgets its settings when it's turned off. If the error comes back after that, use **Report a

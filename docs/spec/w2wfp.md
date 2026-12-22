@@ -2436,3 +2436,83 @@ undo restoring the old value and redraw. Read from radio: the identity keys deco
 form starts from them. Write: `keepIdentity`/`IDENTITY_KEYS` (transport.js) already include these keys, unchanged.
 Tests: `desktop/test/identitypart.test.mjs` (the fields in the DOM change the model, global and per zone, survive
 encode/decode, undo, and the DM-36 name check).
+
+## 63. Write refused at 0x0 on a DM-32UV: report the real cause (bug report)
+
+**Statement with bounds.** On public `main` 66970aa the Codeplug Editor reports every fast-protocol write failure as
+`editor.radio_err.write_refused` with `addr: 0`, and the open-firmware CPS path reports a locked radio's refusal the
+same way. The fix is in the editor only: `desktop/cps/static/js/codeplug/transport.js` (`writeError`,
+`fastSession`, `writeSector`), `desktop/cps/static/js/editor/app.js` (`radioError`, `unlockRadio` /
+`lockWithout`), `desktop/cps/static/js/codeplug/fakecps.js` (test radio lock), the four catalogs
+(`desktop/cps/i18n/*.json`) and tests. Firmware, the radio write sequence and the wire bytes sent are unchanged.
+
+**Cause.** `0x0` is not block 0. In `fastSession` every `FastError` from BEGIN, BLOCK, DATA, END or COMMIT was turned
+into `TransportError("write_refused", { addr: 0, step })`, and BEGIN ran outside the `try`, so a BEGIN refusal escaped
+as a raw `FastError`. `radioError()` maps a raw error with `status === 8` (DL_ST_LOCKED) to
+`editor.radio_err.locked`, but the wrapped `TransportError` has no `status`, so a write on a radio whose codeplug
+password guards writing (mode 2 or 3: the user chose "Read the codeplug without the password", or the 4 s unlock
+session ended) showed "The radio refused to write the codeplug at 0x0. The codeplug on the radio may be incomplete.
+Write it again...". That is exactly the screenshot: the read worked, the write was refused at BEGIN, and the message
+pointed at block 0. The same placeholder hid a radio busy with a password conversion (DL_ST_BUSY, status 3), a
+block outside what the radio serves (REASON.RANGE), a flash failure (REASON.FLASH), and a refusal at any real block
+address. On the CPS path (`writeSector`, firmware without CPS_FAST) the reported address is the sector base, which is
+0 for the first region; a write refused by the codeplug lock there also became `write_refused` at 0x0.
+
+Block 0 is writable on the DM-32UV, so the write path does not send a wrong first block. `boards/dm32/board.c`:
+`openfw_eeprom = 0x700000`, `openfw_flash = 0x720000`, `openfw_end = 0xEFB000`, settings `0x711000-0x719000`,
+journal `0x719000-0x71A000`, staging 0 (no staging area), calibration 0, native `0xF00000-0x1000000`. In
+`core/cps/cps_fast.c` `block_ok(0)` is true: `off < 0x10000` (EEPROM image) holds, physical `0x700000` is within the
+16 MB chip, and `protected_area(0x700000, 4096)` is false because the sector lies below every protected area. The
+DM-32UV has no staging area, so `stage_cap() == 0` and INFO lists no staging bit; `transport.fastWrite` uses a direct
+session, whose BEGIN, BLOCK and END all succeed on a valid unlocked block.
+
+**Effect and proof (mapping).** `writeError(e, addr)` maps one `FastError` (or CPS failure) to one `TransportError`:
+
+| Failure | Result | Message | Proof |
+|---|---|---|---|
+| `DL_ST_LOCKED` status 8 (Begin/BLOCK/END) | `locked` (no addr) | password protected; connect again and type the password | `radioError` already uses `editor.radio_err.locked` for raw status 8 (Read, Security); the write now reaches it too |
+| `DL_ST_BUSY` status 3 after FastLink's 5 s retry | `write_busy` | wait, then write again | FastLink.op only returns status 3 after its `until` window; `cp_lock_busy` (password conversion) answers BEGIN busy |
+| `REASON.STORAGE` (2) | `storage_foreign` | run Write to Radio again and Prepare Radio | unchanged mapping, now with the block's address when known |
+| `REASON.RANGE` (1) at a block | `write_range` with `addr` | wrong model, other radio's firmware or codeplug layout | `block_ok()` refuses a block only when the radio's map or protected areas differ from the image's |
+| `REASON.FLASH` (9) at a block | `write_flash` with `addr` | turn the radio off and on, write again | END/commit flash failure; the address is the block whose write failed |
+| any other reason | `write_refused` with `addr` | write again, check model and firmware, report | the address is set to the block `a` before `fl.write(a, ...)` |
+| refuse at BEGIN or COMMIT (no block open) | `write_refused` without `addr` | `write_refused_start` (same steps, no address) | `at` is `null` before BEGIN and before COMMIT; `radioError` selects the no-address text |
+
+`at` is set to the block's address at the top of each loop iteration and cleared before COMMIT, so every
+`write_refused`/`write_range`/`write_flash` addressed to a block carries that block's image address, never a fixed
+0. A refusal at block 0 still reports 0x0, and only then. `fastSession` wraps BEGIN in the same `try`, so a locked,
+busy or refused BEGIN goes through the same table. `writeSector` asks `link.lockStatus()` after its retry:
+`busy` gives `write_busy`; `locked` with mode bit 2 set (mode 2 writing, mode 3 both) gives `locked`; mode 1 (reading
+guarded only) leaves writes open, so a refusal there is not reported as locked. A firmware without CPLOCK answers
+null and the old `storage_foreign`/`write_refused` checks run.
+
+**Interaction.** Read: `fastRead`/`cpsGet` are untouched; a raw `FastError` status 8 still reaches
+`editor.radio_err.locked` in `radioError`, and a refused read is still `read_refused`. `fastOr` still falls back to the
+CPS on `REASON.RANGE` during read and plan; a per-block `RANGE` inside a codeplug write is still collected in
+`refused` and written through `writeSector`, whose refusals now use the same mapping. Write: the blocks planned,
+their order, their bytes and the direct/staged choice are unchanged; only the catch and report changed. Write after
+"Read the codeplug without the password" (mode 2): the connection remembers `lockWithout`, so the heartbeat no longer
+re-asks for the password every quiet second; the write fails as `locked`, the error drops the connection
+(`fail()` → `dropConnection()`), and the message asks to connect again and type the password. DM-36:
+`boards/dm36/board.c` has the same direct fast write, no staging area and no lock area, so no DM-36 write can answer
+DL_ST_LOCKED; its refusals still get the block address and cause (RANGE, FLASH, busy, generic). No DM-36 file changed.
+Transfer tab: it calls the same `transport.write` (and `keepForTransfer` is unchanged), so a copied codeplug gets the
+same mapping, including the target radio's lock and busy states. ID database writes go through the same
+`fastSession`/`writeSector`, so a refusal there reports its (database) block address and cause.
+
+**What it does not touch.** Firmware, `core/cps/cps_fast.c`, `core/cps/cps_openfw.c`, board flash maps and the write
+sequence; codeplug keys and formats; Transfer fitting; Part 95; Lab2.0/E; encryption; version, release and tags; web
+CPS.
+
+**Checks.** `node --test desktop/test/codeplug.test.mjs desktop/test/diag.test.mjs
+desktop/test/codeplug-lock.test.mjs desktop/test/transfer.test.mjs desktop/test/identitypart.test.mjs` against
+`build/desktop-tests`: 64 tests, 64 pass. New tests: the `writeError` mapping table, a fast write whose BEGIN answers
+DL_ST_LOCKED and a CPS write on a mode-2 locked `FakeCpsRadio` both throw `locked`, and a fast END refused with
+REASON.FLASH reports the first block's non-zero address. `desktop/buildlib/i18n.py check()` returns `[]` (all four
+catalogs carry the five changed/new `editor.radio_err` strings; the fork's pre-existing untranslated keys are
+unchanged).
+
+**Unconfirmed.** The user's radio state is not visible. A DM-32UV needs the CPS to confirm its firmware release and
+features (CPS_INFO/VERSION, whether `CPS_FAST` is listed), whether a codeplug password is set and what it guards
+(Security tab), and what the radio screen showed at the failure. Ask the user for those, a fresh read, and a Write
+again: the new message now names the cause and the next step instead of 0x0.

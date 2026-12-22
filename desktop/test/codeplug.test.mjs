@@ -401,15 +401,15 @@ test("font glyph bytes 0x80-0x85 round-trip, a name's 0xFF terminator stops read
 
 // --- Reaching the radio (transport.js) against a simulated radio ---
 
-import { CpsSerial, changes, writeRanges, TransportError, keepIdentity } from "../cps/static/js/codeplug/transport.js";
+import { CpsSerial, changes, writeRanges, TransportError, keepIdentity, writeError } from "../cps/static/js/codeplug/transport.js";
 import { emptyIdent } from "../cps/static/js/codeplug/ident.js";
-import { concat } from "../cps/static/js/flasher/bytes.js";
+import { concat, crc32 } from "../cps/static/js/flasher/bytes.js";
 import { FakeCpsRadio } from "../cps/static/js/codeplug/fakecps.js";
 import { makeBundle } from "../cps/static/js/flasher/backup.js";
 import { CONVERTERS } from "../cps/static/js/flasher/codeplug.js";
-import { FastLink, FastError } from "../cps/static/js/codeplug/fastlink.js";
+import { FastLink, FastError, REASON } from "../cps/static/js/codeplug/fastlink.js";
 import { encodeBlock, decodeBlock } from "../cps/static/js/flasher/lz4.js";
-import { Link, browserErrorKey } from "../cps/static/js/flasher/link.js";
+import { Link, browserErrorKey, frame, parseFrames } from "../cps/static/js/flasher/link.js";
 import { updateFor } from "../cps/static/js/flasher/version.js";
 
 const RADIOS = [
@@ -451,6 +451,58 @@ function simRadio(args = [], { drop = null } = {}) {
 }
 
 const flashImage = (flash) => CodeplugImage.from(flash.slice(0, CODEPLUG_SPAN));
+
+// A DM-32UV-like fast-protocol radio on the debug link: VERSION, INFO_CHIP, STORAGE and CODEPLUG are answered from
+// have (its stored image), and the open-firmware CPS reads by FakeCpsRadio. locked: BEGIN answers DL_ST_LOCKED;
+// refuse: END answers DL_ST_REFUSED with that reason. s.firstBlock: the address of the first BLOCK requested
+function fastRadio({ have, locked = false, refuse = null }) {
+	const base = new FakeCpsRadio({ board: "DM-32UV", base: 0x700000, end: 0xF00000, features: "FM,DMR,CPS_FAST", radioInfo: true });
+	const s = base.stream();
+	const rawWrite = s.write.bind(s);
+	const puts = (v, n) => Array.from({ length: n }, (_, i) => (v >> (8 * i)) & 0xFF);
+	const reply = (seq, ...b) => frame(0x9C, seq, new Uint8Array(b));	// 0x1C | 0x80
+	const refused = (seq, reason) => frame(0x9C, seq, new Uint8Array([7, reason]));
+	s.firstBlock = null;
+	s.write = async (data) => {
+		const fs = parseFrames(data);
+		if (!fs.length || fs[0].cmd !== 0x1C) return rawWrite(data);
+		let out = new Uint8Array(0);
+		for (const f of fs) {
+			const p = f.payload, op = p[0];
+			if (op === 0) {	// INFO: version 1, writable and patch, no staging, 4 KB blocks, end 0x7FB000, base 0x700000
+				out = concat(out, reply(f.seq, 0, 1, 6, ...puts(4096, 2), 16, 61, ...puts(1000, 2),
+					...puts(0x10000, 4), ...puts(0x20000, 4), ...puts(0x7FB000, 4), ...puts(0x700000, 4), 0, 0));
+			} else if (op === 1) {	// SUMS of the image the radio holds
+				const addr = (p[1] | (p[2] << 8) | (p[3] << 16) | (p[4] << 24)) >>> 0, count = p[5];
+				let mask = 0;
+				const crcs = [];
+				for (let k = 0; k < count; k++) {
+					const b = have.bytes.subarray(addr + k * 4096, addr + (k + 1) * 4096);
+					if (b.length === 4096 && b.every((x) => x === 0xFF)) mask |= 1 << k;
+					crcs.push(...puts(crc32(b), 4));
+				}
+				out = concat(out, reply(f.seq, 0, ...puts(addr, 4), count, mask & 0xFF, mask >> 8, ...crcs));
+			} else if (op === 3) {	// BEGIN
+				out = concat(out, locked ? frame(0x9C, f.seq, new Uint8Array([8])) : reply(f.seq, 0, 0, 0));
+			} else if (op === 4) {	// BLOCK: record the first block's address
+				const addr = (p[1] | (p[2] << 8) | (p[3] << 16) | (p[4] << 24)) >>> 0;
+				if (s.firstBlock == null) s.firstBlock = addr;
+				out = concat(out, reply(f.seq, 0));
+			} else if (op === 5) {	// DATA
+				const n = p.length - 3;
+				out = concat(out, reply(f.seq, 0, n & 0xFF, n >> 8));
+			} else if (op === 6) {	// END
+				out = concat(out, refuse ? refused(f.seq, refuse) : reply(f.seq, 0));
+			} else if (op === 9) {	// ABORT
+				out = concat(out, reply(f.seq, 0));
+			} else {
+				out = concat(out, refused(f.seq, 6));
+			}
+		}
+		s.buf = concat(s.buf, out);
+	};
+	return s;
+}
 
 test("a radio with its codeplug at a base reads and writes at that base", async () => {
 	const start = encode(rich());
@@ -728,6 +780,53 @@ test("a refused write and an unknown radio are reported", async () => {
 	await assert.rejects(tr.write(encode(rich()), null), (e) => e.code === "write_refused");
 	const other = new CpsSerial(new FakeCpsRadio({ board: "GD-77" }).stream());
 	await assert.rejects(other.identify(RADIOS), (e) => e.code === "unknown_radio" && e.params.board === "GD-77");
+});
+
+test("a refused write keeps its cause and block address, not a fixed 0x0", () => {
+	assert.equal(writeError(new FastError("begin", 8), null).code, "locked");
+	assert.equal(writeError(new FastError("begin", 3), null).code, "write_busy");
+	assert.equal(writeError(new FastError("begin", 7, REASON.STORAGE), null).code, "storage_foreign");
+	const at = 0x9B000;
+	const range = writeError(new FastError("end", 7, REASON.RANGE), at);
+	assert.deepEqual([range.code, range.params.addr], ["write_range", at]);
+	const flash = writeError(new FastError("end", 7, REASON.FLASH), at);
+	assert.deepEqual([flash.code, flash.params.addr], ["write_flash", at]);
+	assert.equal(flash.params.step, "end (end: status 7 reason 9)");
+	const generic = writeError(new FastError("end", 7, REASON.CRC), at);
+	assert.deepEqual([generic.code, generic.params.addr], ["write_refused", at]);
+	const start = writeError(new FastError("begin", 7, REASON.STATE), null);	// no block open
+	assert.equal(start.code, "write_refused");
+	assert.equal(start.params.addr, undefined);
+});
+
+test("a write refused because the codeplug password guards writing is locked, not a refusal at 0x0", async () => {
+	const have = encode(rich()), m = decode(have);
+	m.channels[0].name = "Changed";
+	const want = encode(m);
+	// fast protocol (DM-32UV firmware): BEGIN answers DL_ST_LOCKED
+	const fast = new CpsSerial(fastRadio({ have, locked: true }));
+	await fast.identify(RADIOS);
+	assert.equal(fast.fast?.staging, false);	// the DM-32UV map has no staging area
+	await assert.rejects(fast.write(want, have), (e) => e instanceof TransportError && e.code === "locked" && e.params.addr === undefined);
+	// open-firmware CPS (firmware without CPS_FAST): X 1 is refused, CPLOCK STATUS says writing is guarded
+	const radio = new FakeCpsRadio({ board: "DM-32UV", base: 0x700000, end: 0xF00000, features: "FM,DMR", lockMode: 2 });
+	const cps = new CpsSerial(radio.stream());
+	await cps.identify(RADIOS);
+	assert.equal(cps.fast, null);
+	await assert.rejects(cps.write(want, null), (e) => e instanceof TransportError && e.code === "locked");
+});
+
+test("a fast write refused at a block reports that block's address", async () => {
+	const have = encode(rich()), m = decode(have);
+	m.channels[0].name = "Changed";
+	const want = encode(m);
+	const s = fastRadio({ have, refuse: REASON.FLASH });
+	const tr = new CpsSerial(s);
+	await tr.identify(RADIOS);
+	const e = await tr.write(want, have).catch((x) => x);
+	assert.ok(e instanceof TransportError && e.code === "write_flash", String(e));
+	assert.equal(e.params.addr, s.firstBlock);
+	assert.ok(s.firstBlock > 0, `first block ${s.firstBlock}`);
 });
 
 test("a radio still holding another firmware's settings data is prepared, then written", async () => {

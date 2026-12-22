@@ -34,6 +34,23 @@ export class TransportError extends Error {
 	}
 }
 
+// The error for a refused codeplug write (cps-fast.md 6, cps-protocol.md 2): a locked codeplug is its own error so the
+// editor asks for the password again, as is a radio busy with a password conversion, a block it does not serve at that
+// address (wrong model or layout) and a flash failure. Any other refusal keeps the block address it happened at;
+// addr is null for a refusal at BEGIN or COMMIT, where no block is open
+// DL_ST_LOCKED status 8, DL_ST_BUSY status 3 (debuglink.md 2)
+const DL_LOCKED = 8, DL_BUSY = 3;
+export function writeError(e, addr) {
+	const step = e?.message ? `${e.what} (${e.message})` : e?.what || "";
+	const p = addr == null ? { step } : { addr, step };
+	if (e?.status === DL_LOCKED) return new TransportError("locked");
+	if (e?.status === DL_BUSY) return new TransportError("write_busy");
+	if (e?.reason === REASON.STORAGE) return new TransportError("storage_foreign", p);
+	if (e?.reason === REASON.RANGE && addr != null) return new TransportError("write_range", p);
+	if (e?.reason === REASON.FLASH && addr != null) return new TransportError("write_flash", p);
+	return new TransportError("write_refused", p);
+}
+
 // The radio's settings block starts inside the first region (open-firmware-cps.md 7.1): never written
 const KEEP_OUT = [[0x604B, 0x6060]];
 // The VFO pair: a read shows the radio's live VFOs there, not the bytes written (open-firmware-cps.md 2.2, "VFO
@@ -347,6 +364,10 @@ export class CpsSerial {
 		if (await this.link.cpsWriteParts(this.base + sector, parts)) return;
 		const fail = this.link.writeFailure || first || {};
 		if (fail.result === "no answer") throw new TransportError("write_no_answer", { addr: sector, step: fail.what });
+		// the CPS protocol answers "-" for every refusal, so ask the radio why it will not write (codeplug-lock.md 3)
+		const lock = await this.link.lockStatus().catch(() => null);
+		if (lock?.busy) throw new TransportError("write_busy");
+		if (lock?.locked && (lock.mode & 2)) throw new TransportError("locked");	// mode 2 or 3 guards writing
 		const st = await this.storage();
 		if (st?.region === "foreign") throw new TransportError("storage_foreign", { addr: sector });
 		throw new TransportError("write_refused", { addr: sector, step: fail.what });
@@ -511,10 +532,12 @@ export class CpsSerial {
 	}
 
 	async fastSession(staged, blocks, { signal, step, refused }) {
-		await this.fl.begin(staged);
+		let at = null;	// the block being written: the address a refusal is reported at
 		try {
+			await this.fl.begin(staged);	// its refusal (locked, busy, storage) is reported like a block's
 			for (const [a, b, base] of blocks) {
 				if (signal?.aborted) throw new TransportError("stopped");
+				at = a;
 				try {
 					await this.fl.write(a, b, base);
 				} catch (e) {
@@ -525,13 +548,13 @@ export class CpsSerial {
 				}
 				step();
 			}
+			at = null;	// COMMIT opens no block
 			await this.fl.commit();
 		} catch (e) {
 			await this.fl.abort();
 			if (e instanceof FastError) {
-				if (e.status === "no answer") throw new TransportError("write_no_answer", { addr: 0, step: e.what });
-				if (e.reason === REASON.STORAGE) throw new TransportError("storage_foreign", { addr: 0 });
-				throw new TransportError("write_refused", { addr: 0, step: `${e.what} (${e.message})` });
+				if (e.status === "no answer") throw new TransportError("write_no_answer", { addr: at ?? 0, step: e.what });
+				throw writeError(e, at);
 			}
 			throw e;
 		}
@@ -541,8 +564,8 @@ export class CpsSerial {
 		for (;;) {
 			const st = await this.fl.status();
 			if (st.state === 4) return;
-			if (st.state === 5) throw new TransportError("write_refused", { addr: 0, step: `commit (reason ${st.reason})` });
-			if (Date.now() > until) throw new TransportError("write_no_answer", { addr: 0, step: "commit" });
+			if (st.state === 5) throw new TransportError("write_refused", { step: `commit (reason ${st.reason})` });
+			if (Date.now() > until) throw new TransportError("write_no_answer", { addr: blocks[0]?.[0] ?? 0, step: "commit" });
 			await sleep(50);
 		}
 	}

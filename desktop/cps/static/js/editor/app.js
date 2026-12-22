@@ -1215,17 +1215,21 @@ async function connect({ pick = false } = {}) {
 		diag.note("radio found", { radio: radio.id, board: probe.board, git: probe.git, features: probe.features });
 		reportRadioFirmware(probe);
 		// W2WFP (codeplug-lock.md 7): a radio with its codeplug password set asks for it before anything is read
-		if (!(await unlockRadio(tr.link))) {
+		const unlocked = await unlockRadio(tr.link);
+		if (!unlocked) {
 			await tr.close();
 			return null;
 		}
-		// dbKnown: the radio's ID database is the model's (read or written since the model was loaded)
-		S.conn = { transport: tr, radio: sizedRadio(tr), probe, image: null, uid: null, cable, dbKnown: false };
+		// dbKnown: the radio's ID database is the model's (read or written since the model was loaded). lockWithout: the
+		// user chose to read a write-guarded codeplug without the password, so the heartbeat does not ask again; a
+		// write is refused as "locked" and its message asks for the password
+		S.conn = { transport: tr, radio: sizedRadio(tr), probe, image: null, uid: null, cable, dbKnown: false,
+			lockWithout: unlocked === "read" };
 		// The password lasts while this page talks to the radio; a radio that locked all the same (the computer slept,
 		// the cable moved) is asked again within a second; an operation it refused is run again after that
 		let asking = false;
 		tr.link.heartbeat(async () => {
-			if (asking || S.conn?.transport !== tr) return;
+			if (asking || S.conn?.transport !== tr || S.conn.lockWithout) return;
 			asking = true;
 			try {
 				if (!(await unlockRadio(tr.link))) await dropConnection();
@@ -1240,14 +1244,15 @@ async function connect({ pick = false } = {}) {
 	}
 }
 
-// W2WFP: the codeplug password (codeplug-lock.md 7): true when the radio has none, or it was given. The other way out
-// is the wipe: everything on the radio erased, and it restarts blank. Nothing here keeps the password
+// W2WFP: the codeplug password (codeplug-lock.md 7): "open" when the radio has none, or it was given; "read" when the
+// codeplug's writes are guarded and the user chose to read without the password; false when the user cancelled. The
+// other way out is the wipe: everything on the radio erased, and it restarts blank. Nothing here keeps the password
 // W2WFP: a password that guards only writing (mode 2) also offers reading without it; a write is then refused
 // (radioError: "locked"). Reading-only guard (mode 1): the radio takes whole-block writes without the password, but this
 // writer plans and checks with SUMS, which that mode refuses, so it still asks (codeplug-lock.md 7)
 async function unlockRadio(link) {
 	const st = await link?.lockStatus().catch(() => null);
-	if (!st?.locked) return true;
+	if (!st?.locked) return "open";
 	const open = st.mode === 2 ? "read" : null;
 	for (;;) {
 		const pick = await new Promise((resolve) => {
@@ -1282,7 +1287,7 @@ async function unlockRadio(link) {
 			pw.focus();
 		});
 		if (!pick) return false;
-		if (pick.without) return true;
+		if (pick.without) return "read";
 		if (pick.wipe) {
 			const sure = await new Promise((resolve) => confirmDialog(t("editor.lock.wipe_ask"), t("editor.lock.wipe"),
 				() => resolve(true), { onClose: () => resolve(false) }));
@@ -1292,7 +1297,7 @@ async function unlockRadio(link) {
 			return false;
 		}
 		const r = await link.lockUnlock(pick.pw);
-		if (r === 0) return true;
+		if (r === 0) return "open";
 		const now = await link.lockStatus().catch(() => null);
 		say(r === 2 ? t("editor.lock.wait", { s: now?.wait ?? 30 }) : r === 3 ? t("editor.lock.bad_len") : t("editor.lock.wrong"), "bad");
 	}
@@ -1309,6 +1314,8 @@ function radioError(e) {
 	if (e instanceof TransportError) {
 		const p = { ...e.params };
 		if (typeof p.addr === "number") p.addr = `0x${p.addr.toString(16).toUpperCase()}`;
+		// a write refused at BEGIN or COMMIT has no block address, so it needs the message without an address
+		if (e.code === "write_refused" && p.addr === undefined) return t("editor.radio_err.write_refused_start");
 		return t(`editor.radio_err.${e.code}`, p);
 	}
 	if (e instanceof FastError && e.status === "no answer") return t("editor.radio_err.no_answer");
