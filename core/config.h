@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 The DM32 Sentinel Contributors
 // Feature switches (config/features.mk sets them for firmware builds; everything defaults on here, e.g. for host
 // tests). Always defined to 0 or 1: test with #if CONFIG_X, never #ifdef. See docs/build-config.md.
 #ifndef RFOUNDRY_CONFIG_H
@@ -273,10 +274,18 @@
 // W2WFP (docs/spec/w2wfp.md 34): the firmware's name on the radio (About, the start screen), and where to support the
 // project (About; empty: no line). The license notice keeps RadioFoundry's copyright, as MIT asks
 #ifndef W2_PRODUCT
+#if defined(SENTINEL_ALPHA) && SENTINEL_ALPHA
+#define W2_PRODUCT		"DM32 Sentinel Alpha 0.1"
+#else
 #define W2_PRODUCT		"RadioWorks Firmware"
 #endif
+#endif
 #ifndef W2_PRODUCT_SHORT
+#if defined(SENTINEL_ALPHA) && SENTINEL_ALPHA
+#define W2_PRODUCT_SHORT	"Sentinel"
+#else
 #define W2_PRODUCT_SHORT	"RadioWorks"
+#endif
 #endif
 #ifndef W2_SUPPORT_URL
 #define W2_SUPPORT_URL		"ko-fi.com/w2wfp"
@@ -325,6 +334,12 @@
 // An FM feature, so a build without FM has none of it
 #ifndef CONFIG_MDC
 #define CONFIG_MDC			CONFIG_FM
+#endif
+#ifndef CONFIG_MDC_MONITOR
+#define CONFIG_MDC_MONITOR		0
+#endif
+#if CONFIG_MDC_MONITOR && !CONFIG_MDC
+#error "CONFIG_MDC_MONITOR needs CONFIG_MDC"
 #endif
 #if CONFIG_SIG_TONES && !CONFIG_BEEP
 #error "CONFIG_SIG_TONES needs CONFIG_BEEP"

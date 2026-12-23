@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 The DM32 Sentinel Contributors
 // The radio core's state machine: channel / zone / VFO selection, software squelch, PTT checks and the TX timer,
 // and the everyday features around them (docs/spec/radio-features.md): scan, busy channel lockout, roger beep and
 // 1750 Hz burst, VOX, beeps, the battery monitor and receiver battery saving.
@@ -12907,7 +12908,8 @@ static void w2_fm_audio_tick(radio_sm_t *sm, uint32_t now_ms)
 	bool want = sm->view.ch.mode == RADIO_MODE_FM && !sm->view.am && !sm->view.bcast && !sm->hotspot && !sm->host_audio &&
 		    sm->view.state != RS_TX && sm->view.state != RS_TX_DENIED;
 #if CONFIG_MDC
-	want = want && sm->mdc_mode != 0;
+	want = want && fm_audio_mdc_selected(sm->mdc_mode, CONFIG_MDC_MONITOR,
+		!sm->view.vfo && sm->view.channel_number != 0, sm->view.ch.rx_only);
 #endif
 #if CONFIG_PAGER
 	want = want || (sm->view.ch.mode == RADIO_MODE_FM && !sm->hotspot && pager_on());

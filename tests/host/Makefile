@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 The RadioFoundry Authors
+# Copyright (c) 2026 The DM32 Sentinel Contributors
 # Copyright (c) 2026 Open25-DM32 Authors
 ## Host unit tests for the hardware independent parts of the firmware
 ##
@@ -265,7 +266,7 @@ pagerTest: pagerTest.c $(CORE)/radio/pager.c $(CORE)/radio/pager.h $(CORE)/radio
 	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -o $@ pagerTest.c $(CORE)/radio/pager.c -lm
 
 TESTS   += mdcTest
-mdcTest: mdcTest.c $(CORE)/mdc/mdc1200.c $(CORE)/mdc/mdc1200.h
+mdcTest: mdcTest.c $(CORE)/mdc/mdc1200.c $(CORE)/mdc/mdc1200.h $(CORE)/radio/fm_audio.h $(CORE)/config.h
 	$(CC) $(CFLAGS) -Wshadow -o $@ mdcTest.c $(CORE)/mdc/mdc1200.c
 
 TESTS   += sigToneTest

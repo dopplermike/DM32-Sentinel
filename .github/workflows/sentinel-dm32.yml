@@ -40,7 +40,7 @@ jobs:
         id: image
         continue-on-error: true
         run: |
-          tools/docker/csky-toolchain/run.sh sh -c 'csky-elf-gcc --version && sh tools/check_map_target.sh && make BOARD=dm32 && make BOARD=dm32 size && make BOARD=dm32 stack-check'
+          tools/docker/csky-toolchain/run.sh sh -c 'csky-elf-gcc --version && sh tools/check_map_target.sh && sh tools/check_sentinel_alpha.sh'
       - name: Cache compiler for fallback
         if: steps.image.outcome != 'success'
         uses: actions/cache@v4
@@ -61,22 +61,22 @@ jobs:
           export PATH="$HOME/toolchains/csky-elf/bin:$PATH"
           csky-elf-gcc --version
           sh tools/check_map_target.sh
-          make BOARD=dm32
-          make BOARD=dm32 size
-          make BOARD=dm32 stack-check
-      - name: Record checksum and stage baseline artifact
+          sh tools/check_sentinel_alpha.sh
+      - name: Record checksum and stage alpha artifact
         run: |
           mkdir -p build/sentinel-validation
           cp build/dm32/rfoundry_dm32.bin build/sentinel-validation/
           cp LICENSE AUTHORS CONTRIBUTORS NOTICE.md build/sentinel-validation/
+          cp build/sentinel-alpha-features.txt build/sentinel-validation/FEATURES.txt
+          cp docs/sentinel-alpha-test.md build/sentinel-validation/TESTING.md
           cp -r LICENSES build/sentinel-validation/
           cd build/sentinel-validation
-          printf 'Development application only; not a release or ready-to-flash package.\nCommit: %s\n' "$GITHUB_SHA" > BUILD.txt
+          printf 'Sentinel Alpha 0.1 development application; requires local codec preparation and owner bench testing. Not a release.\nCommit: %s\n' "$GITHUB_SHA" > BUILD.txt
           sha256sum rfoundry_dm32.bin | tee SHA256SUMS.txt
           cat BUILD.txt SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: sentinel-dm32-validation
+          name: sentinel-alpha-0.1-validation
           path: build/sentinel-validation/
           if-no-files-found: error
-          retention-days: 3
+          retention-days: 14

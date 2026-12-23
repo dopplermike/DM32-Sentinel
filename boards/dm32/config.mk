@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 The RadioFoundry Authors
+# Copyright (c) 2026 The DM32 Sentinel Contributors
 # DM-32UV feature defaults (config/features.mk lists them all). 880 KB of code space before the codec slot, so RAM is
 # the limit: 211,456 B below the codec's RAM window (boards/dm32/memory.ld, docs/spec/hardware-dm32.md 17.1), the
 # RTOS heap's 33 KB among them (freertos_board.h). Every feature the radio has hardware and glue for is on, and the
@@ -29,7 +30,12 @@ DM32_FB_BYTES := $(shell echo $$(( (240 - $(CONFIG_DISPLAY_INSET_LEFT) - $(CONFI
 	(320 - $(CONFIG_DISPLAY_INSET_TOP) - $(CONFIG_DISPLAY_INSET_BOTTOM)) )))
 MCU_DEFS += -DGFX_FB_BYTES=$(DM32_FB_BYTES)u
 # W2WFP (docs/spec/w2wfp.md 16): the RadioWorks start screen's mark, 1.6 KB of flash
+ifeq ($(SENTINEL_ALPHA),y)
+# Use the existing text-only splash for the fork; keep upstream attribution in About.
+MCU_DEFS += -DSENTINEL_ALPHA=1 -DW2WFP_LOGO=0
+else
 MCU_DEFS += -DW2WFP_LOGO=1
+endif
 # USRP voice over UDP: received audio alone is 352 B every 20 ms (about 17.6 KB/s before PPP, IP and UDP headers),
 # more than the programming cable's 115200 baud PPP link carries (about 11.5 KB/s each way)
 CONFIG_NET_USRP ?= n

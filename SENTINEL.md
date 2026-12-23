@@ -57,3 +57,7 @@ No claim of actual hardware coverage, decode interoperability or operational fit
 ## Offline map development
 
 See [map pack format and host tooling](docs/sentinel-map-pack.md). The encoder and streaming C reader/renderer have passed 11 host tests, including simulated GPS, clipping and corruption rejection. The map engine is not linked into the application. CI checks the standalone target objects separately, and live UI, GPS integration, map storage and hardware verification remain pending. The prior encoder-only build passed ([run](https://github.com/dopplermike/DM32-Sentinel/actions/runs/51343699304)).
+
+## Alpha 0.1 bench build
+
+The opt-in alpha uses the existing text startup screen and About name with Sentinel branding, plus `CONFIG_MDC_MONITOR=y` for automatic MDC reception on programmed receive-only FM memories. Ordinary builds retain upstream branding and the new option defaults off. CI checks the control and alpha builds, map tests, existing host tests, feature configuration, size and stack. See the [owner bench test checklist](docs/sentinel-alpha-test.md). GPS map display, 433 MHz sensors and new digital voice functionality are not in this alpha. Hardware results remain pending.

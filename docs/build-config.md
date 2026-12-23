@@ -26,7 +26,7 @@ the resolved switches.
 
 Every feature is on by default wherever the radio has what it needs. A board turns a feature off only for hardware
 it lacks, for board code not written yet, or when the image doesn't fit, and then the most obscure large features go
-first. Bench diagnostics such as `CONFIG_AUDIO_PROBE` stay off.
+first. Bench diagnostics such as `CONFIG_AUDIO_PROBE` stay off. `CONFIG_MDC_MONITOR` is an opt-in experimental receiver mode for automatic MDC decoding on programmed receive-only FM memories; it requires `CONFIG_MDC`.
 
 A feature that needs a part only some radios have (a vibration motor, a GPS receiver, SPI NAND) is a hardware switch:
 `hardware = "..."` on its entry in `tests/hil/features.toml`. Each board then builds it, lists it in

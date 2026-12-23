@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 The DM32 Sentinel Contributors
 // MDC-1200 (core/mdc/mdc1200.c, docs/spec/mdc1200.md): the codeword against the published frame (the four cases below
 // are the codewords an independent implementation, atmatthewat/mdc-encode-decode, produces for the same inputs), the
 // burst around it (preamble, sync word, bit order, XOR precoding) and the FFSK audio.
@@ -7,6 +8,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include "mdc/mdc1200.h"
+#include "radio/fm_audio.h"
 
 static int failures, checks;
 #define CHECK(c) do { checks++; if (!(c)) { failures++; printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); } } while (0)
@@ -261,8 +263,19 @@ static void test_receive(void)
 	CHECK(f.id == 0x3C3C);
 }
 
+static void test_monitor_selection(void)
+{
+	for (uint8_t mode = 0; mode < 4; mode++) {
+		for (unsigned flags = 0; flags < 8; flags++) {
+			bool monitor = (flags & 1u) != 0, memory = (flags & 2u) != 0, rx_only = (flags & 4u) != 0;
+			CHECK(fm_audio_mdc_selected(mode, monitor, memory, rx_only) == (mode != 0 || flags == 7));
+		}
+	}
+}
+
 int main(void)
 {
+	test_monitor_selection();
 	test_codewords();
 	test_crc();
 	test_burst();
