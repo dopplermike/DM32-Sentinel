@@ -26,6 +26,8 @@ jobs:
         with:
           submodules: recursive
           persist-credentials: false
+      - name: Offline map pack tests
+        run: python3 -m unittest discover -s tests/map_pack -v
       - name: Host tests
         run: make -C tests/host -j"$(nproc)"
       - name: Public tree and documentation checks

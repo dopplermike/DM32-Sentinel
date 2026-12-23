@@ -1,0 +1,99 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "kind": "road"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            0.001,
+            0
+          ],
+          [
+            0.01,
+            0.005
+          ],
+          [
+            0.02,
+            0.01
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "kind": "water"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            0,
+            0.01
+          ],
+          [
+            0.015,
+            0
+          ],
+          [
+            0.02,
+            0.005
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "kind": "boundary"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              0,
+              0
+            ],
+            [
+              0.02,
+              0
+            ],
+            [
+              0.02,
+              0.01
+            ],
+            [
+              0,
+              0.01
+            ],
+            [
+              0,
+              0
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "kind": "poi"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.01,
+          0.005
+        ]
+      }
+    }
+  ],
+  "license": "SPDX-License-Identifier: MIT; Copyright (c) 2026 The DM32 Sentinel Contributors",
+  "description": "Synthetic geometry; not real map data."
+}

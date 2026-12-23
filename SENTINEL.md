@@ -13,7 +13,7 @@ An independent, experimental public-safety and situational-awareness firmware pr
 - Board: `dm32`; platform: `hrc7000`; C-SKY CK803S
 - Compiler pin: GCC 14.2.0, as defined in [platform.toml](platform/hrc7000/platform.toml).
 - Branch policy: keep `main` aligned with upstream; use `sentinel-dev` for integration and short-lived feature branches for individual changes.
-- Status: source baseline pinned; firmware compile and device validation still pending.
+- Status: baseline host tests, target compilation, size and stack checks passed ([run](https://github.com/dopplermike/DM32-Sentinel/actions/runs/51264755293)). Device validation still pending.
 
 ## First build (no hardware)
 
@@ -28,6 +28,10 @@ sha256sum build/dm32/rfoundry_dm32.bin
 ```
 
 See [build documentation](docs/dev/building.md) and [board bring-up](docs/testing/dm32-bringup.md). The unmodified application binary is a development artifact, not a ready-to-install CPS package. Codec, stock images and backups must remain local. Record commit, compiler version, section sizes, stack-check result and SHA-256. Do not publish test releases or connect to a radio as part of CI.
+
+## Baseline measured resources
+
+The first build used 783,568 bytes of the 880 KiB application region and 182,152 bytes of the 211,456-byte main RAM region. The static stack check passed with 48 bytes of additional UI margin and zero additional startup margin after its configured allowance. Preserve these budgets. The target includes P25 Phase II, GPS, paging and MDC; actual radio interoperability remains unverified.
 
 ## Initial feature sequence
 
@@ -49,3 +53,7 @@ No claim of actual hardware coverage, decode interoperability or operational fit
 - Environmental sensor reception is unproven: validate pulse capture timing and filters before attempting decoder implementation. Do not enable transmission in sensor mode.
 - Keep existing codeplug lock, RF protections and public-source boundary checks intact. Do not commit keys, stock firmware, calibration, sensitive codeplugs or device dumps.
 - No firmware is flashed or transmitted by an automated build. Back up and validate recovery before the owner conducts any physical test.
+
+## Offline map development
+
+See [map pack format and host tooling](docs/sentinel-map-pack.md). The first prototype is host-only and does not modify radio firmware or flash.
