@@ -56,4 +56,4 @@ No claim of actual hardware coverage, decode interoperability or operational fit
 
 ## Offline map development
 
-See [map pack format and host tooling](docs/sentinel-map-pack.md). The first prototype is host-only and does not modify radio firmware or flash.
+See [map pack format and host tooling](docs/sentinel-map-pack.md). The encoder and streaming C reader/renderer have passed 11 host tests, including simulated GPS, clipping and corruption rejection. The map engine is not linked into the application. CI checks the standalone target objects separately, and live UI, GPS integration, map storage and hardware verification remain pending. The prior encoder-only build passed ([run](https://github.com/dopplermike/DM32-Sentinel/actions/runs/51343699304)).

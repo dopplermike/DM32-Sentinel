@@ -4,7 +4,7 @@
 
 # Offline map pack prototype (v1)
 
-The host-side encoder converts a preselected GeoJSON FeatureCollection into a bounded, little-endian binary pack for future offline display. No radio firmware, flash address, map reader, rendering, routing, or GPS integration has been changed yet.
+The host-side encoder converts a preselected GeoJSON FeatureCollection into a bounded, little-endian binary pack for future offline display. A portable C reader and north-up renderer now consume these packs in host tests. Neither module is linked into the radio application yet; no flash address, radio screen, routing, or live GPS integration has been changed.
 
 ## Commands
 
@@ -35,11 +35,18 @@ All integer fields are little endian. Coordinates are signed integers (degrees m
 
 Each record starts with a kind byte (1 road; 2 water; 3 boundary; 4 point of interest), a zero reserved byte, and a u16 vertex count. Each vertex is an i32 longitude and i32 latitude. Line records have at least two vertices; POI records have exactly one. Polygon rings become closed line records. Consecutive identical quantized points are removed.
 
-A radio-side reader must validate exact length, header, coordinate bounds, counts, record types, reserved field, vertex bounds, and CRC before using data. CRC detects accidental corruption, not malicious authenticity. No dynamic allocation or full-map buffer is permitted in the radio-side rendering path.
+The C reader validates exact length, header, coordinate bounds, counts, record types, reserved field, vertex bounds, and CRC before using data. CRC detects accidental corruption, not malicious authenticity. No dynamic allocation or full-map buffer is permitted in the radio-side rendering path.
+
+## Portable map engine
+
+- `core/map/map_pack.c`: validates header, entire record stream, exact bounds and CRC before invoking a visitor. The caller supplies an immutable, read-only source; each read is at most 36 bytes. A second pass streams vertices. Discard partial drawing if the second pass fails.
+- `core/map/map_view.c`: accepts a simulated GPS fix in degrees × 10,000,000, viewport dimensions of 1–1024 pixels, and scale in latitude units per pixel (100–10,000,000). Integer local equirectangular projection approximates longitude scale using latitude cosine. Lines are clipped to the viewport; point and current-position markers use identical endpoints. There is no allocation, framebuffer, floating-point calculation, or dependency on a specific board.
+- A fix outside the pack rectangle returns an outside result; presence inside the rectangle does not guarantee useful map coverage. The projection is for local maps, not polar or antimeridian navigation.
+- The host tests require a C compiler with undefined-behavior sanitizer support. Python-generated packs are validated in C; tests cover clipping, zoom, I/O failure, missing fixes, outside coverage and malformed packs. CI also compiles both modules as standalone C-SKY objects, not as part of the application.
+- Two complete scans per draw are acceptable for this prototype; benchmark read latency and CPU cost before enabling live refresh.
 
 ## Next steps
 
-1. Implement a bounded C reader with synthetic fixtures and a read-only byte-source interface.
-2. Project coordinates to pixels using existing GPS position services and test zoom, clipping, no-fix and out-of-coverage behavior.
-3. Validate the framebuffer/stack budget with a host UI flow and an opt-in target configuration.
-4. Document safe data flash placement and codeplug/coexistence before implementing upload or any write to a device.
+1. Connect the renderer to the existing position service and graphics API behind an opt-in feature switch. Add a host UI flow and measure framebuffer, flash, RAM and stack budgets.
+2. Document safe data flash placement and codeplug coexistence before implementing upload or any write to a device.
+3. Add a regional map preparation pipeline with simplification, clipping and attribution. Real road names, routing and imagery are not included.

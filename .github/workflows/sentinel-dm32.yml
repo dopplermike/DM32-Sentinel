@@ -40,7 +40,7 @@ jobs:
         id: image
         continue-on-error: true
         run: |
-          tools/docker/csky-toolchain/run.sh sh -c 'csky-elf-gcc --version && make BOARD=dm32 && make BOARD=dm32 size && make BOARD=dm32 stack-check'
+          tools/docker/csky-toolchain/run.sh sh -c 'csky-elf-gcc --version && sh tools/check_map_target.sh && make BOARD=dm32 && make BOARD=dm32 size && make BOARD=dm32 stack-check'
       - name: Cache compiler for fallback
         if: steps.image.outcome != 'success'
         uses: actions/cache@v4
@@ -60,6 +60,7 @@ jobs:
         run: |
           export PATH="$HOME/toolchains/csky-elf/bin:$PATH"
           csky-elf-gcc --version
+          sh tools/check_map_target.sh
           make BOARD=dm32
           make BOARD=dm32 size
           make BOARD=dm32 stack-check
