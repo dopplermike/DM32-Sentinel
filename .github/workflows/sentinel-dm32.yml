@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 The RadioFoundry Authors
+# Copyright (c) 2026 The DM32 Sentinel Contributors
+# Build-only CI; no connected radio, releases, or codec-bearing binaries.
+name: Sentinel DM32 validation
+on:
+  push:
+    branches: [sentinel-dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: sentinel-dm32-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  baseline:
+    if: github.repository == 'dopplermike/DM32-Sentinel' && github.ref == 'refs/heads/sentinel-dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Host tests
+        run: make -C tests/host -j"$(nproc)"
+      - name: Public tree and documentation checks
+        run: |
+          python3 -m pip install -q pyyaml
+          python3 tools/w2wfp/check_public.py
+          python3 tools/w2wfp/check_no_web.py
+          python3 tools/check_doc_links.py
+      - name: Compile DM32 with upstream C-SKY container
+        id: image
+        continue-on-error: true
+        run: |
+          tools/docker/csky-toolchain/run.sh sh -c 'csky-elf-gcc --version && make BOARD=dm32 && make BOARD=dm32 size && make BOARD=dm32 stack-check'
+      - name: Cache compiler for fallback
+        if: steps.image.outcome != 'success'
+        uses: actions/cache@v4
+        with:
+          path: ~/toolchains/csky-elf
+          key: sentinel-csky-${{ hashFiles('tools/build-csky-toolchain.sh', 'platform/hrc7000/platform.toml') }}
+      - name: Bootstrap pinned compiler if container unavailable
+        if: steps.image.outcome != 'success'
+        run: |
+          if [ ! -x "$HOME/toolchains/csky-elf/bin/csky-elf-gcc" ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq build-essential texinfo libgmp-dev libmpfr-dev libmpc-dev libisl-dev flex bison
+            CLEAN=1 tools/build-csky-toolchain.sh
+          fi
+      - name: Compile and check DM32 with fallback compiler
+        if: steps.image.outcome != 'success'
+        run: |
+          export PATH="$HOME/toolchains/csky-elf/bin:$PATH"
+          csky-elf-gcc --version
+          make BOARD=dm32
+          make BOARD=dm32 size
+          make BOARD=dm32 stack-check
+      - name: Record checksum and stage baseline artifact
+        run: |
+          mkdir -p build/sentinel-validation
+          cp build/dm32/rfoundry_dm32.bin build/sentinel-validation/
+          cp LICENSE AUTHORS CONTRIBUTORS NOTICE.md build/sentinel-validation/
+          cp -r LICENSES build/sentinel-validation/
+          cd build/sentinel-validation
+          printf 'Development application only; not a release or ready-to-flash package.\nCommit: %s\n' "$GITHUB_SHA" > BUILD.txt
+          sha256sum rfoundry_dm32.bin | tee SHA256SUMS.txt
+          cat BUILD.txt SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: sentinel-dm32-validation
+          path: build/sentinel-validation/
+          if-no-files-found: error
+          retention-days: 3
